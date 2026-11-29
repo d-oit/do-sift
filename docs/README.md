@@ -31,6 +31,7 @@ New here? Read [the architecture index](architecture/README.md) first, then
 | [outbound-transport-inventory.md](outbound-transport-inventory.md) | Every outbound call and the guard in front of it                     | security        |
 | [security-review-2026-10-13.md](security-review-2026-10-13.md)     | Most recent security review                                          | security        |
 | [security-review-2026-09-14.md](security-review-2026-09-14.md)     | First security review                                                | security        |
+| [`../SECURITY.md`](../SECURITY.md)                                 | How to report vulnerabilities, supported versions, scope             | everyone        |
 
 ## Plans
 

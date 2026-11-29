@@ -21,6 +21,7 @@ see the [architecture index](../docs/architecture/README.md) and the
 
 ## Current queue
 
+- `078-security-policy-224.md` — in review (2026-11-29, issue #224): adds `SECURITY.md` (supported versions, private reporting via GitHub Private Vulnerability Reporting, scope mirroring the enforced gates) and links it from README, CONTRIBUTING, and the docs hub; enabling private reporting is the owner action.
 - `077-required-checks-182.md` — done (2026-11-29, issue #182, PR #218): aggregate `verify-gate` status context needing every deterministic CI job, machine-checked by `scripts/ci-contract.ts` (+ 13 tests), shipped in one PR with plan 076; the `main` ruleset now requires `verify-gate` and blocks force-pushes, verified by API read-back, a blocked-merge probe (PR #219 refused), and the closeout PR's own clean merge.
 - `076-verify-parity-180.md` — done (2026-11-29, issue #180, PR #218): CI invokes the canonical `verify`/`verify:fast` entry points directly instead of re-spelling their stages; contract pinned by `scripts/test/ci-contract.test.ts`.
 - `075-ci-failure-triage.md` — done (2026-11-27, issues #181/#183): advisory six-category failure classifier (`scripts/ci-diagnostics.ts`), triage policy doc, and an install-parity regression guard in the `deps` sensor so a Docker stage can no longer run `npm ci` without `.npmrc` (the PR #179 onnxruntime failure class). Workflow-level failure summaries stay an owner-gated follow-up.
