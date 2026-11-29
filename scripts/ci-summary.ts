@@ -77,13 +77,13 @@ export function summarizeFailure(input: SummaryInput): string {
 }
 
 function main(): void {
-  // Plain concatenation, not a template literal: Codacy's shell detector
-  // misreads a backticked flag-with-interpolation on this line as shell
-  // command substitution (SC2046 annotation, PR #232).
-  const value = (name: string): string | undefined => {
+  // Plain function declaration on purpose: an arrow of the shape
+  // `const f = (...): A | B => {` reads as a shell subshell-assignment +
+  // pipe to Codacy's shell detector (SC2046-style annotation, PR #232).
+  function value(name: string): string | undefined {
     const i = process.argv.indexOf("--" + name);
     return i !== -1 ? process.argv[i + 1] : undefined;
-  };
+  }
   const job = value("job") ?? "unknown-job";
   const step = value("step") ?? "unknown-step";
   const logPath = value("log");
