@@ -113,6 +113,15 @@ re-verify before relying on an entry older than 90 days.
 None activated. Same gate as search; additionally record price per 1M
 input/output tokens and usage-reporting availability.
 
+### OpenRouter (openrouter.ai) — checked 2026-11-29 (official docs + web; approved for the #221 live re-measure ONLY)
+
+- **Status:** approved for issue #221's single live re-measure run (owner approval 2026-11-29, recorded in issue #221 thread); NOT activated in any server/deployment config — `apps/server` model selection stays `fixture`-or-unset.
+- **Endpoint:** OpenAI-compatible `https://openrouter.ai/api/v1` (`POST /chat/completions`); `plugin-model-openai-compat` strict `response_format` json_schema is supported by the chosen model.
+- **Model:** `openai/gpt-oss-20b` (128K context) — **$0.075/M input, $0.30/M output** (authoritative: OpenRouter pricing API `GET /api/v1/models`, checked 2026-11-29; `structured_outputs` supported). Estimated run cost: 9 synthesis calls, well under 100K tokens total → well under $0.01.
+- **Terms (checked 2026-11-29, official docs — openrouter.ai, terms updated July 2026):** prompts/completions are NOT used for training by default; the "Use of Inputs/Outputs" product-improvement opt-in (1% discount) exists and must stay NOT enabled for this account/run (dashboard default is off; account-side state not verifiable via API — owner confirms). Key is billing-capable → `paid` capability + owner approval recorded 2026-11-29 (user "go" in session; issue #221). Usage reported in-response (`prompt_tokens`/`completion_tokens`, `estimated: false` path).
+- **Credential status (2026-11-29):** the environment's `OPENROUTER_API_KEY` is **invalid** (`GET /api/v1/key` → 401 "User not found"; a 1-token completion probe → 401) — a working key from the owner is the remaining blocker for the run. The earlier eval-live attempt made 9 calls that all failed auth: **no spend was incurred**.
+- **Mistral direct REJECTED for this run (checked 2026-11-29):** Mistral's API requires business accounts since 2026-08 (personal accounts lost API/Studio access per the 2026-08 ToS change); the available `MISTRAL_API_KEY` additionally returned **402 "API budget exhausted"** (code 2303), so it is unusable regardless of account type. Official: legal.mistral.ai/terms, docs.mistral.ai/inference/pricing.
+
 ### Candidate (NOT activated) — OpenAI-compatible adapter slice, checked 2026-09-21 (offline docs + code, no live calls, no keys, no spend)
 
 - **What exists:** `packages/plugins/plugin-model-openai-compat` (new, kind `model`, zero
