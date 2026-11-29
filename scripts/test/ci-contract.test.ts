@@ -16,7 +16,7 @@ function gateYaml(overrides: { needs?: string; if?: string; name?: string } = {}
     overrides.needs ??
     "      - check\n      - analytics\n      - check-windows\n      - container\n      - check-macos\n";
   const ifLine = overrides.if === null ? "" : `    if: ${overrides.if ?? "always()"}\n`;
-  const nameLine = overrides.name === undefined ? "    name: verify-gate\n" : "";
+  const nameLine = `    name: ${overrides.name ?? "verify-gate"}\n`;
   return `name: ci
 on:
   pull_request:
@@ -121,6 +121,11 @@ describe("auditCiJobs", () => {
 
   it("fails when the gate name (the required context) drifts", () => {
     const failures = auditCiYaml(gateYaml({ name: "gate" }));
+    expect(failures.some((f) => f.includes("name must be exactly"))).toBe(true);
+  });
+
+  it("fails when the gate has no name at all", () => {
+    const failures = auditCiYaml(gateYaml().replace("    name: verify-gate\n", ""));
     expect(failures.some((f) => f.includes("name must be exactly"))).toBe(true);
   });
 

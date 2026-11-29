@@ -13,11 +13,11 @@ points directly.
 
 ## Task IDs
 
-| ID    | Task                                                                                                                                                       | Status |
-| ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
-| VP-01 | ci.yml `check` job runs `npm run verify` + `npm run evals:dashboard` instead of re-spelling build/check/test:coverage                                      | done   |
-| VP-02 | `check-windows` keeps its explicit build step and runs `npm run verify:fast`; `check-macos` runs `npm run verify:fast`                                     | done   |
-| VP-03 | ci-parity regression test (`scripts/test/ci-parity.test.ts`): pure parser + invariants pinning the canonical commands and the #182 aggregate-gate contract | done   |
+| ID    | Task                                                                                                                                                           | Status |
+| ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| VP-01 | ci.yml `check` job runs `npm run verify` + `npm run evals:dashboard` instead of re-spelling build/check/test:coverage                                          | done   |
+| VP-02 | `check-windows` keeps its explicit build step and runs `npm run verify:fast`; `check-macos` runs `npm run verify:fast`                                         | done   |
+| VP-03 | ci-contract regression test (`scripts/test/ci-contract.test.ts`): pure parser + invariants pinning the canonical commands and the #182 aggregate-gate contract | done   |
 
 ## Decision notes
 
