@@ -21,7 +21,8 @@ see the [architecture index](../docs/architecture/README.md) and the
 
 ## Current queue
 
-- `078-failure-summaries-222.md` — done (2026-11-29, issue #222, PRs #232/#233, probe #234): the plan-075 classifier is now wired into the CI `check` job — the verify step captures its log and an `if: failure()` step appends an advisory, redacted, category-labeled summary (`scripts/ci-summary.ts`) to the job summary; contract test relaxed to substring matching for the wrapped verify command.
+- `079-security-policy-224.md` — in review (2026-11-29, issue #224): adds `SECURITY.md` (supported versions, private reporting via GitHub Private Vulnerability Reporting, scope mirroring the enforced gates) and links it from README, CONTRIBUTING, and the docs hub; enabling private reporting is the owner action.
+- `078-failure-summaries-222.md` — in review (issue #222): the plan-075 classifier is now wired into the CI `check` job — the verify step captures its log and an `if: failure()` step appends an advisory, redacted, category-labeled summary (`scripts/ci-summary.ts`) to the job summary; contract test relaxed to substring matching for the wrapped verify command.
 
 - `077-required-checks-182.md` — done (2026-11-29, issue #182, PR #218): aggregate `verify-gate` status context needing every deterministic CI job, machine-checked by `scripts/ci-contract.ts` (+ 13 tests), shipped in one PR with plan 076; the `main` ruleset now requires `verify-gate` and blocks force-pushes, verified by API read-back, a blocked-merge probe (PR #219 refused), and the closeout PR's own clean merge.
 - `076-verify-parity-180.md` — done (2026-11-29, issue #180, PR #218): CI invokes the canonical `verify`/`verify:fast` entry points directly instead of re-spelling their stages; contract pinned by `scripts/test/ci-contract.test.ts`.

@@ -3,6 +3,9 @@
 Read [`AGENTS.md`](AGENTS.md) first: it sets the ground rules (no Python, untrusted content is
 data, every task has an ID and evidence) and the approved commands.
 
+Suspected security problems are reported privately per [`SECURITY.md`](SECURITY.md) —
+never as public issues.
+
 New to the codebase? Start with the
 [contributor guide](docs/contributing-guide.md), which walks through building
 and testing a plugin end to end, and the

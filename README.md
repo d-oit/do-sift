@@ -38,6 +38,7 @@ npm run build        # explicit tsconfig.build.json production build
 npm run eval:offline # deterministic retrieval/citation/budget fixtures
 ```
 
+Found a security problem? [SECURITY.md](SECURITY.md) is the reporting policy.
 New to the codebase? [docs/README.md](docs/README.md) indexes every guide;
 the [contributor guide](docs/contributing-guide.md) walks through adding a
 plugin end to end, the [architecture index](docs/architecture/README.md)
@@ -100,6 +101,12 @@ milestones are complete (see `plans/`); the last recorded live run is
 `evals/quality/run-016-2026-09-21.json` (meanAll 0.95 held, with
 limits; series high remains `run-012-2026-09-19.json` at 0.9625). Owner-gated next steps: Marginalia api2 key and a live model
 adapter.
+
+## Security
+
+Report suspected vulnerabilities privately — see [SECURITY.md](SECURITY.md)
+for supported versions, scope, and how to report. Fetched web content is
+untrusted data; paste URLs, not page text.
 
 ## License
 
