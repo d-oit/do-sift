@@ -1,4 +1,4 @@
-# Plan 078 — Security policy: SECURITY.md + private reporting (#224)
+# Plan 079 — Security policy: SECURITY.md + private reporting (#224)
 
 Status: in review (2026-11-29). Owner: maintainer. Issue: #224.
 

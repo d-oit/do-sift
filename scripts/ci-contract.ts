@@ -122,8 +122,62 @@ export function parseCiJobs(text: string): ParsedJobs {
       }
       continue;
     }
+    if (indent === 8) {
+      // Named-step properties sit at 8: `run:` is a command to capture;
+      // step-level `if:`/`name:` are not job-level fields and stay ignored.
+      const command = /^run:\s*(.*)$/.exec(trimmed)?.[1]?.trim();
+      // Block scalars (`run: |`) have no single command line to check.
+      if (command !== undefined && command !== "" && !/^[|>]/.test(command)) {
+        current.job.runs.push(command);
+      }
+      continue;
+    }
   }
   return jobs;
+}
+
+/**
+ * A run line with its pipeline/redirect wrapper stripped, so
+ * `npm run verify 2>&1 | tee verify-output.log` canonicalizes to
+ * `npm run verify` — while `npm run verify:fast` stays `npm run verify:fast`
+ * and must NOT satisfy the plain `verify` requirement (review finding,
+ * PR #232: substring matching was too loose).
+ */
+export function canonicalizeRun(run: string): string {
+  const withoutPipeline = run.split("|")[0] ?? "";
+  return withoutPipeline
+    .split(/\s+/)
+    .filter((t) => t !== "2>&1" && t !== "&>1" && t !== "&>" && t !== ">")
+    .join(" ")
+    .trim();
+}
+
+/**
+ * Shared "the job exists and runs these commands" invariant. Missing-job
+ * labels keep the failure readable; `requires` compare the canonicalized
+ * command exactly (the verify step may be wrapped for #222 log capture),
+ * so the canonical command is what runs — and a *different* canonical
+ * command (e.g. the fast alias) cannot satisfy a stricter one.
+ */
+function requireJobRuns(
+  jobs: ParsedJobs,
+  jobId: string,
+  cmds: readonly string[],
+  failures: string[],
+  missingLabel: string,
+  failureNote = "",
+): void {
+  const job = jobs.get(jobId);
+  if (job === undefined) {
+    failures.push(`missing job "${jobId}" (${missingLabel})`);
+    return;
+  }
+  const canonical = job.runs.map(canonicalizeRun);
+  for (const cmd of cmds) {
+    if (!canonical.includes(cmd)) {
+      failures.push(`${jobId}: must run "${cmd}"${failureNote === "" ? "" : ` ${failureNote}`}`);
+    }
+  }
 }
 
 export function auditCiJobs(jobs: ParsedJobs): string[] {
@@ -155,39 +209,41 @@ export function auditCiJobs(jobs: ParsedJobs): string[] {
     }
   }
 
+  requireJobRuns(
+    jobs,
+    "check",
+    PARITY_REQUIREMENTS.checkJobRuns,
+    failures,
+    "the linux verification job",
+    "(issue #180 parity)",
+  );
   const check = jobs.get("check");
-  if (!check) {
-    failures.push('missing job "check" (the linux verification job)');
-  } else {
-    for (const cmd of PARITY_REQUIREMENTS.checkJobRuns) {
-      if (!check.runs.includes(cmd)) failures.push(`check: must run "${cmd}" (issue #180 parity)`);
-    }
+  if (check !== undefined) {
+    const canonical = check.runs.map(canonicalizeRun);
     for (const cmd of PARITY_REQUIREMENTS.checkJobForbids) {
-      if (check.runs.includes(cmd)) {
+      // Canonical exact match: the raw-string check would be bypassed by the
+      // same pipeline wrapper the requires side has to tolerate.
+      if (canonical.includes(cmd)) {
         failures.push(
           `check: runs "${cmd}" directly — use the canonical "npm run verify" entry point`,
         );
       }
     }
   }
-
-  const windows = jobs.get("check-windows");
-  if (!windows) {
-    failures.push('missing job "check-windows"');
-  } else {
-    for (const cmd of PARITY_REQUIREMENTS.windowsJobRuns) {
-      if (!windows.runs.includes(cmd)) failures.push(`check-windows: must run "${cmd}"`);
-    }
-  }
-
-  const macos = jobs.get("check-macos");
-  if (!macos) {
-    failures.push('missing job "check-macos"');
-  } else {
-    for (const cmd of PARITY_REQUIREMENTS.macosJobRuns) {
-      if (!macos.runs.includes(cmd)) failures.push(`check-macos: must run "${cmd}"`);
-    }
-  }
+  requireJobRuns(
+    jobs,
+    "check-windows",
+    PARITY_REQUIREMENTS.windowsJobRuns,
+    failures,
+    "the windows build job",
+  );
+  requireJobRuns(
+    jobs,
+    "check-macos",
+    PARITY_REQUIREMENTS.macosJobRuns,
+    failures,
+    "the macos fast job",
+  );
 
   return failures;
 }

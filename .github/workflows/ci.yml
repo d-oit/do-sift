@@ -35,9 +35,29 @@ jobs:
       - run: npx playwright install --with-deps chromium
       # Issue #180: CI invokes the same canonical entry points contributors
       # run locally — `verify` = check (incl. build) + test:coverage. The
-      # contract is pinned by scripts/test/ci-contract.test.ts.
-      - run: npm run verify
+      # contract is pinned by scripts/test/ci-contract.test.ts. `shell: bash`
+      # adds pipefail, so verify's failure (not tee's status) decides the
+      # step; the captured log feeds the advisory classification below.
+      - name: canonical verification (verify-gate input)
+        id: verify
+        shell: bash
+        run: npm run verify 2>&1 | tee verify-output.log
       - run: npm run evals:dashboard
+
+      # Issue #222: advisory failure classification — a suggestion, never a
+      # verdict (docs/ci-failure-triage.md). Scoped to the verify step's own
+      # failure: classifying a green verify log because a LATER step failed
+      # would mislabel the run (review finding, PR #232) — later failures
+      # keep GitHub's step-level UI without an advisory line. Hermetic: reads
+      # the captured log only, no network, no secrets (the script redacts
+      # credential-looking assignments before anything is emitted).
+      - name: advisory failure classification
+        if: failure() && steps.verify.outcome == 'failure'
+        shell: bash
+        run: |
+          npx tsx scripts/ci-summary.ts \
+            --job check --step "npm run verify" --log verify-output.log \
+            >> "$GITHUB_STEP_SUMMARY" || true
 
   analytics:
     # FUP-01 / plan 046: the DuckDB package is offline-only, but its prebuilt
