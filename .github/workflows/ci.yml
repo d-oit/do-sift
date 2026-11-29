@@ -39,16 +39,20 @@ jobs:
       # adds pipefail, so verify's failure (not tee's status) decides the
       # step; the captured log feeds the advisory classification below.
       - name: canonical verification (verify-gate input)
+        id: verify
         shell: bash
         run: npm run verify 2>&1 | tee verify-output.log
       - run: npm run evals:dashboard
 
       # Issue #222: advisory failure classification — a suggestion, never a
-      # verdict (docs/ci-failure-triage.md). Hermetic: reads the captured
-      # log only, no network, no secrets (the script redacts credential-
-      # looking assignments before anything is emitted).
+      # verdict (docs/ci-failure-triage.md). Scoped to the verify step's own
+      # failure: classifying a green verify log because a LATER step failed
+      # would mislabel the run (review finding, PR #232) — later failures
+      # keep GitHub's step-level UI without an advisory line. Hermetic: reads
+      # the captured log only, no network, no secrets (the script redacts
+      # credential-looking assignments before anything is emitted).
       - name: advisory failure classification
-        if: failure()
+        if: failure() && steps.verify.outcome == 'failure'
         shell: bash
         run: |
           npx tsx scripts/ci-summary.ts \

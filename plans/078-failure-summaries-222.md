@@ -34,6 +34,18 @@ pipefail`, so a failing `verify` (not `tee`) decides the step's outcome.
 
 ## Evidence
 
+- PR #232 review findings (all three verified valid, fixed on this branch):
+  1. requires matching is now canonicalized-exact (pipeline wrapper stripped) —
+     `npm run verify:fast` can no longer satisfy `npm run verify`; forbids
+     use the same canonicalization so wrapping cannot bypass them either.
+  2. redaction extends to end of line — `Authorization: Bearer <tok>` no
+     longer survives as `Authorization: Bearer`.
+  3. the classification step is scoped to `failure() && steps.verify.outcome ==
+'failure'` — a later step failing (e.g. evals:dashboard) can no longer
+     mislabel a green verify log; later failures keep GitHub's own step UI.
+- `npx vitest run scripts/test/ci-contract.test.ts scripts/test/ci-summary.test.ts`
+  — 22/22 after the fixes (fast-alias rejection + wrapped-command acceptance +
+  Bearer-scheme redaction added).
 - `npx vitest run scripts/test/ci-contract.test.ts scripts/test/ci-summary.test.ts`
   — 20/20 (10 contract incl. named-step `run:` capture + wrapped verify,
   10 summary: redaction of `OPENROUTER_API_KEY=...` / `--api-key ...` /

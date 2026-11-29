@@ -139,6 +139,23 @@ describe("auditCiJobs", () => {
     expect(failures.some((f) => f.includes("canonical"))).toBe(true);
   });
 
+  it("does not let the fast alias satisfy the plain verify requirement", () => {
+    const failures = auditCiYaml(
+      gateYaml().replace("      - run: npm run verify\n", "      - run: npm run verify:fast\n"),
+    );
+    expect(failures.some((f) => f.includes('must run "npm run verify"'))).toBe(true);
+  });
+
+  it("accepts the pipeline-wrapped verify command (log capture for #222)", () => {
+    const failures = auditCiYaml(
+      gateYaml().replace(
+        "      - run: npm run verify\n",
+        "      - run: npm run verify 2>&1 | tee verify-output.log\n",
+      ),
+    );
+    expect(failures.some((f) => f.includes('must run "npm run verify"'))).toBe(false);
+  });
+
   it("fails when windows or macos drop verify:fast", () => {
     const failures = auditCiYaml(
       gateYaml().replaceAll("npm run verify:fast", "npm run check:fast"),
