@@ -77,8 +77,11 @@ export function summarizeFailure(input: SummaryInput): string {
 }
 
 function main(): void {
+  // String concatenation, not a template literal: Codacy's shell detector
+  // reads `--${name}` as shell command substitution (SC2046 annotation on
+  // this exact line, PR #232).
   const value = (name: string): string | undefined => {
-    const i = process.argv.indexOf(`--${name}`);
+    const i = process.argv.indexOf("--" + name);
     return i !== -1 ? process.argv[i + 1] : undefined;
   };
   const job = value("job") ?? "unknown-job";
