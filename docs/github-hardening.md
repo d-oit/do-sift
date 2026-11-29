@@ -39,9 +39,11 @@ production code protects its deploy keys.
    Validate with `GET /repos/{owner}/{repo}/codeowners/errors`: an owner
    without write access makes every rule inert — that was this repository's
    state until 2026-10-27, when the stale `@doswa` handle was replaced.
-2. **Branch ruleset on `main`** — the repo already requires `check (linux)`
-   with strict required-status policy; keep it. Add "require review from
-   Code Owners" for the sensitive paths and disallow force-pushes.
+2. **Branch ruleset on `main`** — active (ruleset "main"). It requires
+   pull requests, blocks deletion and force-pushes, gates on Codacy
+   (`code_quality`, errors) and CodeQL (`code_scanning`), and requires the
+   `verify-gate` status context with the strict up-to-branches policy.
+   See "Required checks" below.
 3. **Pin every action by full commit SHA** with a `# vX.Y.Z` comment
    (already the repo convention — see `plans/016` for what floating tags
    cost).
@@ -51,6 +53,66 @@ production code protects its deploy keys.
 5. **Dependency automation** — Dependabot PRs get the same scrutiny as
    agent PRs; group bumps, pin the merge policy, never auto-merge a
    runtime dependency.
+
+## Required checks (issue #182)
+
+The `main` ruleset requires one aggregate status context:
+
+| Required context | What it needs                                                                                                                                                                                                       |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `verify-gate`    | `check` (linux, Node 24 + 26: `npm run verify` + `evals:dashboard`), `analytics` (4 OS/Node combos), `check-windows` (build + `verify:fast`), `check-macos` (`verify:fast`), `container` (build + `/healthz` smoke) |
+
+On top of the status check, the ruleset's blocking rules cover the
+security/static side: `code_quality` (Codacy, severity errors) and
+`code_scanning` (CodeQL) must pass, deletion and force-pushes to `main`
+are blocked, and PRs are required. `do_not_enforce_on_create` is on, so
+creating a branch is never blocked by a missing check — only merging is.
+
+**Why an aggregate gate.** Matrix contexts (`check (linux, node 24)`) go
+stale silently when a workflow is renamed or a matrix changes, and GitHub
+then blocks every merge against a check that never reports again. The
+aggregate's `needs` list is the single place a deterministic job is
+registered, and `scripts/test/ci-contract.test.ts` (runs inside
+`npm run check`) fails when the gate drops a job, gains a phantom job,
+loses `if: always()`, or drifts from the canonical commands of #180. The
+gate itself asserts each need's result is `success` — `if: always()` plus
+explicit result checks mean a skipped or conditional job fails the gate
+instead of producing a green aggregate over missing coverage.
+
+**Merge queue decision.** The merge queue is intentionally not enabled,
+so no workflow carries a `merge_group` trigger. Revisit (add
+`merge_group` to `ci.yml` and enable the queue) when concurrent PR
+inflow makes `main` break between an approved check and the merge; the
+aggregate context carries over unchanged.
+
+**Non-required workflows.** `nightly-live` (paid live providers),
+`dependency-scan` (advisory triage), `scorecard`, `sbom`, and `release`
+never gate routine merges: merges must not depend on third-party uptime,
+and live-provider checks are explicit opt-ins.
+
+**Bypass.** The ruleset's only bypass actor is the repository **admin**
+role in `pull_request` mode: an admin must still open a PR and takes an
+explicit, logged bypass action to merge. No other role bypasses.
+
+### Audit procedure
+
+Run both sides after any workflow or settings change:
+
+1. Workflow side (machine-checked): `npx tsx scripts/ci-contract.ts` —
+   validates the gate job and canonical commands in `ci.yml` (also
+   enforced on every PR by `scripts/test/ci-contract.test.ts` inside
+   `npm run check`).
+2. Settings side (owner): read the ruleset back and compare:
+
+   ```bash
+   gh api repos/d-oit/do-sift/rulesets --jq '.[] | {name, enforcement}'
+   gh api repos/d-oit/do-sift/rulesets/<id> --jq '.rules'
+   ```
+
+   Confirm: enforcement `active`; `required_status_checks` lists exactly
+   `verify-gate`; `non_fast_forward` and `deletion` rules present;
+   `code_quality`/`code_scanning` rules present; `bypass_actors` only the
+   admin role. Record the read-back in the change's issue or plan row.
 
 ## What stays out of scope
 
