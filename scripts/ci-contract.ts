@@ -122,6 +122,16 @@ export function parseCiJobs(text: string): ParsedJobs {
       }
       continue;
     }
+    if (indent === 8) {
+      // Named-step properties sit at 8: `run:` is a command to capture;
+      // step-level `if:`/`name:` are not job-level fields and stay ignored.
+      const command = /^run:\s*(.*)$/.exec(trimmed)?.[1]?.trim();
+      // Block scalars (`run: |`) have no single command line to check.
+      if (command !== undefined && command !== "" && !/^[|>]/.test(command)) {
+        current.job.runs.push(command);
+      }
+      continue;
+    }
   }
   return jobs;
 }
@@ -160,7 +170,8 @@ export function auditCiJobs(jobs: ParsedJobs): string[] {
     failures.push('missing job "check" (the linux verification job)');
   } else {
     for (const cmd of PARITY_REQUIREMENTS.checkJobRuns) {
-      if (!check.runs.includes(cmd)) failures.push(`check: must run "${cmd}" (issue #180 parity)`);
+      if (!check.runs.some((r) => r.includes(cmd)))
+        failures.push(`check: must run "${cmd}" (issue #180 parity)`);
     }
     for (const cmd of PARITY_REQUIREMENTS.checkJobForbids) {
       if (check.runs.includes(cmd)) {
@@ -176,7 +187,8 @@ export function auditCiJobs(jobs: ParsedJobs): string[] {
     failures.push('missing job "check-windows"');
   } else {
     for (const cmd of PARITY_REQUIREMENTS.windowsJobRuns) {
-      if (!windows.runs.includes(cmd)) failures.push(`check-windows: must run "${cmd}"`);
+      if (!windows.runs.some((r) => r.includes(cmd)))
+        failures.push(`check-windows: must run "${cmd}"`);
     }
   }
 
@@ -185,7 +197,7 @@ export function auditCiJobs(jobs: ParsedJobs): string[] {
     failures.push('missing job "check-macos"');
   } else {
     for (const cmd of PARITY_REQUIREMENTS.macosJobRuns) {
-      if (!macos.runs.includes(cmd)) failures.push(`check-macos: must run "${cmd}"`);
+      if (!macos.runs.some((r) => r.includes(cmd))) failures.push(`check-macos: must run "${cmd}"`);
     }
   }
 

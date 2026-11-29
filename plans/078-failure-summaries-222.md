@@ -1,0 +1,45 @@
+# Plan 078 — Advisory failure summaries from CI (#222)
+
+Status: in review. Owner: maintainer.
+
+Plan 075 shipped the six-category failure classifier
+(`scripts/ci-diagnostics.ts`) and the triage policy but deliberately did not
+touch workflows (workflow edits were owner-gated then; the session goal of
+2026-11-29 authorizes them — precedent PR #218). This slice wires the
+classifier into the one place failures are actually seen: the CI run itself.
+
+## Task IDs
+
+| ID    | Task                                                                                                                                                                                                      | Status                                                                                                                                |
+| ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| FS-01 | `scripts/ci-summary.ts`: sanitize captured step output (redact credential-looking `key=value` / `--key value` forms), classify, render advisory markdown for `$GITHUB_STEP_SUMMARY`                       | done                                                                                                                                  |
+| FS-02 | ci.yml `check` job: the verify step captures its log (`npm run verify 2>&1                                                                                                                                | tee verify-output.log`under`shell: bash`+ pipefail) and an`if: failure()` step appends the advisory classification to the job summary | done |
+| FS-03 | `scripts/ci-contract.ts`: `requires` matching relaxed to substring so the wrapped verify command still satisfies the #180 contract; forbids stay exact; parser now captures named-step `run:` at indent 8 | done                                                                                                                                  |
+
+## Decision notes
+
+- **Linux `check` job only.** It is the job behind `verify-gate`; widening to
+  windows/macos is mechanical once the pattern proves itself. Keep the slice
+  small.
+- **`shell: bash` for pipefail.** GitHub's explicit `bash` runs with `-eo
+pipefail`, so a failing `verify` (not `tee`) decides the step's outcome.
+- **Capture by tee, not by GitHub log APIs.** A later step cannot read prior
+  step logs; capturing stdout+stderr to the gitignored `verify-output.log`
+  (`*.log` is already ignored) keeps everything hermetic and local.
+- **`|| true` on the classification step.** It runs inside a failure path;
+  a second failure there would only add noise to a run that already failed.
+- The summary always carries `advisory: true` framing and the triage policy
+  pointer — it can never present itself as an authoritative verdict (plan
+  075's invariant).
+
+## Evidence
+
+- `npx vitest run scripts/test/ci-contract.test.ts scripts/test/ci-summary.test.ts`
+  — 20/20 (10 contract incl. named-step `run:` capture + wrapped verify,
+  10 summary: redaction of `OPENROUTER_API_KEY=...` / `--api-key ...` /
+  `token: ...`, advisory framing, test-regression and native-install
+  classification, honest no-log behavior).
+- `npx tsx scripts/ci-contract.ts` — PASS on the edited ci.yml.
+- `npm run check:fast`, `npm run signals -- verify --set feedback` — green.
+- `do-harness verify --record --set verification --task <n>` — PASS (record
+  below at handoff).
