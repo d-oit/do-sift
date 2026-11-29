@@ -1,6 +1,6 @@
 # Plan 078 — Advisory failure summaries from CI (#222)
 
-Status: in review. Owner: maintainer.
+Status: done (2026-11-29, PRs #232 + #233; probe #234). Owner: maintainer.
 
 Plan 075 shipped the six-category failure classifier
 (`scripts/ci-diagnostics.ts`) and the triage policy but deliberately did not
@@ -34,6 +34,14 @@ pipefail`, so a failing `verify` (not `tee`) decides the step's outcome.
 
 ## Evidence
 
+- Acceptance probe (PR #234, closed unmerged): intentional typecheck failure →
+  `check` failed, the classification step ran (conclusion success) and emitted
+  the advisory block; reproduced locally against the same failure class:
+  category `unknown` (advisory: true) plus the read-the-raw-log / do-not-retry
+  suggestion — the honest result for a TS type error under the taxonomy.
+  `verify-gate` failed, merge BLOCKED.
+- `do-harness verify --record --set verification --task 3` — 12/12 sensors
+  PASS, exit 0 (re-recorded after the review fixes).
 - PR #232 review findings (all three verified valid, fixed on this branch):
   1. requires matching is now canonicalized-exact (pipeline wrapper stripped) —
      `npm run verify:fast` can no longer satisfy `npm run verify`; forbids
