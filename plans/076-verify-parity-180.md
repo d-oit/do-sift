@@ -1,6 +1,6 @@
 # Plan 076 — CI runs the canonical verify commands (#180 slice 2)
 
-Status: in review. Owner: maintainer.
+Status: done (2026-11-29, PR #218). Owner: maintainer.
 
 Plan 056 (PR #193) documented `verify:fast` / `verify` as the canonical
 gates and deliberately left CI invocation untouched: the `check` job still

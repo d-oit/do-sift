@@ -1,6 +1,6 @@
 # Plan 077 — Required checks: aggregate verify-gate + audit (#182)
 
-Status: in review. Owner: maintainer.
+Status: done (2026-11-29). Owner: maintainer.
 
 The `main` ruleset required exactly one status context, `check (linux,
 node 24)` — one matrix leg of one job. Any of the other deterministic
@@ -13,13 +13,13 @@ settings with a verified apply.
 
 ## Task IDs
 
-| ID    | Task                                                                                                                                                                                                                                                                             | Status           |
-| ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
-| RC-01 | ci.yml aggregate `verify-gate` job: needs every deterministic job, runs with `if: always()`, asserts each need's result is `success` so a skipped/conditional job can never produce a green gate                                                                                 | done             |
-| RC-02 | `scripts/ci-contract.ts`: pure parser + invariants (gate exists and is named `verify-gate`; `needs` equals the deterministic set exactly; every needed job exists; `if: always()`), CLI form exits 1 with a report; unit + real-file tests in `scripts/test/ci-contract.test.ts` | done             |
-| RC-03 | `docs/github-hardening.md`: required-check inventory, merge-queue decision (not enabled → `merge_group` intentionally absent), bypass actors, two-sided audit procedure                                                                                                          | done             |
-| RC-04 | Ruleset update (owner action, session-goal authorization): required checks → `verify-gate`; add `non_fast_forward`; read back via API                                                                                                                                            | settings pending |
-| RC-05 | Controlled verification: a PR with an intentionally failing deterministic check cannot merge; a clean PR passes and merges                                                                                                                                                       | settings pending |
+| ID    | Task                                                                                                                                                                                                                                                                             | Status |
+| ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| RC-01 | ci.yml aggregate `verify-gate` job: needs every deterministic job, runs with `if: always()`, asserts each need's result is `success` so a skipped/conditional job can never produce a green gate                                                                                 | done   |
+| RC-02 | `scripts/ci-contract.ts`: pure parser + invariants (gate exists and is named `verify-gate`; `needs` equals the deterministic set exactly; every needed job exists; `if: always()`), CLI form exits 1 with a report; unit + real-file tests in `scripts/test/ci-contract.test.ts` | done   |
+| RC-03 | `docs/github-hardening.md`: required-check inventory, merge-queue decision (not enabled → `merge_group` intentionally absent), bypass actors, two-sided audit procedure                                                                                                          | done   |
+| RC-04 | Ruleset update (owner action, session-goal authorization): required checks → `verify-gate`; add `non_fast_forward`; read back via API                                                                                                                                            | done   |
+| RC-05 | Controlled verification: a PR with an intentionally failing deterministic check cannot merge; a clean PR passes and merges                                                                                                                                                       | done   |
 
 ## Decision notes
 
@@ -50,10 +50,21 @@ settings with a verified apply.
 ## Evidence
 
 - `npx vitest run scripts/test/ci-contract.test.ts` — red before RC-01/02
-  (no gate job), 12/12 green after.
+  (no gate job), 13/13 green after (including the review-added missing-name
+  case).
 - `npm run check:fast` — PASS (9/9). `npm run signals -- verify --set
 feedback` — verdict green.
 - `do-harness verify --record --set verification --task 2` — 12/12 sensors
   PASS, exit 0 (task-scoped receipt in `.do-harness/agent_state.db`).
-- RC-04/RC-05 evidence recorded in the issue thread after the settings
-  apply (API read-back + blocked-merge observation).
+- RC-04 (2026-11-29): ruleset 23702255 updated via
+  `PUT /repos/d-oit/do-sift/rulesets/23702255` and read back:
+  enforcement active; rules deletion, non_fast_forward, pull_request,
+  code_quality (Codacy errors), code_scanning (CodeQL);
+  required_status_checks = [`verify-gate`] with the strict
+  up-to-branches policy; bypass = repo admin role, pull_request mode.
+- RC-05 failing half: PR #219 (intentional typecheck failure) — `check`
+  failed, `verify-gate` failed, `mergeStateStatus: BLOCKED`, and the
+  merge API refused ("the base branch policy prohibits the merge");
+  closed unmerged, branch deleted.
+- RC-05 clean half: this plan's own closeout PR merges only with a green
+  `verify-gate` under the updated ruleset — the merge is the evidence.
