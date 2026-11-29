@@ -33,10 +33,11 @@ jobs:
       # test fails rather than reporting a green pass in 0 ms (see
       # plans/044, DRV-05). --with-deps pulls the Linux shared libraries too.
       - run: npx playwright install --with-deps chromium
-      - run: npm run build
-      - run: npm run check
+      # Issue #180: CI invokes the same canonical entry points contributors
+      # run locally — `verify` = check (incl. build) + test:coverage. The
+      # contract is pinned by scripts/test/ci-contract.test.ts.
+      - run: npm run verify
       - run: npm run evals:dashboard
-      - run: npm run test:coverage
 
   analytics:
     # FUP-01 / plan 046: the DuckDB package is offline-only, but its prebuilt
@@ -79,7 +80,7 @@ jobs:
       # Issue #165: native/runtime packaging is the part most likely to differ
       # on Windows, so build it there instead of only type-checking.
       - run: npm run build
-      - run: npm run check:fast
+      - run: npm run verify:fast
 
   container:
     name: container (build + smoke)
@@ -130,4 +131,41 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm run check:fast
+      - run: npm run verify:fast
+
+  verify-gate:
+    # Issue #182: one stable aggregate status context for the main ruleset.
+    # Matrix renames or new deterministic jobs change only the `needs` list
+    # here (pinned by scripts/test/ci-contract.test.ts); the required check
+    # name stays "verify-gate". See docs/github-hardening.md.
+    name: verify-gate
+    needs:
+      - check
+      - analytics
+      - check-windows
+      - container
+      - check-macos
+    # always(): the gate must run even when a needed job failed, so a
+    # missing or skipped job reports as a failed gate — never as an
+    # absent check that could green-light a merge.
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: require every deterministic job to have succeeded
+        run: |
+          fail=0
+          for pair in \
+            "check=${{ needs['check'].result }}" \
+            "analytics=${{ needs['analytics'].result }}" \
+            "check-windows=${{ needs['check-windows'].result }}" \
+            "container=${{ needs['container'].result }}" \
+            "check-macos=${{ needs['check-macos'].result }}"; do
+            job="${pair%%=*}"; result="${pair##*=}"
+            if [ "$result" = "success" ]; then
+              echo "ok: $job ($result)"
+            else
+              echo "FAIL: $job ($result)"
+              fail=1
+            fi
+          done
+          exit $fail
