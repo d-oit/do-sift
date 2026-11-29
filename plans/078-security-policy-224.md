@@ -12,12 +12,12 @@ the policy and points every entry document at it.
 
 ## Task IDs
 
-| ID     | Task                                                                                                                | Status     |
-| ------ | ------------------------------------------------------------------------------------------------------------------- | ---------- |
-| SEC-01 | `SECURITY.md` (root): supported versions (pre-alpha, main branch only), private-reporting instructions, in/out scope | in review  |
-| SEC-02 | Link the policy from `README.md` (Security section + dev onboarding line), `CONTRIBUTING.md`, and `docs/README.md`   | in review  |
+| ID     | Task                                                                                                                 | Status      |
+| ------ | -------------------------------------------------------------------------------------------------------------------- | ----------- |
+| SEC-01 | `SECURITY.md` (root): supported versions (pre-alpha, main branch only), private-reporting instructions, in/out scope | in review   |
+| SEC-02 | Link the policy from `README.md` (Security section + dev onboarding line), `CONTRIBUTING.md`, and `docs/README.md`   | in review   |
 | SEC-03 | Owner action: enable GitHub Private Vulnerability Reporting (repository setting, not code)                           | owner-gated |
-| SEC-04 | Optional follow-up: ADR for the disclosure policy (deferred until SEC-03 lands and the channel is proven)            | deferred   |
+| SEC-04 | Optional follow-up: ADR for the disclosure policy (deferred until SEC-03 lands and the channel is proven)            | deferred    |
 
 ## Decision notes
 

@@ -2,8 +2,8 @@
 
 ## Supported versions
 
-| Version | Supported          |
-| ------- | ------------------ |
+| Version | Supported                   |
+| ------- | --------------------------- |
 | 0.1.x   | pre-alpha, main branch only |
 
 do-sift is pre-alpha. Only the `main` branch receives security fixes; there
