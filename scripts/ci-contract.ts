@@ -137,10 +137,27 @@ export function parseCiJobs(text: string): ParsedJobs {
 }
 
 /**
+ * A run line with its pipeline/redirect wrapper stripped, so
+ * `npm run verify 2>&1 | tee verify-output.log` canonicalizes to
+ * `npm run verify` — while `npm run verify:fast` stays `npm run verify:fast`
+ * and must NOT satisfy the plain `verify` requirement (review finding,
+ * PR #232: substring matching was too loose).
+ */
+export function canonicalizeRun(run: string): string {
+  const withoutPipeline = run.split("|")[0] ?? "";
+  return withoutPipeline
+    .split(/\s+/)
+    .filter((t) => t !== "2>&1" && t !== "&>1" && t !== "&>" && t !== ">")
+    .join(" ")
+    .trim();
+}
+
+/**
  * Shared "the job exists and runs these commands" invariant. Missing-job
- * labels keep the failure readable; `requires` use substring matching (the
- * verify step may be wrapped for #222 log capture), so the canonical command
- * is what runs even inside `cmd | tee log`.
+ * labels keep the failure readable; `requires` compare the canonicalized
+ * command exactly (the verify step may be wrapped for #222 log capture),
+ * so the canonical command is what runs — and a *different* canonical
+ * command (e.g. the fast alias) cannot satisfy a stricter one.
  */
 function requireJobRuns(
   jobs: ParsedJobs,
@@ -155,8 +172,9 @@ function requireJobRuns(
     failures.push(`missing job "${jobId}" (${missingLabel})`);
     return;
   }
+  const canonical = job.runs.map(canonicalizeRun);
   for (const cmd of cmds) {
-    if (!job.runs.some((r) => r.includes(cmd))) {
+    if (!canonical.includes(cmd)) {
       failures.push(`${jobId}: must run "${cmd}"${failureNote === "" ? "" : ` ${failureNote}`}`);
     }
   }
@@ -201,8 +219,11 @@ export function auditCiJobs(jobs: ParsedJobs): string[] {
   );
   const check = jobs.get("check");
   if (check !== undefined) {
+    const canonical = check.runs.map(canonicalizeRun);
     for (const cmd of PARITY_REQUIREMENTS.checkJobForbids) {
-      if (check.runs.includes(cmd)) {
+      // Canonical exact match: the raw-string check would be bypassed by the
+      // same pipeline wrapper the requires side has to tolerate.
+      if (canonical.includes(cmd)) {
         failures.push(
           `check: runs "${cmd}" directly — use the canonical "npm run verify" entry point`,
         );

@@ -29,12 +29,14 @@ export interface SummaryInput {
  */
 const SECRET_PATTERNS: ReadonlyArray<{ pattern: RegExp; replacement: string }> = [
   {
-    pattern:
-      /((?:--?)?(?:api[-_]?key|token|secret|password|authorization)\S*\s*[=:]\s*)("[^"]*"|\S+)/gi,
+    // Redact through end of line: `Authorization: Bearer <tok>` must not
+    // survive as `Authorization: Bearer` (review finding, PR #232).
+    pattern: /((?:--?)?(?:api[-_]?key|token|secret|password|authorization)\S*\s*[=:]\s*).*/gi,
     replacement: "$1***",
   },
   {
-    pattern: /((?:--?)?(?:api[-_]?key|token|secret|password|authorization))\s+(\S+)/gi,
+    // CLI-flag form (`--api-key <value>`), also to end of line.
+    pattern: /((?:--?)?(?:api[-_]?key|token|secret|password|authorization))\s+.*/gi,
     replacement: "$1 ***",
   },
 ];

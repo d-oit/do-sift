@@ -13,11 +13,17 @@ describe("sanitizeLog", () => {
         "OPENROUTER_API_KEY=sk-or-v1-abc123",
         "  --api-key sk-or-v1-abc123",
         "  token: hunter2",
+        "Authorization: Bearer sk-real-token-456",
         "Error: things broke",
       ].join("\n"),
     );
     expect(out).not.toContain("sk-or-v1-abc123");
     expect(out).not.toContain("hunter2");
+    // The scheme must not survive either — `Authorization: Bearer` alone
+    // would still prove a header was present while leaking nothing, but the
+    // token after it must be gone (review finding, PR #232).
+    expect(out).not.toContain("sk-real-token-456");
+    expect(out).not.toContain("Bearer");
     expect(out).toContain("Error: things broke");
   });
 
