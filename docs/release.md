@@ -16,13 +16,13 @@ step per AGENTS.md. Prepared 2026-09-14 via the `prepare-release` skill
 
 ## Artifacts (local, `dist/release/v0.1.0/` — gitignored)
 
-| Artifact        | Reference / digest                                                                                                                                        |
-| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Container image | `do-sift:v0.1.0` — image ID `sha256:4f709352009e7ed767e4760ac0fb59fa01e8e3a6215666ac7bdfc5b4b4d149b7` (local build; registry digest materializes at push) |
-| Source archive  | `do-sift-v0.1.0-src.tar.gz` — `git archive` of the candidate SHA                                                                                          |
-| SBOM            | `sbom-cdx-0.1.0.json` — CycloneDX 1.5 from `npm sbom` (lockfile-level)                                                                                    |
-| Checksums       | `sha256sums.txt` (SHA-256 over the archive and the SBOM)                                                                                                  |
-| Provenance      | Not recorded locally; SLSA/buildx provenance attestations are produced at the publish push (`docker buildx --provenance=mode=max`)                        |
+| Artifact        | Reference / digest                                                                                                                                                                                         |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Container image | `do-sift:v0.1.0` — image ID `sha256:4f709352009e7ed767e4760ac0fb59fa01e8e3a6215666ac7bdfc5b4b4d149b7` (local build; registry digest materializes at push)                                                  |
+| Source archive  | `do-sift-v0.1.0-src.tar.gz` — `git archive` of the candidate SHA                                                                                                                                           |
+| SBOM            | `sbom-cdx-0.1.0.json` — CycloneDX 1.5 from `npm sbom` (lockfile-level)                                                                                                                                     |
+| Checksums       | `sha256sums.txt` (SHA-256 over the archive and the SBOM)                                                                                                                                                   |
+| Provenance      | Not recorded locally; SLSA/buildx provenance attestations are produced at the publish push (`docker buildx --provenance=mode=max`); npm provenance per the tokenless publication ritual below (issue #226) |
 
 Image build detail: `npm run eval:offline` runs **inside** the image at
 build time and passed there — the deterministic suite (0 network, 0 model
@@ -74,3 +74,40 @@ candidate specifically:
 - The pre-existing local image `do-sift:0.1.0-rc` (`2608fa09c9f7`) was
   built from the pre-commit working tree and is **superseded** — it must
   not be used as the candidate.
+
+## npm publication ritual (tokenless — issue #226)
+
+Nothing has published to npm yet (`package.json` is `private: true`). The
+first publish must not create a standing credential. The documented ritual,
+recorded in [`plans/adr/0012-tokenless-npm-publish.md`](../plans/adr/0012-tokenless-npm-publish.md)
+(short form: [`docs/decisions/0015-tokenless-npm-publish.md`](decisions/0015-tokenless-npm-publish.md)):
+
+1. **Trusted publishing (OIDC), not tokens.** Configure the npm package to
+   publish from a dedicated GitHub Actions environment whose OIDC trust
+   policy is bound to the exact workflow and ref. No npm token — classic or
+   granular — exists on the publishing account; a maintainer account holding
+   both trusted publishing and a live token is still compromised by the token
+   (the March 2026 TeamPCP campaign failure mode). The GitHub-side
+   environment reuses the approval-gated pattern already used for releases.
+2. **Publish with provenance.** The publish step runs
+   `npm publish --provenance` from GitHub Actions on the exact released tag
+   (never `main` HEAD), so the registry records a SLSA-style attestation
+   linking tarball digest → commit SHA → workflow run, with a Rekor
+   transparency-log entry. Container-side symmetry: the image publish keeps
+   `docker buildx --provenance=mode=max` and its verification step, so both
+   artifact families carry the same evidence shape.
+3. **Post-publish verification receipt.** After publishing, verify and record:
+   `npm view <pkg>@<version>` (dist-tags + attestations present) and
+   `npm audit signatures`. The verification output is appended to the release
+   receipts — "published" is a claim with a stored check, not an exit status.
+4. **No token fallback.** If trusted publishing is unavailable at publish
+   time, the publish waits; it is never done "just this once" with a token.
+
+## CI evidence for the candidate (issue #230)
+
+A dispatch of the `release` workflow produces the
+`release-candidate-<version>` artifact as an evidence bundle: `candidate.txt`
+(identity), `image-digest.txt`, `sbom.json`, `container-scan-report.txt`
+(fixable HIGH/CRITICAL gate, issue #225), `coverage/coverage-summary.json`,
+and the `.do-harness/` release-set receipts. The npm provenance row in the
+artifacts table is produced at publish time, per the ritual above.
