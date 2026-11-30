@@ -17,8 +17,10 @@
 # adapters stay behind their recorded gates.
 #
 # Debian-slim (glibc), not alpine: native deps (@libsql, onnxruntime-node)
-# ship glibc prebuilds.
-FROM node:24-slim AS deps
+# ship glibc prebuilds. Base rides the Node 26 LTS line (ADR 0011 review,
+# 2026-11-30): the engine floor stays >=24, but the shipped image and the
+# first CI matrix leg run the Active LTS line.
+FROM node:26-slim AS deps
 
 WORKDIR /app
 
@@ -43,7 +45,7 @@ RUN npm run eval:offline
 RUN npm run build
 RUN mkdir -p /app/.fastembed_cache
 
-FROM node:24-slim AS runtime
+FROM node:26-slim AS runtime
 
 WORKDIR /app
 ENV NODE_ENV=production

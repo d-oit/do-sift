@@ -79,3 +79,29 @@ pin claims it.
   `win32-x64-msvc`, `darwin-universal` only) blocks the arm64 deploy
   candidate named in ADR 0001. That is tracked separately in
   `plans/044-dependency-review-2026-11.md` (DRV-06) and is not solved here.
+
+## Review 2026-11-30 — Node 26 is Active LTS; floor stays 24 (issue #229)
+
+Trigger: Node 26 became Active LTS on 2026-10-28 (26.13.0) and Node 24 moved
+to Maintenance LTS on 2026-10-20; the 2026-11-11 security release (HTTP/2 and
+TLS fixes, high severity) shipped for both lines as 26.13.1 and 24.22.3.
+
+Decision, reviewed against issue #229:
+
+- The **engine floor stays `>=24`**. Raising the floor to 26 during the 0.x
+  lifecycle would break installs for no capability gain: CI already proves 26
+  compatibility on every push, and Node 24 receives security patches until
+  2028-04-30.
+- The **deployed runtime rides Node 26** (Option A from the issue): the
+  container base image and the first CI matrix leg move to 26, so failures
+  surface on the line actually deployed. Node 24 remains the compatibility
+  contract (`engines.node`), proven by the second matrix leg and the Windows
+  release job.
+- The **Volta pin tracks the newest 24.x security patch** (currently
+  `24.22.3`, the 2026-11-11 release) so Volta developers stop running a pin
+  that lags the patched base image. Revisit at every Node security release.
+
+Consequence: `.nvmrc` stays `24`; the Dockerfile base moves to `node:26-slim`;
+the CI Linux/Windows matrix lists `[26, 24]` with 26 first. Next scheduled
+review of this record: when Node 28 enters LTS (October 2028) or when Node 24
+maintenance ends (2028-04-30), whichever comes first.

@@ -40,7 +40,7 @@
     "test:coverage": "vitest run --coverage && vitest run -c vitest.unit.config.ts"
   },
   "volta": {
-    "node": "24.22.2"
+    "node": "24.22.3"
   },
   "devDependencies": {
     "@types/node": "^24.19.2",
