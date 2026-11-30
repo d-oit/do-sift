@@ -11,6 +11,24 @@ The bridge echoes a client's requested revision when it is in that list and
 otherwise offers the newest supported one. A revision is **not** advertised
 until the conformance checks below cover it.
 
+## Implemented vs current upstream revision (issue #228)
+
+- **Implemented revision: 2025-11-25** (stateful `initialize` lifecycle),
+  with the two older legacy revisions still negotiated.
+- **Current upstream revision: 2026-07-28** (major revision: stateless core
+  with `server/discover` + `_meta` envelope, cacheable list results with
+  `ttlMs`/`cacheScope`, RFC 9207 issuer validation, DCR → CIMD, formal
+  deprecation policy; six-month cadence per SEP-3398).
+- **Dated delta, recorded 2026-11-30:** the served era is the legacy
+  2025-11-25 family; the delta to 2026-07-28 is a protocol-core change, not
+  a tooling detail, so it is deferred with a dated revisit of **2027-06-30**
+  and a planned dual-era landing shape. The decision record is
+  [`plans/adr/0013-mcp-2026-07-28-era.md`](../plans/adr/0013-mcp-2026-07-28-era.md).
+- **Staleness signal:** this section is the drift record; the
+  `prepare-release` checklist carries a spec-era item so every release
+  candidate re-checks implemented vs current upstream revision instead of
+  relying on memory.
+
 ## What is implemented
 
 - Newline-delimited JSON-RPC 2.0 on stdin/stdout; diagnostics go to stderr.

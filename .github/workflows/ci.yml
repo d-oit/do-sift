@@ -4,6 +4,12 @@ on:
   pull_request:
   push:
     branches: [main]
+  # Issue #227: the main ruleset's strict up-to-date required-check policy
+  # invalidates every open PR's CI status on each merge to main. The merge
+  # queue (repository setting, docs/github-hardening.md) runs this workflow
+  # against the predicted future state of main via merge_group events, so
+  # verify-gate must also report on merge groups or the queue blocks forever.
+  merge_group:
 
 permissions:
   contents: read
@@ -19,7 +25,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node-version: [24, 26]
+        # Primary leg first (ADR 0011 review, 2026-11-30): the deployed line
+        # is Node 26; 24 stays as the compatibility confirmation leg.
+        node-version: [26, 24]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -43,6 +51,46 @@ jobs:
         shell: bash
         run: npm run verify 2>&1 | tee verify-output.log
       - run: npm run evals:dashboard
+
+      # Issue #230: the dev-signal harness is a receipt-producing system, so a
+      # CI run must also leave receipts. This records the verification signal
+      # set (the same sensors verify ran, as signed evidence under
+      # .do-harness/) after the canonical gate. always(): a red run records
+      # its red receipts too — evidence is not a reward for passing.
+      - name: record verification receipts
+        if: always()
+        run: npm run signals -- verify --set verification --actor ci
+
+      # Issue #230: upload the run's evidence — captured verify log and the
+      # harness receipts — on every run, including failures, so the
+      # "never retried into a pass" rule (docs/ci-failure-triage.md) is
+      # auditable after the fact.
+      - name: upload run evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-evidence-${{ github.run_id }}-${{ matrix.node-version }}
+          path: |
+            verify-output.log
+            .do-harness/
+          if-no-files-found: warn
+          # .do-harness/ is a hidden directory: upload-artifact excludes
+          # hidden files by default (review finding, PR #238 — the first
+          # run's artifact carried only verify-output.log).
+          include-hidden-files: true
+          retention-days: 14
+
+      # Issue #230: coverage history. A machine-readable summary per main-branch
+      # push gives a storable trend series without a hosted service (offline
+      # posture). PR runs skip this to bound artifact storage.
+      - name: upload coverage summary
+        if: always() && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-summary-${{ github.run_id }}-${{ matrix.node-version }}
+          path: coverage/coverage-summary.json
+          if-no-files-found: warn
+          retention-days: 30
 
       # Issue #222: advisory failure classification — a suggestion, never a
       # verdict (docs/ci-failure-triage.md). Scoped to the verify step's own

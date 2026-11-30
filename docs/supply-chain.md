@@ -27,8 +27,18 @@ retained evidence. It has `contents: read` only and receives no secrets.
 These remain owner-gated because they need a registry identity:
 
 - Build provenance attestation for the container image (SLSA/in-toto).
-- Image vulnerability scan with a severity policy and expiring exceptions.
 - Published checksum file and signature verification instructions.
+
+The image vulnerability scan is no longer a gap: the `container-scan`
+workflow (issue #225) builds the runtime image weekly and on demand and runs
+Trivy with the advisory-triage severity model — fail on fixable HIGH/CRITICAL,
+report the rest as notes. Exceptions live in
+`policies/container-exceptions.trivyignore` with `exp:YYYY-MM-DD` dates (trivy
+stops honoring an entry after its expiry, so the file cannot silently outlive
+the problem); the scan action is pinned by full commit SHA because the March
+2026 trivy-action incident (CVE-2026-33634, force-pushed tags) makes tag-only
+pinning unsafe. Release candidates carry the same scan in their evidence
+bundle (`docs/release.md`).
 
 The repository already pins GitHub Actions by full SHA and runs the scheduled
 advisory scan ([dependency-maintenance.md](dependency-maintenance.md)). Those

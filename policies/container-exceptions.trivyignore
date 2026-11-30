@@ -1,0 +1,10 @@
+# Container image vulnerability exceptions (issue #225).
+#
+# One CVE per line, consumed by the container-scan workflow's trivyignores
+# input. Each entry MUST carry an `exp:YYYY-MM-DD` date — trivy stops honoring
+# an entry after its expiry, so this file cannot silently outlive the problem
+# (same triage philosophy as policies/dependency-exceptions.json, never a bare
+# ignore list). Record the rationale and owner in the weekly scan report or
+# the triage doc entry before adding an entry here.
+#
+# Format: CVE-YYYY-NNNNN exp:YYYY-MM-DD

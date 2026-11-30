@@ -16,9 +16,14 @@ description: Assemble and verify a do-sift release candidate — exact SHA, vers
    source archive, checksums, SBOM, provenance where supported. Record the
    immutable digest.
 3. Confirm the full check suite on the exact SHA (`npm run check`).
-4. Write the release checklist into `docs/release.md` output: version, SHA,
+4. Spec-era staleness check (issue #228): read
+   `docs/mcp-protocol-audit.md` "Implemented vs current upstream revision"
+   and confirm the implemented MCP revision against the current upstream
+   spec; if upstream moved (six-month cadence), record the dated delta or
+   open the revisit named in `plans/adr/0013-mcp-2026-07-28-era.md`.
+5. Write the release checklist into `docs/release.md` output: version, SHA,
    digests, migration notes, rollback (previous digest), and open risks.
-5. **Stop.** Publishing (tag, GHCR push, package publish, deployment) is a
+6. **Stop.** Publishing (tag, GHCR push, package publish, deployment) is a
    separate approval-gated step per AGENTS.md — never self-approve.
 
 ## Rules

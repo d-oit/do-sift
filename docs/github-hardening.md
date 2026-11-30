@@ -60,7 +60,7 @@ The `main` ruleset requires one aggregate status context:
 
 | Required context | What it needs                                                                                                                                                                                                       |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `verify-gate`    | `check` (linux, Node 24 + 26: `npm run verify` + `evals:dashboard`), `analytics` (4 OS/Node combos), `check-windows` (build + `verify:fast`), `check-macos` (`verify:fast`), `container` (build + `/healthz` smoke) |
+| `verify-gate`    | `check` (linux, Node 26 + 24: `npm run verify` + `evals:dashboard`), `analytics` (4 OS/Node combos), `check-windows` (build + `verify:fast`), `check-macos` (`verify:fast`), `container` (build + `/healthz` smoke) |
 
 On top of the status check, the ruleset's blocking rules cover the
 security/static side: `code_quality` (Codacy, severity errors) and
@@ -79,11 +79,22 @@ gate itself asserts each need's result is `success` — `if: always()` plus
 explicit result checks mean a skipped or conditional job fails the gate
 instead of producing a green aggregate over missing coverage.
 
-**Merge queue decision.** The merge queue is intentionally not enabled,
-so no workflow carries a `merge_group` trigger. Revisit (add
-`merge_group` to `ci.yml` and enable the queue) when concurrent PR
-inflow makes `main` break between an approved check and the merge; the
-aggregate context carries over unchanged.
+**Merge queue (enabled — issue #227).** The strict up-to-date required-check
+policy plus multiple PRs in flight serializes merges: after PR #1 lands, PR
+#2's checks go stale and must rerun against the new main. The GitHub merge
+queue replaces that race: it runs the same checks against the predicted
+future state of main (each PR batched on top of queued PRs), preserving the
+strict-policy guarantee without rebase-and-rerun churn. `ci.yml` now carries
+a `merge_group` trigger so `verify-gate` reports on merge-group branches —
+without that trigger the queue would block forever waiting for a check that
+never runs. Enabling the queue is an owner action in repository settings
+(_Settings → Branches → merge queue_ on the `main` ruleset; queue method
+`merge`), to be applied together with this workflow change. The aggregate
+`verify-gate` design carries over unchanged: exactly one context reports on
+the merge group, and `scripts/test/ci-contract.test.ts` pins its shape so
+the queue cannot silently lose a job. If the queue is ever disabled again,
+remove the `merge_group` trigger in the same change (a trigger with no
+queue is dead configuration).
 
 **Non-required workflows.** `nightly-live` (paid live providers),
 `dependency-scan` (advisory triage), `scorecard`, `sbom`, and `release`

@@ -8,12 +8,13 @@ This guide documents the Node.js runtime floor for **do-sift**, the technical ju
 
 do-sift adheres to the [Node.js Long-Term Support (LTS) release schedule](https://nodejs.org/en/about/previous-releases):
 
-| Node Release | Status                                     | Role in do-sift                                                                               |
-| ------------ | ------------------------------------------ | --------------------------------------------------------------------------------------------- |
-| **Node 20**  | End-of-life (April 2026)                   | **Unsupported**: missing key built-in modules and runtime features required by do-sift        |
-| **Node 22**  | Maintenance LTS (end-of-life April 2027)   | **Unsupported**: below the shipped floor; use it only to inspect the historical justification |
-| **Node 24**  | Active LTS (maintenance from October 2026) | **Minimum Supported Version**: all packages and tools must run without polyfills              |
-| **Node 26**  | Active LTS                                 | **Latest LTS Supported**: CI validates the test suite against this version                    |
+| Node Release | Status                                                                  | Role in do-sift                                                                                                                                              |
+| ------------ | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Node 20**  | End-of-life (April 2026)                                                | **Unsupported**: missing key built-in modules and runtime features required by do-sift                                                                       |
+| **Node 22**  | Maintenance LTS (end-of-life April 2027)                                | **Unsupported**: below the shipped floor; use it only to inspect the historical justification                                                                |
+| **Node 24**  | Maintenance LTS since 2026-10-20 (EOL 2028-04-30)                       | **Minimum Supported Version**: all packages and tools must run without polyfills; keep the Volta pin on the newest 24.x security patch (24.22.3, 2026-11-11) |
+| **Node 25**  | Non-LTS; never supported                                                | **Unsupported**: below the shipped floor; odd-numbered lines are never tested                                                                                |
+| **Node 26**  | Active LTS since 2026-10-28 (first LTS release 26.13.0; EOL 2029-04-30) | **Deployed runtime and primary CI leg**                                                                                                                      |
 
 All first-party packages, apps, tests, and scripts declare `"engines": { "node": ">=24" }` in `package.json`.
 
@@ -86,7 +87,7 @@ node -v
 
 ### 3.2 Using `volta`
 
-The repository configures Volta pinning in `package.json` (`"volta": { "node": "24.22.2" }`).
+The repository configures Volta pinning in `package.json` (`"volta": { "node": "24.22.3" }`) — the newest 24.x security patch (2026-11-11 release); refresh it at every Node security release.
 
 If you use Volta:
 
@@ -109,10 +110,12 @@ fnm use
 
 ### 3.4 Docker & Container Environments
 
-Update base images in Dockerfiles and CI container configs to use Node 24 slim images:
+The shipped image rides Node 26 (ADR 0011 review, 2026-11-30): the repo
+Dockerfile uses `node:26-slim`. Custom consumers pinned to the 24 floor can
+use Node 24 slim images:
 
 ```dockerfile
-# Example
+# Example (floor line)
 FROM node:24-slim
 ```
 

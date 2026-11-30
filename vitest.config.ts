@@ -21,8 +21,10 @@ export default defineConfig({
     coverage: {
       // #67: runtime source only. Measured 92.5% lines at introduction; the
       // 85% floor catches regressions without failing on today's suite.
+      // json-summary (issue #230) emits coverage/coverage-summary.json so CI
+      // can upload a machine-readable coverage snapshot per run.
       include: ["packages/**/src/**/*.ts", "apps/**/src/**/*.ts"],
-      reporter: ["text-summary"],
+      reporter: ["text-summary", "json-summary"],
       thresholds: { lines: 85 },
     },
   },

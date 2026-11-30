@@ -21,6 +21,7 @@ two differ, `plans/adr/` is authoritative and this index is out of date.
 | [0012](0012-node-24-floor.md)               | Ship and type on Node 24 LTS                                             | `plans/adr/0011-node-24-floor.md`              |
 | [0013](0013-analytical-storage-boundary.md) | libSQL stays authoritative; analytics is optional and read-only          | `plans/045-open-issues-153-173.md`             |
 | [0014](0014-plugin-isolation-boundary.md)   | Capability grants are not a sandbox; only trusted plugins run in-process | `plans/045-open-issues-153-173.md`             |
+| [0015](0015-tokenless-npm-publish.md)       | npm publishes tokenless via OIDC trusted publishing + provenance         | `plans/adr/0012-tokenless-npm-publish.md`      |
 
 ## Status vocabulary
 
