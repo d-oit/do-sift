@@ -1,0 +1,66 @@
+name: container-scan
+
+# Scheduled + on-demand vulnerability scan of the runtime image (issue #225).
+#
+# The weekly dependency-scan sees only the npm tree; this job scans the image
+# the deployment actually ships (docs/deployment.md) — base-image OS packages
+# and build-time additions. Severity gate mirrors scripts/advisory-triage.ts:
+# fail on HIGH/CRITICAL *with a fix available*; exceptions live in
+# policies/container-exceptions.trivyignore with expiry dates, never a bare
+# ignore list. Trivy's `exp:` syntax stops honoring an entry after its date.
+#
+# The action is pinned by full commit SHA (plans/016) because the March 2026
+# trivy-action supply-chain incident (CVE-2026-33634, force-pushed tags) makes
+# tag-only pinning unsafe here.
+
+on:
+  schedule:
+    # 05:40 UTC Monday — same weekly window as dependency-scan, off the hour.
+    # New CVEs appear without code changes, so this runs even when nothing
+    # else in the repo moved.
+    - cron: "40 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: container-scan
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    name: image vulnerability scan (trivy)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: build runtime image
+        run: docker build -t do-sift:scan .
+
+      - name: trivy scan (gate on fixable HIGH/CRITICAL)
+        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: do-sift:scan
+          format: table
+          output: container-scan-report.txt
+          exit-code: "1"
+          severity: HIGH,CRITICAL
+          ignore-unfixed: "true"
+          vuln-type: os,library
+          trivyignores: policies/container-exceptions.trivyignore
+
+      - name: upload scan evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: container-scan-${{ github.run_id }}
+          path: container-scan-report.txt
+          if-no-files-found: warn
+          retention-days: 90
