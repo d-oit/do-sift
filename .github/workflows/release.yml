@@ -81,6 +81,8 @@ jobs:
             coverage/coverage-summary.json
             .do-harness/
           if-no-files-found: warn
+          # .do-harness/ is hidden: excluded by default (see PR #238 review).
+          include-hidden-files: true
           retention-days: 90
 
   # publish job intentionally absent: publication (tag, GHCR, npm) requires an

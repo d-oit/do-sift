@@ -17,5 +17,5 @@ rather than improvised.
 
 - Files: `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `vitest.config.ts`, `.github/ISSUE_TEMPLATE/feature_request.md`, `docs/release.md`, this plan, `plans/README.md`.
 - Commands: `npx tsx scripts/ci-contract.ts` → PASS; `npx vitest run scripts/test/ci-contract.test.ts` → PASS (added steps do not violate parity: no forbidden re-spelled stages; `npm run signals --` is a new allowed run line).
-- Risks/open questions: the receipt step re-runs the sensor suite in the check job (doubles compute — the issue explicitly recommends it); CI cost is the owner's trade-off to revisit. Coverage drop-delta check deferred (above).
+- Risks/open questions: the receipt step re-runs the sensor suite in the check job (doubles compute — the issue explicitly recommends it); CI cost is the owner's trade-off to revisit. Coverage drop-delta check deferred (above). PR #238 review finding: upload-artifact excludes hidden files by default, so the `.do-harness/` uploads need `include-hidden-files: true` — fixed in this commit and verified by the next run's artifact contents.
 - Status: done (EV-02/03 verified by CI on this PR; local run impossible for upload steps).

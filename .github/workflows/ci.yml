@@ -74,6 +74,10 @@ jobs:
             verify-output.log
             .do-harness/
           if-no-files-found: warn
+          # .do-harness/ is a hidden directory: upload-artifact excludes
+          # hidden files by default (review finding, PR #238 — the first
+          # run's artifact carried only verify-output.log).
+          include-hidden-files: true
           retention-days: 14
 
       # Issue #230: coverage history. A machine-readable summary per main-branch
