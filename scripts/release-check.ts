@@ -19,6 +19,15 @@ const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as { ve
 const version = pkg.version ?? "";
 if (!/^\d+\.\d+\.\d+/.test(version)) errors.push(`package.json version invalid: "${version}"`);
 
+// VERSION pin (upstream parity: plans/RELEASING.md) must agree with package.json.
+const versionFile = join(ROOT, "VERSION");
+if (!existsSync(versionFile)) {
+  errors.push("VERSION file missing");
+} else {
+  const pinned = readFileSync(versionFile, "utf8").trim();
+  if (pinned !== version) errors.push(`VERSION pin "${pinned}" != package.json "${version}"`);
+}
+
 const changelogPath = join(ROOT, "CHANGELOG.md");
 if (!existsSync(changelogPath)) {
   errors.push("CHANGELOG.md missing");

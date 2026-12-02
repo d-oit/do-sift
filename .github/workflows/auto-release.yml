@@ -1,0 +1,77 @@
+name: auto-release
+
+# Derives the next version from conventional commits and opens a reviewed
+# release PR. Mirrors d-o-hub/do-harness auto-release.yml (Node-adapted):
+# hermetic derivation, no network in the bump decision, tag created only after
+# the release PR merges. Needs contents:write + pull-requests:write, no
+# publish credential.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Prepare a release even below the batch threshold"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  derive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      bump: ${{ steps.derive.outputs.bump }}
+      next: ${{ steps.derive.outputs.next }}
+      eligible: ${{ steps.derive.outputs.eligible }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Derive next version (hermetic, no network)
+        id: derive
+        run: |
+          set -euo pipefail
+          bash scripts/release-manager.sh next --format json > derive.json || true
+          cat derive.json
+          bump="$(node -e 'console.log(JSON.parse(require("fs").readFileSync("derive.json","utf8")).bump || "none")')"
+          next="$(node -e 'console.log(JSON.parse(require("fs").readFileSync("derive.json","utf8")).next || "")')"
+          worthy="$(node -e 'console.log(JSON.parse(require("fs").readFileSync("derive.json","utf8")).worthy ?? 0)')"
+          eligible="$(bash scripts/release-manager.sh eligible "$worthy" "$bump" ${{ inputs.force == true && '--force' || '' }})"
+          echo "bump=$bump" >> "$GITHUB_OUTPUT"
+          echo "next=$next" >> "$GITHUB_OUTPUT"
+          echo "eligible=$eligible" >> "$GITHUB_OUTPUT"
+
+  prepare:
+    needs: derive
+    if: needs.derive.outputs.eligible == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Prepare release branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          next="${{ needs.derive.outputs.next }}"
+          branch="release/v$next"
+          git checkout -B "$branch"
+          bash scripts/release-manager.sh prepare "$next"
+          bash scripts/release-notes.sh seed "v$next" || true
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add VERSION package.json CHANGELOG.md "docs/releases/v$next.md"
+          git commit -m "chore(release): v$next" || true
+          git push --force-with-lease origin "$branch"
+          gh pr create --title "chore(release): v$next" --body "Automated release preparation for v$next (bump ${{ needs.derive.outputs.bump }}). Merge to tag; publishing stays approval-gated per AGENTS.md." --head "$branch" --base main || \
+          gh pr edit "$branch" --title "chore(release): v$next" --body "Automated release preparation for v$next (bump ${{ needs.derive.outputs.bump }}). Merge to tag; publishing stays approval-gated per AGENTS.md."

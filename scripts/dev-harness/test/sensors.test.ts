@@ -61,6 +61,7 @@ describe("SENSOR_DEFS", () => {
       "tests",
       "evals",
       "build",
+      "release-preflight",
       "release",
     ]);
   });
@@ -95,6 +96,10 @@ describe("SENSOR_DEFS", () => {
       "-b",
       join(ROOT, "tsconfig.build.json"),
     ]);
+    expect(def("release-preflight").args).toEqual([
+      nm("tsx", "dist/cli.mjs"),
+      "scripts/release-preflight.ts",
+    ]);
     expect(def("release").args).toEqual([nm("tsx", "dist/cli.mjs"), "scripts/release-check.ts"]);
   });
 
@@ -116,6 +121,7 @@ describe("SENSOR_DEFS", () => {
     expect(def("tests").sets).toEqual(["verification", "release"]);
     expect(def("evals").sets).toEqual(["verification", "release"]);
     expect(def("build").sets).toEqual(["verification", "release"]);
+    expect(def("release-preflight").sets).toEqual(["release"]);
     expect(def("release").sets).toEqual(["release"]);
   });
 
@@ -179,6 +185,7 @@ describe("SIGNAL_SETS + sensorNamesForSet", () => {
       "tests",
       "evals",
       "build",
+      "release-preflight",
       "release",
     ]);
   });
