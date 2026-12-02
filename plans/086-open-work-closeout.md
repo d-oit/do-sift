@@ -1,6 +1,6 @@
 # Plan 086 — Open-work closeout sweep (issues + plans audit, 2026-12-02)
 
-Status: in-progress (closeout sweep, 2026-12-02). Owner: maintainer.
+Status: done (closeout sweep, 2026-12-02, PR #240). Owner: maintainer.
 
 Trigger: owner request (2026-12-02): "implement all open github issues and
 open tasks in plans/ folder in pr. pr all ci must pass including codacy."
@@ -45,12 +45,12 @@ Plan 078 already `done` — verified, untouched.
 
 ## Task IDs
 
-| ID         | Task                                                                          | Status                   |
-| ---------- | ----------------------------------------------------------------------------- | ------------------------ |
-| CLS-086-01 | Audit open issues + plan statuses; verify merged code present on main         | done                     |
-| CLS-086-02 | Flip stale status lines to done with merge refs; add this closeout record     | done                     |
-| CLS-086-03 | Gates: `npm run check:fast`, `npm run check`, signals feedback + verification | done (2026-12-02, local) |
-| CLS-086-04 | Open PR; all CI green including Codacy                                        | in-progress              |
+| ID         | Task                                                                          | Status                    |
+| ---------- | ----------------------------------------------------------------------------- | ------------------------- |
+| CLS-086-01 | Audit open issues + plan statuses; verify merged code present on main         | done                      |
+| CLS-086-02 | Flip stale status lines to done with merge refs; add this closeout record     | done                      |
+| CLS-086-03 | Gates: `npm run check:fast`, `npm run check`, signals feedback + verification | done (2026-12-02, local)  |
+| CLS-086-04 | Open PR; all CI green including Codacy                                        | done (PR #240, all green) |
 
 ## Evidence
 

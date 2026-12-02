@@ -21,7 +21,7 @@ see the [architecture index](../docs/architecture/README.md) and the
 
 ## Current queue
 
-- `086-open-work-closeout.md` — in-progress (2026-12-02 sweep): 1 open GitHub issue (#221, owner-gated live re-measure, no agent action); plans 059–071 + 075 status lines flipped to done with merge refs (code already on main, docs-only); rebased over #238 (#224–#230 slices).
+- `086-open-work-closeout.md` — done (2026-12-02 sweep, PR #240): 1 open GitHub issue (#221, owner-gated live re-measure, no agent action); plans 059–071 + 075 status lines flipped to done with merge refs (code already on main, docs-only); rebased over #238 (#224–#230 slices).
 - `085-mcp-2026-07-28-era-228.md` — in review (2026-11-30, issue #228): ADR 0013 defers serving the MCP 2026-07-28 revision with a dated revisit (2027-06-30) and a dual-era landing shape; `docs/mcp-protocol-audit.md` now records implemented vs current upstream revision; `prepare-release` carries the spec-era staleness item.
 - `084-ci-evidence-artifacts-230.md` — in review (2026-11-30, issue #230): `ci.yml` records verification-set receipts and uploads run evidence (verify log + `.do-harness/`, `if: always()`) plus a coverage summary on main pushes (`json-summary` reporter added); `release.yml`'s candidate artifact is now the full evidence bundle (candidate, image digest, SBOM, container scan report, coverage, release receipts); `feature_request.md` template added.
 - `083-merge-group-227.md` — in review (2026-11-30, issue #227): `ci.yml` gains a `merge_group` trigger so `verify-gate` reports on merge-queue branches; `docs/github-hardening.md` records the queue decision and the owner settings step.
