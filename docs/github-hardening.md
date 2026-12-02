@@ -58,8 +58,8 @@ production code protects its deploy keys.
 
 The `main` ruleset requires one aggregate status context:
 
-| Required context | What it needs                                                                                                                                                                                                       |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Required context | What it needs                                                                                                                                                                                                                                                      |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `verify-gate`    | `check` (linux, Node 26 + 24: `npm run verify` + `evals:dashboard`), `analytics` (Linux 24 + 26, Windows 24), `check-windows` (build + `verify:fast`), `check-macos` (`verify:fast` + analytics suite on one macOS runner), `container` (build + `/healthz` smoke) |
 
 On top of the status check, the ruleset's blocking rules cover the

@@ -161,7 +161,13 @@ describe("auditCiJobs", () => {
     const failures = auditCiYaml(
       gateYaml().replace("      - run: npx vitest run packages/analytics/test\n", ""),
     );
-    expect(failures.some((f) => f.includes("check-macos") && f.includes("npx vitest run packages/analytics/test"))).toBe(true);
+    expect(
+      failures.some(
+        (f) =>
+          f.includes("check-macos") &&
+          f.includes("npx vitest run packages/analytics/test"),
+      ),
+    ).toBe(true);
   });
 
   it("fails when windows or macos drop verify:fast", () => {

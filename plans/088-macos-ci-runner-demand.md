@@ -19,10 +19,10 @@ https://docs.github.com/en/actions/reference/limits
 
 ## Tasks
 
-| ID | Task | Status |
-| --- | --- | --- |
+| ID     | Task                                                                                                                             | Status      |
+| ------ | -------------------------------------------------------------------------------------------------------------------------------- | ----------- |
 | MCR-01 | Combine macOS fast verification and analytics tests in one required job, removing the separate macOS analytics matrix allocation | in-progress |
-| MCR-02 | Extend the CI contract test and update the required-check inventory so both suites remain mandatory | in-progress |
+| MCR-02 | Extend the CI contract test and update the required-check inventory so both suites remain mandatory                              | in-progress |
 
 ## Acceptance
 
