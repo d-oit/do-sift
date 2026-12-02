@@ -158,16 +158,9 @@ describe("auditCiJobs", () => {
   });
 
   it("fails when the combined macOS runner drops analytics coverage", () => {
-    const failures = auditCiYaml(
-      gateYaml().replace("      - run: npx vitest run packages/analytics/test\n", ""),
-    );
-    expect(
-      failures.some(
-        (f) =>
-          f.includes("check-macos") &&
-          f.includes("npx vitest run packages/analytics/test"),
-      ),
-    ).toBe(true);
+    const command = "npx vitest run packages/analytics/test";
+    const workflow = gateYaml().replace(`      - run: ${command}\n`, "");
+    expect(auditCiYaml(workflow)).toContain(`check-macos: must run "${command}"`);
   });
 
   it("fails when windows or macos drop verify:fast", () => {
