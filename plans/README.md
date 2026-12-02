@@ -21,7 +21,7 @@ see the [architecture index](../docs/architecture/README.md) and the
 
 ## Current queue
 
-- `088-macos-ci-runner-demand.md` — in-progress (2026-12-02, PR #244): combine macOS fast verification and analytics coverage on one required runner; preserve both suites and `verify-gate` strictness while reducing duplicate macOS runner requests.
+- `088-macos-ci-runner-demand.md` — done (2026-12-02, PR #244 merged as 2672c42): combined macOS fast verification and analytics coverage on one required runner; both suites and `verify-gate` strictness preserved, duplicate macOS runner request removed.
 - `087-do-harness-release-logic.md` — done (2026-12-02, PR #241 merged as 4fcf3da + #242 closeout as 78dc478): pinned do-harness v0.7.0 (checksum + attestation) and Node-adapted upstream release pipeline (VERSION pin, preflight, release-manager/notes, auto-release, release.yml resolve/preflight/checksums/notes; publish stays absent).
 - `086-open-work-closeout.md` — done (2026-12-02 sweep, PR #240): 1 open GitHub issue (#221, owner-gated live re-measure, no agent action); plans 059–071 + 075 status lines flipped to done with merge refs (code already on main, docs-only); rebased over #238 (#224–#230 slices).
 - `085-mcp-2026-07-28-era-228.md` — done (2026-11-30, issue #228, PR #238 merged as 0a7ee19): ADR 0013 defers serving the MCP 2026-07-28 revision with a dated revisit (2027-06-30) and a dual-era landing shape; `docs/mcp-protocol-audit.md` now records implemented vs current upstream revision; `prepare-release` carries the spec-era staleness item.
