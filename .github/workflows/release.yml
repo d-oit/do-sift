@@ -1,25 +1,77 @@
 name: release
 
-# Manual, exact-SHA release candidate flow (Plan 007 / prepare-release skill).
-# Publishing is a separate approval-gated step; this workflow NEVER publishes.
+# Release pipeline (Node adaptation of d-o-hub/do-harness release.yml).
+# Proof before tag, tag before any registry: resolve -> preflight (strict
+# release set) -> build+dogfood -> checksums -> notes compose/check ->
+# evidence bundle. Publishing (tag push, GHCR, npm) is a separate
+# approval-gated step per AGENTS.md — this workflow NEVER publishes, never
+# moves a tag, and reuses an immutable Release on recovery.
+#
+# Modes (manual dispatch, all read-only until the approval-gated publish ritual
+# in docs/release.md + plans/RELEASING.md):
+#   - sha + version, tag v<version> absent  -> candidate (validate + evidence)
+#   - sha + version, tag v<version> == sha  -> tagged recovery (reuse, verify)
+#   - neither (defaults)                     -> dry run on the workflow commit
 
 on:
   workflow_dispatch:
     inputs:
       sha:
-        description: "Reviewed commit SHA on main to release"
-        required: true
+        description: "Reviewed commit SHA on main to release (empty = dry run)"
+        required: false
+        default: ""
       version:
         description: "Version to release (must match CHANGELOG, e.g. 0.1.0)"
-        required: true
+        required: false
+        default: ""
 
 permissions:
   contents: read
 
 jobs:
-  validate:
-    name: validate candidate
+  resolve:
+    name: resolve mode
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      mode: ${{ steps.resolve.outputs.mode }}
+      release_sha: ${{ steps.resolve.outputs.release_sha }}
+      release_tag: ${{ steps.resolve.outputs.release_tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Resolve candidate vs recovery vs dry run
+        id: resolve
+        run: |
+          set -euo pipefail
+          sha="${{ inputs.sha }}"; version="${{ inputs.version }}"
+          if [ -z "$sha" ] && [ -z "$version" ]; then
+            echo "mode=dry-run" >> "$GITHUB_OUTPUT"
+            echo "release_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+            echo "release_tag=" >> "$GITHUB_OUTPUT"
+            echo "dry run on $(git rev-parse HEAD)"
+          else
+            [ -n "$sha" ] && [ -n "$version" ] || { echo "sha and version are required together" >&2; exit 2; }
+            git merge-base --is-ancestor "$sha" origin/main
+            tag="v$version"
+            echo "release_sha=$sha" >> "$GITHUB_OUTPUT"
+            echo "release_tag=$tag" >> "$GITHUB_OUTPUT"
+            if git rev-parse --verify --quiet "refs/tags/$tag" >/dev/null; then
+              peeled="$(git rev-list -n 1 "$tag")"
+              [ "$peeled" = "$sha" ] || { echo "FAIL: tag $tag peels to $peeled, not $sha (never moves a tag)" >&2; exit 1; }
+              echo "mode=recovery" >> "$GITHUB_OUTPUT"
+            else
+              echo "mode=candidate" >> "$GITHUB_OUTPUT"
+            fi
+          fi
+
+  preflight:
+    name: preflight (pins + strict release set)
+    needs: resolve
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -30,29 +82,42 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - name: verify sha is on main and checkout candidate
-        run: |
-          git merge-base --is-ancestor "${{ inputs.sha }}" origin/main
-          git checkout "${{ inputs.sha }}"
+      - name: checkout payload
+        run: git checkout "${{ needs.resolve.outputs.release_sha }}"
+      - name: offline pin agreement
+        run: bash scripts/check-release-preflight.sh
+      - name: strict release-set evidence
+        run: npm run signals -- verify --set release --actor ci
+
+  validate:
+    name: validate candidate
+    needs: [resolve, preflight]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: checkout payload
+        run: git checkout "${{ needs.resolve.outputs.release_sha }}"
       - name: verify version consistency
         run: npm run release:check
       - run: npm run check
       - run: npm run build
       - name: record candidate
         run: |
-          echo "candidate: v${{ inputs.version }} @ ${{ inputs.sha }}" | tee candidate.txt
+          echo "candidate: ${{ needs.resolve.outputs.release_tag }} @ ${{ needs.resolve.outputs.release_sha }} (mode ${{ needs.resolve.outputs.mode }})" | tee candidate.txt
           git rev-parse HEAD >> candidate.txt
-
-      # Issue #230: the candidate artifact is the evidence bundle, not a
-      # one-line claim. It carries the SBOM, a machine-readable coverage
-      # summary, the release-set harness receipts, and the image digest, so
-      # "PASS — all 7 steps" in docs/release.md has retrievable CI evidence.
       - name: build candidate image and record digest
         run: |
           docker build -t do-sift:candidate .
           docker image inspect --format '{{.Id}}' do-sift:candidate > image-digest.txt
-      # Issue #225: the release candidate carries image-vulnerability evidence
-      # before publishing — same gate as the scheduled container-scan job.
       - name: scan candidate image (fixable HIGH/CRITICAL gate)
         uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
         with:
@@ -70,21 +135,39 @@ jobs:
         run: npx tsx scripts/sbom.ts --out sbom.json
       - name: release-set receipts
         run: npm run signals -- verify --set release --actor ci
+      - name: checksums over evidence bundle
+        run: |
+          set -euo pipefail
+          sha256sum candidate.txt image-digest.txt sbom.json container-scan-report.txt coverage/coverage-summary.json > sha256sums.txt
+          cat sha256sums.txt
+          sha256sum -c sha256sums.txt
+      - name: compose + check release notes (dry run)
+        run: |
+          set -euo pipefail
+          tag="${{ needs.resolve.outputs.release_tag }}"
+          [ -z "$tag" ] && tag="v$(cat VERSION)"
+          gh api "repos/${{ github.repository }}/releases/generate-notes" -f tag_name="$tag" -f configuration_file_path=.github/release.yml --jq .body > generated-notes.md || echo "* chore: notes unavailable offline" > generated-notes.md
+          bash scripts/release-notes.sh compose "$tag" generated-notes.md release-notes.md
+          bash scripts/release-notes.sh check "$tag" release-notes.md
+        env:
+          GH_TOKEN: ${{ github.token }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: release-candidate-${{ inputs.version }}
+          name: release-candidate-${{ needs.resolve.outputs.release_sha }}
           path: |
             candidate.txt
             image-digest.txt
             sbom.json
             container-scan-report.txt
+            sha256sums.txt
+            release-notes.md
             coverage/coverage-summary.json
             .do-harness/
           if-no-files-found: warn
-          # .do-harness/ is hidden: excluded by default (see PR #238 review).
           include-hidden-files: true
           retention-days: 90
 
   # publish job intentionally absent: publication (tag, GHCR, npm) requires an
   # environment with reviewers where available, or the documented maintainer
-  # publication ritual in docs/release.md. Do not add an unpinned publish job.
+  # publication ritual in docs/release.md + plans/RELEASING.md. Do not add an
+  # unpinned publish job.

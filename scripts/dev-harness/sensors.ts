@@ -102,6 +102,11 @@ export const SENSOR_DEFS: readonly SensorDef[] = [
     sets: ["verification", "release"],
   },
   {
+    name: "release-preflight",
+    args: [TSX_CLI, "scripts/release-preflight.ts"],
+    sets: ["release"],
+  },
+  {
     name: "release",
     args: [TSX_CLI, "scripts/release-check.ts"],
     sets: ["release"],

@@ -12,7 +12,7 @@ pre-push = []
 [signal-sets]
 feedback = ["format", "lint", "typecheck", "policy", "guardrails", "skills", "governance", "links", "deps"]
 verification = ["format", "lint", "typecheck", "policy", "guardrails", "skills", "governance", "links", "deps", "tests", "evals", "build"]
-release = ["format", "lint", "typecheck", "policy", "guardrails", "skills", "governance", "links", "deps", "tests", "evals", "build", "release"]
+release = ["format", "lint", "typecheck", "policy", "guardrails", "skills", "governance", "links", "deps", "tests", "evals", "build", "release-preflight", "release"]
 
 [[sensors]]
 name = "format"
@@ -61,6 +61,11 @@ argv = ["node", "node_modules/tsx/dist/cli.mjs", "scripts/eval.ts"]
 [[sensors]]
 name = "build"
 argv = ["node", "node_modules/typescript/bin/tsc", "-b", "tsconfig.build.json"]
+
+[[sensors]]
+name = "release-preflight"
+argv = ["bash", "scripts/check-release-preflight.sh"]
+when-changed = ["VERSION", "package.json", "CHANGELOG.md"]
 
 [[sensors]]
 name = "release"

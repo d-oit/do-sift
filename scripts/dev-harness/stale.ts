@@ -196,9 +196,23 @@ export function isSensorInput(sensorName: string, relPath: string): boolean {
         /(^|\/)package\.json$/u.test(norm)
       );
     }
+    case "release-preflight": {
+      return (
+        norm === "VERSION" ||
+        norm === "scripts/release-preflight.ts" ||
+        norm === "scripts/check-release-preflight.sh" ||
+        norm === "CHANGELOG.md" ||
+        norm === "package.json"
+      );
+    }
     case "release": {
       return (
         norm === "scripts/release-check.ts" ||
+        norm === "scripts/release-preflight.ts" ||
+        norm === "scripts/check-release-preflight.sh" ||
+        norm === "scripts/release-manager.sh" ||
+        norm === "scripts/release-notes.sh" ||
+        norm === "VERSION" ||
         norm === "CHANGELOG.md" ||
         norm === "README.md" ||
         norm.startsWith("migrations/") ||

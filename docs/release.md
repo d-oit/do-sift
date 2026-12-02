@@ -111,3 +111,15 @@ A dispatch of the `release` workflow produces the
 (fixable HIGH/CRITICAL gate, issue #225), `coverage/coverage-summary.json`,
 and the `.do-harness/` release-set receipts. The npm provenance row in the
 artifacts table is produced at publish time, per the ritual above.
+
+## Release pipeline (plan 087, upstream parity)
+
+The full pipeline lives in `plans/RELEASING.md` (Node adaptation of
+`d-o-hub/do-harness` docs/releasing.md + docs/adoption.md "Releasing"):
+`VERSION` pin, `scripts/check-release-preflight.sh` (offline),
+`scripts/release-manager.sh` (derive/prepare, next_version bump policy,
+held-rename), `scripts/release-notes.sh` (seed/compose/check),
+`.github/release.yml` + template, `auto-release.yml` (derive → release PR →
+tag on merge), and `release.yml` (resolve/preflight/build/checksums/notes;
+publish stays absent, approval-gated). Preflight is also the
+`release-preflight` sensor in the `do-harness.toml` release set.
