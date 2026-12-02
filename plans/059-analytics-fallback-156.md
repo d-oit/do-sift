@@ -1,6 +1,6 @@
 # Plan 059 — Analytics missing-DuckDB fallback for issue #156
 
-Status: in-progress (slice, 2026-11-25). Owner: maintainer. Follows plan 058
+Status: done (slice, 2026-11-25, PR #201 merged as d7e0ea7). Owner: maintainer. Follows plan 058
 (bounds + cancellation). Issue #156 requires "make absence of DuckDB a
 supported configuration"; currently `packages/analytics/src/index.ts` has a
 static `import { DuckDBInstance } from "@duckdb/node-api"`, so a missing

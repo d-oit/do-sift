@@ -1,6 +1,6 @@
 # Plan 069 — Analytics snapshot dataset reader for issue #156
 
-Status: in-progress (slice, 2026-11-27). Owner: maintainer. Follows plan 052
+Status: done (slice, 2026-11-27, merged as cd0458a). Owner: maintainer. Follows plan 052
 (Parquet deferral stands) and plan 068.
 
 Issue #156 proposes `packages/analytics/` modules including
