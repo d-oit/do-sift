@@ -159,7 +159,7 @@ describe("auditCiJobs", () => {
 
   it("fails when the combined macOS runner drops analytics coverage", () => {
     const failures = auditCiYaml(
-      gateYaml().replace("      - run: npx vitest run packages/analytics/test\\n", ""),
+      gateYaml().replace("      - run: npx vitest run packages/analytics/test\n", ""),
     );
     expect(failures.some((f) => f.includes("check-macos") && f.includes("npx vitest run packages/analytics/test"))).toBe(true);
   });
