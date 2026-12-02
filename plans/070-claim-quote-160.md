@@ -1,6 +1,6 @@
 # Plan 070 — Producer quote emission for issue #160 (phase 2a: plumbing)
 
-Status: in-progress (slice, 2026-11-27). Owner: maintainer. Follows plan 068
+Status: done (slice, 2026-11-27, merged as 7f84277). Owner: maintainer. Follows plan 068
 (phase-1 receipt: stable ids, reasons, malformed rejection).
 
 Direction (user-chosen 2026-11-27): synthesis emits an optional verbatim

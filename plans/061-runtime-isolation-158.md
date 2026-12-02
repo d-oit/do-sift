@@ -1,6 +1,6 @@
 # Plan 061 — Research source-callback isolation for issue #158
 
-Status: in-progress (slice, 2026-11-25). Owner: maintainer. Issue #158 notes
+Status: done (slice, 2026-11-25, PR #203 merged as d7e5b82). Owner: maintainer. Issue #158 notes
 `plans/011-ret-baseline.md` accepted a shared `onSource` callback slot with
 serialization as a temporary constraint; the server now serves concurrent
 requests, so callback state must not leak between runs.

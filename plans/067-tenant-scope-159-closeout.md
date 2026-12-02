@@ -1,6 +1,6 @@
 # Plan 067 — Tenant-scope closeout for issue #159
 
-Status: in-progress (closeout sweep, 2026-11-26). Owner: maintainer.
+Status: done (closeout sweep, 2026-11-26, merged as ffe0649). Owner: maintainer.
 Issue #159 asked that tenant scope be mandatory at low-level storage
 boundaries. The implementation already landed as `ba1a020` (PR #175,
 merged 2026-11-16) with no plan-file evidence record — this plan is that

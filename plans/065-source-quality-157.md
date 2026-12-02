@@ -1,6 +1,6 @@
 # Plan 065 — Source-quality report for issue #157
 
-Status: in-progress (slice, 2026-11-26). Owner: maintainer. Follows plan
+Status: done (slice, 2026-11-26, merged as a026a0a). Owner: maintainer. Follows plan
 060 (retrieval report). Issue #157 asks for small, high-value, read-only
 reports over existing schemas with provenance, deterministic aggregation,
 explicit missing-data semantics, and no unsupported quality claims.

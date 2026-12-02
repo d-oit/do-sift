@@ -1,6 +1,6 @@
 # Plan 063 — Run-correlation context on research events (issue #158, RSC-03)
 
-Status: in-progress (slice, 2026-11-26). Owner: maintainer.
+Status: done (slice, 2026-11-26, PR #205 merged as d48ea9e). Owner: maintainer.
 
 ## Problem
 

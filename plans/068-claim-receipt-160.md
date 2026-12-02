@@ -1,6 +1,6 @@
 # Plan 068 — Claim-receipt hardening for issue #160 (phase 1)
 
-Status: in-progress (slice, 2026-11-26). Owner: maintainer. Follows #178
+Status: done (slice, 2026-11-26, merged as 82b02dc). Owner: maintainer. Follows #178
 thinnest slice (`packages/contracts/src/claims.ts`,
 `packages/server/src/claims.ts`, `runtime.answerResponse` receipt).
 

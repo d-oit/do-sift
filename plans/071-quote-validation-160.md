@@ -1,6 +1,6 @@
 # Plan 071 — Quote substring validation for issue #160 (phase 2b)
 
-Status: in-progress (slice, 2026-11-27). Owner: maintainer. Follows plan 070
+Status: done (slice, 2026-11-27, merged as 642bebd). Owner: maintainer. Follows plan 070
 (phase-2a plumbing: `quote` carried end-to-end, never validated).
 
 Direction (user-chosen 2026-11-27, "do next"): validate producer quotes
