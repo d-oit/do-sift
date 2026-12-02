@@ -1,6 +1,6 @@
 # Plan 079 — Security policy: SECURITY.md + private reporting (#224)
 
-Status: in review (2026-11-29). Owner: maintainer. Issue: #224.
+Status: done (2026-11-29, PR #231 merged as 08fb1c9). Owner: maintainer. Issue: #224.
 
 The repository is public and security-sensitive (multi-tenant auth,
 site-access policy, browser/computer harnesses, two recorded security
