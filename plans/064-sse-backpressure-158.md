@@ -1,6 +1,6 @@
 # Plan 064 — SSE backpressure + plan 011 closeout (issue #158)
 
-Status: in-progress (slice, 2026-11-26). Owner: maintainer. Closes #158.
+Status: done (slice, 2026-11-26, merged as ada296b, closes #158). Owner: maintainer. Closes #158.
 
 ## Problem
 

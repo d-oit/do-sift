@@ -1,6 +1,6 @@
 # Plan 060 — Reproducible retrieval report for issue #157
 
-Status: in-progress (slice, 2026-11-25). Owner: maintainer. Follows plans
+Status: done (slice, 2026-11-25, PR #202 merged as 7cc7a63). Owner: maintainer. Follows plans
 058/059 (#156 bounds + fallback). Issue #157 asks for small, high-value,
 read-only reports that reuse eval outputs, carry provenance, use
 deterministic aggregation with explicit missing-data semantics, and make no

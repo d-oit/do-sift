@@ -1,6 +1,6 @@
 # Plan 062 — Remove the harness deps-level onSource fallback (issue #158, RSC-02)
 
-Status: in-progress (slice, 2026-11-25). Owner: maintainer. Completes
+Status: done (slice, 2026-11-25, PR #204 merged as 588691b). Owner: maintainer. Completes
 RSC-02 from plan 061. The plan-061 survey ("no caller sets it") was wrong:
 `packages/server/test/server-support.ts` sets deps-level `onSource` and
 runs without a per-run callback — the last real user of the shared slot.

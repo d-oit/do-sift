@@ -1,6 +1,6 @@
 # Plan 075 — CI failure triage and install parity (#181, #183)
 
-Status: in review. Owner: maintainer.
+Status: done (2026-11-27, merged as f3d5814; workflow adoption landed in plan 078). Owner: maintainer.
 
 Closes the remaining implementable-without-workflow-changes slices of the
 open CI issues: the failure taxonomy and advisory classifier for #183, and

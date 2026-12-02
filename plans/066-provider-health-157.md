@@ -1,6 +1,6 @@
 # Plan 066 — Provider-health report for issue #157
 
-Status: in-progress (slice, 2026-11-26). Owner: maintainer. Follows plans
+Status: done (slice, 2026-11-26, merged as a1a334b). Owner: maintainer. Follows plans
 060 (retrieval) and 065 (source-quality). Issue #157 asks for small,
 high-value, read-only reports over existing schemas with provenance,
 deterministic aggregation, explicit missing-data semantics, and no
