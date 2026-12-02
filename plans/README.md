@@ -21,7 +21,7 @@ see the [architecture index](../docs/architecture/README.md) and the
 
 ## Current queue
 
-- `087-do-harness-release-logic.md` — in-progress (2026-12-02): pinned do-harness v0.7.0 (checksum + attestation) and Node-adapted upstream release pipeline (VERSION pin, preflight, release-manager/notes, auto-release, release.yml resolve/preflight/checksums/notes; publish stays absent).
+- `087-do-harness-release-logic.md` — done (2026-12-02, PR #241 merged as 4fcf3da + #242 closeout as 78dc478): pinned do-harness v0.7.0 (checksum + attestation) and Node-adapted upstream release pipeline (VERSION pin, preflight, release-manager/notes, auto-release, release.yml resolve/preflight/checksums/notes; publish stays absent).
 - `086-open-work-closeout.md` — done (2026-12-02 sweep, PR #240): 1 open GitHub issue (#221, owner-gated live re-measure, no agent action); plans 059–071 + 075 status lines flipped to done with merge refs (code already on main, docs-only); rebased over #238 (#224–#230 slices).
 - `085-mcp-2026-07-28-era-228.md` — in review (2026-11-30, issue #228): ADR 0013 defers serving the MCP 2026-07-28 revision with a dated revisit (2027-06-30) and a dual-era landing shape; `docs/mcp-protocol-audit.md` now records implemented vs current upstream revision; `prepare-release` carries the spec-era staleness item.
 - `084-ci-evidence-artifacts-230.md` — in review (2026-11-30, issue #230): `ci.yml` records verification-set receipts and uploads run evidence (verify log + `.do-harness/`, `if: always()`) plus a coverage summary on main pushes (`json-summary` reporter added); `release.yml`'s candidate artifact is now the full evidence bundle (candidate, image digest, SBOM, container scan report, coverage, release receipts); `feature_request.md` template added.
