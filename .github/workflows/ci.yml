@@ -108,10 +108,10 @@ jobs:
             >> "$GITHUB_STEP_SUMMARY" || true
 
   analytics:
-    # FUP-01 / plan 046: the DuckDB package is offline-only, but its prebuilt
-    # native bindings are the part most likely to differ per OS/Node ABI, so
-    # exercise the package itself on every supported runner before relying
-    # on it.
+    # FUP-01 / plan 046: exercise the offline DuckDB package on Linux
+    # Node 24/26 and Windows Node 24. The macOS analytics suite runs in the
+    # combined check-macos job below to avoid a second independent macOS
+    # runner allocation while keeping the platform-specific coverage.
     name: analytics (${{ matrix.os }}, node ${{ matrix.node-version }})
     runs-on: ${{ matrix.os }}
     strategy:
@@ -120,7 +120,6 @@ jobs:
         include:
           - { os: ubuntu-latest, node-version: 24 }
           - { os: ubuntu-latest, node-version: 26 }
-          - { os: macos-latest, node-version: 24 }
           - { os: windows-latest, node-version: 24 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -187,8 +186,11 @@ jobs:
         if: always()
         run: docker rm -f do-sift-ci || true
 
+  # Keep the macOS fast checks and analytics tests on one runner. GitHub
+  # documents a shared macOS concurrency cap and longer starts during demand
+  # spikes; combining suites reduces duplicate runner requests, not coverage.
   check-macos:
-    name: check (macos, fast)
+    name: check (macos, fast + analytics)
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -200,6 +202,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run verify:fast
+      - run: npx vitest run packages/analytics/test
 
   verify-gate:
     # Issue #182: one stable aggregate status context for the main ruleset.
