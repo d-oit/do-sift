@@ -51,6 +51,7 @@ ${needs ? "" : ""}  check:
     steps:
       - run: npm ci
       - run: npm run verify:fast
+      - run: npx vitest run packages/analytics/test
   ${REQUIRED_JOB_NAME}:
 ${nameLine}${ifLine}    needs:
 ${needs}    runs-on: ubuntu-latest
@@ -156,6 +157,13 @@ describe("auditCiJobs", () => {
     expect(failures.some((f) => f.includes('must run "npm run verify"'))).toBe(false);
   });
 
+  it("fails when the combined macOS runner drops analytics coverage", () => {
+    const failures = auditCiYaml(
+      gateYaml().replace("      - run: npx vitest run packages/analytics/test\\n", ""),
+    );
+    expect(failures.some((f) => f.includes("check-macos") && f.includes("npx vitest run packages/analytics/test"))).toBe(true);
+  });
+
   it("fails when windows or macos drop verify:fast", () => {
     const failures = auditCiYaml(
       gateYaml().replaceAll("npm run verify:fast", "npm run check:fast"),
@@ -170,6 +178,11 @@ describe("real .github/workflows/ci.yml", () => {
 
   it("satisfies the full CI contract (#180 commands, #182 gate)", () => {
     expect(auditCiYaml(text)).toEqual([]);
+  });
+
+  it("keeps macOS verification and analytics on exactly one macOS job", () => {
+    expect(text.match(/runs-on: macos-latest/g)).toHaveLength(1);
+    expect(text).not.toContain("{ os: macos-latest");
   });
 
   it("gate needs every deterministic job", () => {

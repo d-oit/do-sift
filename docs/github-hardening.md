@@ -60,13 +60,22 @@ The `main` ruleset requires one aggregate status context:
 
 | Required context | What it needs                                                                                                                                                                                                       |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `verify-gate`    | `check` (linux, Node 26 + 24: `npm run verify` + `evals:dashboard`), `analytics` (4 OS/Node combos), `check-windows` (build + `verify:fast`), `check-macos` (`verify:fast`), `container` (build + `/healthz` smoke) |
+| `verify-gate`    | `check` (linux, Node 26 + 24: `npm run verify` + `evals:dashboard`), `analytics` (Linux 24 + 26, Windows 24), `check-windows` (build + `verify:fast`), `check-macos` (`verify:fast` + analytics suite on one macOS runner), `container` (build + `/healthz` smoke) |
 
 On top of the status check, the ruleset's blocking rules cover the
 security/static side: `code_quality` (Codacy, severity errors) and
 `code_scanning` (CodeQL) must pass, deletion and force-pushes to `main`
 are blocked, and PRs are required. `do_not_enforce_on_create` is on, so
 creating a branch is never blocked by a missing check — only merging is.
+
+**Why one macOS job.** The macOS fast verification and analytics suite run
+sequentially in `check-macos` instead of requesting two independent macOS
+runners. The analytics matrix therefore covers Linux Node 24/26 and Windows
+Node 24; macOS still runs the same analytics test command after
+`verify:fast`. GitHub documents a shared concurrency cap for standard macOS
+runners and warns that starts can take longer during periods of high demand.
+This reduces this workflow's concurrent macOS demand without skipping tests
+or changing the strict gate.
 
 **Why an aggregate gate.** Matrix contexts (`check (linux, node 24)`) go
 stale silently when a workflow is renamed or a matrix changes, and GitHub
