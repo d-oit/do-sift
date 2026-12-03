@@ -89,12 +89,16 @@ Dev signals are computational receipts for the development loop (plan 008,
 ADR 0007; CLI home `scripts/dev-harness/` since plan 009 — workflow tooling,
 not a package): run the feedback set before claiming a task done. The
 upstream Rust `do-harness` CLI (ADR 0008, configured in `do-harness.toml`)
-drives the same sensors natively on Windows and in WSL (v0.7.0 installed via
-`cargo install do-harness --version 0.7.0` or prebuilt binary verified with exact
-release checksum `sha256sum -c sha256sums.txt` and GitHub attestation
-`gh attestation verify do-harness-... --owner d-o-hub` rather than relying on an
-unverified floating latest install; since v0.1.2 the Windows PATH lookup finds
-`do-harness.exe`, so the `DO_HARNESS_BIN` workaround is obsolete and can be removed);
+drives the same sensors natively on Windows and in WSL (always use the
+latest upstream release: check `gh api repos/d-o-hub/do-harness/releases/latest`
+and install that version via `cargo install do-harness --version <latest> --locked`
+(needs a working toolchain, e.g. `RUSTUP_TOOLCHAIN=1.99.0-x86_64-unknown-linux-gnu`;
+the `stable` toolchain's rustc is broken) or prebuilt binary verified with exact
+release checksum against `checksums.txt`; install the binary to `~/.local/bin`
+so it shadows older copies on PATH. Verbatim `v0.7.0` below is the version
+current as of 2026-12-03, not a standing pin — prefer newer when available;
+since v0.1.2 the Windows PATH lookup finds `do-harness.exe`, so the
+`DO_HARNESS_BIN` workaround is obsolete and can be removed);
 `npm run signals` stays the enforced first-party TypeScript signal runner and
 hook/CI path. This repository's `plans/methods.json` maps task gates to its
 `tests`/`evals`/`skills` sensor names. If a sensor is halted after 3 consecutive
