@@ -248,7 +248,57 @@ export function findUnconfiguredNpmStages(dockerfile: string): NpmStageViolation
   return violations;
 }
 
-/* CLI entrypoint: only when this file is run directly, so the module stays
+/**
+ * Compare lockfile versions against installed node_modules versions.
+ * Returns warnings for any package where the installed version differs
+ * from the lockfile entry. This catches drift from `npm install` vs `npm ci`.
+ */
+export function checkInstalledVersions(
+  dir: string,
+  lock: Lockfile,
+): { warnings: string[]; checked: number } {
+  const warnings: string[] = [];
+  const packages = lock.packages ?? {};
+  const nodeModules = join(dir, "node_modules");
+
+  if (!existsSync(nodeModules)) {
+    return { warnings: ["node_modules missing — run npm ci"], checked: 0 };
+  }
+
+  let checked = 0;
+  // Top-level entries only: node_modules/name or node_modules/@scope/name.
+  // Nested copies (node_modules/a/node_modules/b) are resolved by the parent.
+  const topLevelPkgs = Object.keys(packages).filter((k) => {
+    if (!k.startsWith("node_modules/")) return false;
+    const parts = k.split("/");
+    if (parts.length === 2) return true;
+    if (parts.length === 3 && parts[1] !== undefined && parts[1].startsWith("@")) return true;
+    return false;
+  });
+
+  for (const lockKey of topLevelPkgs) {
+    const pkgName = lockKey.slice("node_modules/".length);
+    const installedPkgPath = join(nodeModules, pkgName, "package.json");
+    if (!existsSync(installedPkgPath)) continue;
+
+    const lockVersion = packages[lockKey]?.version;
+    if (lockVersion === undefined) continue;
+
+    try {
+      const installed = JSON.parse(readFileSync(installedPkgPath, "utf8")) as { version?: string };
+      checked++;
+      if (installed.version !== undefined && installed.version !== lockVersion) {
+        warnings.push(`${pkgName}: installed ${installed.version} but lockfile has ${lockVersion}`);
+      }
+    } catch {
+      // Ignore unreadable package.json
+    }
+  }
+
+  return { warnings, checked };
+}
+
+/** CLI entrypoint: only when this file is run directly, so the module stays
  * importable by tests without executing checks or writing to stdout. */
 const isEntrypoint =
   process.argv[1] !== undefined &&
@@ -276,6 +326,37 @@ function main(): void {
   }
 
   const { findings, scanned } = checkDependencies(ROOT, lock, manifests, overrides);
+
+  // Advisory: warn about CUDA skip configuration
+  const cudaSkipEnv = process.env.ONNXRUNTIME_NODE_INSTALL_CUDA;
+  const npmrcPath = join(ROOT, ".npmrc");
+  const npmrcExists = existsSync(npmrcPath);
+  let hasNpmrcSkip = false;
+  if (npmrcExists) {
+    const npmrc = readFileSync(npmrcPath, "utf8");
+    hasNpmrcSkip = npmrc.includes("onnxruntime-node-install-cuda=skip");
+    if (hasNpmrcSkip) {
+      console.warn(
+        "deps: NOTE — .npmrc contains deprecated onnxruntime-node-install-cuda=skip config",
+      );
+    }
+  }
+  if (cudaSkipEnv === "skip") {
+    console.warn("deps: NOTE — ONNXRUNTIME_NODE_INSTALL_CUDA=skip is set (good)");
+  } else if (!hasNpmrcSkip) {
+    console.warn(
+      "deps: WARN — Neither ONNXRUNTIME_NODE_INSTALL_CUDA=skip nor .npmrc skip config found; tar vulnerability path may be active on Linux",
+    );
+  }
+
+  // Advisory: warn about lockfile-installed mismatches (does not fail the gate)
+  const installedCheck = checkInstalledVersions(ROOT, lock);
+  if (installedCheck.warnings.length > 0) {
+    console.warn(
+      `deps: WARN — ${installedCheck.warnings.length} package(s) differ from lockfile (run npm ci):`,
+    );
+    for (const w of installedCheck.warnings) console.warn(`  ${w}`);
+  }
 
   const dockerfilePath = join(ROOT, "Dockerfile");
   if (existsSync(dockerfilePath)) {

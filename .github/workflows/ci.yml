@@ -37,6 +37,10 @@ jobs:
           node-version: ${{ matrix.node-version }}
           cache: npm
       - run: npm ci
+        env:
+          ONNXRUNTIME_NODE_INSTALL_CUDA: skip
+        env:
+          ONNXRUNTIME_NODE_INSTALL_CUDA: skip
       # The BRW-04 browser e2e drives a real chromium; without it the launch
       # test fails rather than reporting a green pass in 0 ms (see
       # plans/044, DRV-05). --with-deps pulls the Linux shared libraries too.
@@ -130,6 +134,8 @@ jobs:
           node-version: ${{ matrix.node-version }}
           cache: npm
       - run: npm ci
+        env:
+          ONNXRUNTIME_NODE_INSTALL_CUDA: skip
       - run: npx vitest run packages/analytics/test
 
   check-windows:
@@ -144,6 +150,8 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+        env:
+          ONNXRUNTIME_NODE_INSTALL_CUDA: skip
       # Issue #165: native/runtime packaging is the part most likely to differ
       # on Windows, so build it there instead of only type-checking.
       - run: npm run build
@@ -201,6 +209,8 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+        env:
+          ONNXRUNTIME_NODE_INSTALL_CUDA: skip
       - run: npm run verify:fast
       - run: npx vitest run packages/analytics/test
 

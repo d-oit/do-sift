@@ -34,7 +34,7 @@ COPY evals ./evals
 COPY eslint.config.mjs .prettierrc.json .prettierignore vitest.config.ts ./
 COPY do-harness.toml ./
 
-RUN npm ci --include=dev
+RUN ONNXRUNTIME_NODE_INSTALL_CUDA=skip npm ci --include=dev
 
 FROM deps AS build
 
@@ -56,7 +56,7 @@ COPY package.json package-lock.json .npmrc ./
 COPY packages ./packages
 COPY apps ./apps
 COPY migrations ./migrations
-RUN npm ci --omit=dev && npm cache clean --force
+RUN ONNXRUNTIME_NODE_INSTALL_CUDA=skip npm ci --omit=dev && npm cache clean --force
 
 # Sources and the baked model cache come from the build stage.
 COPY --from=build /app/scripts ./scripts
