@@ -10,6 +10,7 @@ import {
   workspaceManifests,
   type Lockfile,
   checkInstalledVersions,
+  isTopLevelPackageKey,
 } from "../deps-check.js";
 
 const DIR = "/repo";
@@ -162,6 +163,22 @@ describe("checkDependencies", () => {
       { minimatch: "^11.0.5" },
     );
     expect(kinds(result.findings)).toContain("overridden-multiple");
+  });
+});
+
+describe("isTopLevelPackageKey", () => {
+  it("accepts plain and scoped top-level entries", () => {
+    expect(isTopLevelPackageKey("node_modules/vitest")).toBe(true);
+    expect(isTopLevelPackageKey("node_modules/@duckdb/node-api")).toBe(true);
+  });
+
+  it("rejects nested, workspace, and malformed keys", () => {
+    expect(isTopLevelPackageKey("node_modules/eslint/node_modules/minimatch")).toBe(false);
+    expect(isTopLevelPackageKey("packages/a")).toBe(false);
+    expect(isTopLevelPackageKey("node_modules/")).toBe(false);
+    expect(isTopLevelPackageKey("node_modules/@scope")).toBe(false);
+    expect(isTopLevelPackageKey("node_modules/@scope/")).toBe(false);
+    expect(isTopLevelPackageKey("node_modules/@scope/name/extra")).toBe(false);
   });
 });
 

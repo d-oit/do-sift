@@ -249,11 +249,24 @@ export function findUnconfiguredNpmStages(dockerfile: string): NpmStageViolation
 }
 
 /**
- * Lockfile entries for top-level packages only: `node_modules/name` or
+ * True for top-level package entries only: `node_modules/name` or
  * `node_modules/@scope/name`. Nested copies (`node_modules/a/node_modules/b`)
  * are resolved by their parent, so comparing them here would double-count.
+ * Plain string checks rather than a regex: the shape is fixed, and Codacy's
+ * `detect-unsafe-regex` heuristic flags the equal regex as risky.
  */
-const TOP_LEVEL_PACKAGE = /^node_modules\/(?:@[^/]+\/)?[^/]+$/;
+export function isTopLevelPackageKey(key: string): boolean {
+  const prefix = "node_modules/";
+  if (!key.startsWith(prefix)) return false;
+  const rest = key.slice(prefix.length);
+  const firstSlash = rest.indexOf("/");
+  // An unscoped name never starts with "@"; a scoped entry always has a slash.
+  if (firstSlash === -1) return rest.length > 0 && !rest.startsWith("@");
+  if (!rest.startsWith("@")) return false;
+  const scopeLength = firstSlash - 1; // characters between "@" and "/"
+  const nameLength = rest.length - firstSlash - 1;
+  return scopeLength > 0 && nameLength > 0 && rest.indexOf("/", firstSlash + 1) === -1;
+}
 
 /**
  * Compare the committed lockfile against npm's hidden lockfile
@@ -278,7 +291,7 @@ export function checkInstalledVersions(
 
   let checked = 0;
   for (const [key, entry] of Object.entries(expected)) {
-    if (!TOP_LEVEL_PACKAGE.test(key)) continue;
+    if (!isTopLevelPackageKey(key)) continue;
     const installedVersion = installedVersions.get(key);
     if (installedVersion === undefined || entry.version === undefined) continue;
     checked += 1;
