@@ -19,6 +19,7 @@
     "verify:fast": "npm run check:fast",
     "verify": "npm run check && npm run test:coverage",
     "policy": "tsx scripts/policy.ts",
+    "plan:status": "tsx scripts/plan-status.ts",
     "skills:check": "tsx scripts/skills-check.ts",
     "eval:offline": "tsx scripts/eval.ts",
     "eval:live": "tsx scripts/eval-live.ts",
