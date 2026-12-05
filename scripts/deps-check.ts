@@ -249,49 +249,43 @@ export function findUnconfiguredNpmStages(dockerfile: string): NpmStageViolation
 }
 
 /**
- * Compare lockfile versions against installed node_modules versions.
- * Returns warnings for any package where the installed version differs
- * from the lockfile entry. This catches drift from `npm install` vs `npm ci`.
+ * Lockfile entries for top-level packages only: `node_modules/name` or
+ * `node_modules/@scope/name`. Nested copies (`node_modules/a/node_modules/b`)
+ * are resolved by their parent, so comparing them here would double-count.
+ */
+const TOP_LEVEL_PACKAGE = /^node_modules\/(?:@[^/]+\/)?[^/]+$/;
+
+/**
+ * Compare the committed lockfile against npm's hidden lockfile
+ * (`node_modules/.package-lock.json`), which records the tree that is
+ * actually installed. A version mismatch means the tree drifted from the
+ * lockfile — the fix is `npm ci`, never a manual pin.
+ *
+ * Deliberately pure over the two lock objects: the caller reads the hidden
+ * lockfile (the CLI uses its fixed repo-relative path), so this module adds
+ * no dynamic-path filesystem access.
  */
 export function checkInstalledVersions(
-  dir: string,
   lock: Lockfile,
+  installed: Lockfile,
 ): { warnings: string[]; checked: number } {
   const warnings: string[] = [];
-  const packages = lock.packages ?? {};
-  const nodeModules = join(dir, "node_modules");
-
-  if (!existsSync(nodeModules)) {
-    return { warnings: ["node_modules missing — run npm ci"], checked: 0 };
-  }
+  const expected = lock.packages ?? {};
+  const actual = installed.packages ?? {};
+  const installedVersions = new Map(
+    Object.entries(actual).map(([key, entry]) => [key, entry.version] as const),
+  );
 
   let checked = 0;
-  // Top-level entries only: node_modules/name or node_modules/@scope/name.
-  // Nested copies (node_modules/a/node_modules/b) are resolved by the parent.
-  const topLevelPkgs = Object.keys(packages).filter((k) => {
-    if (!k.startsWith("node_modules/")) return false;
-    const parts = k.split("/");
-    if (parts.length === 2) return true;
-    if (parts.length === 3 && parts[1] !== undefined && parts[1].startsWith("@")) return true;
-    return false;
-  });
-
-  for (const lockKey of topLevelPkgs) {
-    const pkgName = lockKey.slice("node_modules/".length);
-    const installedPkgPath = join(nodeModules, pkgName, "package.json");
-    if (!existsSync(installedPkgPath)) continue;
-
-    const lockVersion = packages[lockKey]?.version;
-    if (lockVersion === undefined) continue;
-
-    try {
-      const installed = JSON.parse(readFileSync(installedPkgPath, "utf8")) as { version?: string };
-      checked++;
-      if (installed.version !== undefined && installed.version !== lockVersion) {
-        warnings.push(`${pkgName}: installed ${installed.version} but lockfile has ${lockVersion}`);
-      }
-    } catch {
-      // Ignore unreadable package.json
+  for (const [key, entry] of Object.entries(expected)) {
+    if (!TOP_LEVEL_PACKAGE.test(key)) continue;
+    const installedVersion = installedVersions.get(key);
+    if (installedVersion === undefined || entry.version === undefined) continue;
+    checked += 1;
+    if (installedVersion !== entry.version) {
+      warnings.push(
+        `${key.slice("node_modules/".length)}: installed ${installedVersion} but lockfile has ${entry.version}`,
+      );
     }
   }
 
@@ -349,13 +343,31 @@ function main(): void {
     );
   }
 
-  // Advisory: warn about lockfile-installed mismatches (does not fail the gate)
-  const installedCheck = checkInstalledVersions(ROOT, lock);
-  if (installedCheck.warnings.length > 0) {
+  // Advisory: warn about lockfile-installed mismatches (does not fail the gate).
+  // npm's hidden lockfile records the tree that is actually installed. The
+  // fixed repo-relative literal path keeps this sensor free of dynamic-path
+  // filesystem lookups (Codacy security/detect-non-literal-fs-filename).
+  if (existsSync("node_modules/.package-lock.json")) {
+    try {
+      const installed = JSON.parse(
+        readFileSync("node_modules/.package-lock.json", "utf8"),
+      ) as Lockfile;
+      const installedCheck = checkInstalledVersions(lock, installed);
+      if (installedCheck.warnings.length > 0) {
+        console.warn(
+          `deps: WARN — ${installedCheck.warnings.length} package(s) differ from lockfile (run npm ci):`,
+        );
+        for (const w of installedCheck.warnings) console.warn(`  ${w}`);
+      }
+    } catch {
+      console.warn(
+        "deps: NOTE — node_modules/.package-lock.json is unreadable; drift check skipped",
+      );
+    }
+  } else {
     console.warn(
-      `deps: WARN — ${installedCheck.warnings.length} package(s) differ from lockfile (run npm ci):`,
+      "deps: NOTE — node_modules/.package-lock.json missing; run npm ci to enable the drift check",
     );
-    for (const w of installedCheck.warnings) console.warn(`  ${w}`);
   }
 
   const dockerfilePath = join(ROOT, "Dockerfile");

@@ -166,31 +166,52 @@ describe("checkDependencies", () => {
 });
 
 describe("checkInstalledVersions", () => {
-  it("reports no warnings when node_modules is missing", () => {
-    const result = checkInstalledVersions("/nonexistent", CLEAN);
-    expect(result.warnings[0]).toMatch(/node_modules missing — run npm ci/);
-    expect(result.checked).toBe(0);
+  const expected = lock({
+    "node_modules/vitest": { version: "5.1.1" },
+    "node_modules/@duckdb/node-api": { version: "2.0.0-r.1" },
+    "node_modules/eslint/node_modules/minimatch": { version: "10.2.6" },
+    "packages/a": { version: "0.1.0" },
   });
 
-  it("reports mismatched versions", () => {
-    // Mock scenario: create a synthetic test case
-    const lockfile = lock({
+  it("reports no warnings when the installed tree matches the lockfile", () => {
+    const installed = lock({
       "node_modules/vitest": { version: "5.1.1" },
-      "node_modules/@scope/pkg": { version: "2.0.0" },
+      "node_modules/@duckdb/node-api": { version: "2.0.0-r.1" },
     });
-    // We'll test with a mock filesystem in a real test, but here we
-    // just verify the function signature and filtering.
-    const result = checkInstalledVersions("/repo", lockfile);
-    // Without real node_modules, it will treat as missing
-    expect(result.warnings[0]).toMatch(/node_modules missing/);
+    const result = checkInstalledVersions(expected, installed);
+    expect(result.warnings).toEqual([]);
+    expect(result.checked).toBe(2);
   });
 
-  it("handles scoped packages correctly", () => {
-    const lockfile = lock({
+  it("reports a version that drifted from the lockfile", () => {
+    const installed = lock({
+      "node_modules/vitest": { version: "5.1.0" },
       "node_modules/@duckdb/node-api": { version: "2.0.0-r.1" },
-      "node_modules/@types/node": { version: "24.19.2" },
     });
-    const result = checkInstalledVersions("/repo", lockfile);
-    expect(result.warnings[0]).toMatch(/node_modules missing/);
+    const result = checkInstalledVersions(expected, installed);
+    expect(result.warnings).toEqual(["vitest: installed 5.1.0 but lockfile has 5.1.1"]);
+  });
+
+  it("compares scoped packages by their full key", () => {
+    const installed = lock({
+      "node_modules/vitest": { version: "5.1.1" },
+      "node_modules/@duckdb/node-api": { version: "1.4.1-r.5" },
+    });
+    const result = checkInstalledVersions(expected, installed);
+    expect(result.warnings).toEqual([
+      "@duckdb/node-api: installed 1.4.1-r.5 but lockfile has 2.0.0-r.1",
+    ]);
+  });
+
+  it("ignores nested and workspace entries, and packages absent from the install", () => {
+    // Nested copies are the parent's business; a production install may
+    // legitimately omit workspace entries from the hidden lockfile.
+    const installed = lock({
+      "node_modules/eslint/node_modules/minimatch": { version: "10.0.0" },
+      "packages/a": { version: "9.9.9" },
+    });
+    const result = checkInstalledVersions(expected, installed);
+    expect(result.warnings).toEqual([]);
+    expect(result.checked).toBe(0);
   });
 });

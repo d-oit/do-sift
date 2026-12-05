@@ -27,11 +27,20 @@ The `dependency‑freshness` skill and `dev‑signals` skill guided the implemen
 
 Added `checkInstalledVersions()` to `scripts/deps‑check.ts`:
 
-- Reads `package‑lock.json` top‑level entries (`node_modules/name`, `node_modules/@scope/name`)
-- Compares with installed `node_modules/<name>/package.json` version
-- Outputs warnings for mismatches (e.g., `vitest: installed 5.1.0 but lockfile has 5.1.1`)
-- Handles scoped packages correctly
-- Advisory only — does not fail the gate
+- Pure over two lock objects: the committed `package-lock.json` and npm's
+  hidden lockfile `node_modules/.package-lock.json` (the actually-installed
+  tree).
+- Compares top-level entries only — `node_modules/name` and
+  `node_modules/@scope/name` (one regex, no index math); nested copies are
+  the parent's business, and entries absent from a pruned install are skipped.
+- Outputs warnings for mismatches (e.g., `vitest: installed 5.1.0 but
+lockfile has 5.1.1`); advisory only — does not fail the gate.
+- The CLI reads the hidden lockfile through its fixed repo-relative literal
+  path. First draft read every package's `package.json` with a `join()`-built
+  path and was flagged by Codacy (`security/detect-non-literal-fs-filename`
+  ×3, `security/detect-object-injection`, `no-unnecessary-condition`,
+  `no-unnecessary-optional-chain`). Restructuring to the hidden lockfile
+  removed the dynamic filesystem access instead of suppressing the rules.
 
 ### SEN‑03: CUDA‑skip verification
 
