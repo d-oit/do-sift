@@ -39,8 +39,6 @@ jobs:
       - run: npm ci
         env:
           ONNXRUNTIME_NODE_INSTALL_CUDA: skip
-        env:
-          ONNXRUNTIME_NODE_INSTALL_CUDA: skip
       # The BRW-04 browser e2e drives a real chromium; without it the launch
       # test fails rather than reporting a green pass in 0 ms (see
       # plans/044, DRV-05). --with-deps pulls the Linux shared libraries too.
