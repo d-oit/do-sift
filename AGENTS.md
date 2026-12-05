@@ -100,7 +100,18 @@ current as of 2026-12-03, not a standing pin — prefer newer when available;
 since v0.1.2 the Windows PATH lookup finds `do-harness.exe`, so the
 `DO_HARNESS_BIN` workaround is obsolete and can be removed);
 `npm run signals` stays the enforced first-party TypeScript signal runner and
-hook/CI path. This repository's `plans/methods.json` maps task gates to its
+hook/CI path.
+
+**Which runner to use:**
+
+| Context               | Command                                                     | Why                                                         |
+| --------------------- | ----------------------------------------------------------- | ----------------------------------------------------------- |
+| Pre-commit hook / CI  | `npm run signals -- verify --set feedback`                  | Enforced first-party path; same sensors as `check:fast`     |
+| Local edit loop       | `npm run check:fast` or `npm run verify:fast`               | Fastest feedback; typecheck only, no build                  |
+| Task receipt (record) | `do-harness verify --record --set verification --task <ID>` | Upstream Rust CLI; writes signed evidence to `.do-harness/` |
+| Release candidate     | `npm run signals -- verify --set release`                   | Adds `release-preflight` + `release` sensors                |
+
+This repository's `plans/methods.json` maps task gates to its
 `tests`/`evals`/`skills` sensor names. If a sensor is halted after 3 consecutive
 failures, fix the cause first, then clear it with
 `npm run signals -- errors clear --sensor <name>` — never clear a strike

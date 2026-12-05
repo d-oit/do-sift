@@ -9,6 +9,8 @@ import {
   packageNameFromKey,
   workspaceManifests,
   type Lockfile,
+  checkInstalledVersions,
+  isTopLevelPackageKey,
 } from "../deps-check.js";
 
 const DIR = "/repo";
@@ -161,5 +163,72 @@ describe("checkDependencies", () => {
       { minimatch: "^11.0.5" },
     );
     expect(kinds(result.findings)).toContain("overridden-multiple");
+  });
+});
+
+describe("isTopLevelPackageKey", () => {
+  it("accepts plain and scoped top-level entries", () => {
+    expect(isTopLevelPackageKey("node_modules/vitest")).toBe(true);
+    expect(isTopLevelPackageKey("node_modules/@duckdb/node-api")).toBe(true);
+  });
+
+  it("rejects nested, workspace, and malformed keys", () => {
+    expect(isTopLevelPackageKey("node_modules/eslint/node_modules/minimatch")).toBe(false);
+    expect(isTopLevelPackageKey("packages/a")).toBe(false);
+    expect(isTopLevelPackageKey("node_modules/")).toBe(false);
+    expect(isTopLevelPackageKey("node_modules/@scope")).toBe(false);
+    expect(isTopLevelPackageKey("node_modules/@scope/")).toBe(false);
+    expect(isTopLevelPackageKey("node_modules/@scope/name/extra")).toBe(false);
+  });
+});
+
+describe("checkInstalledVersions", () => {
+  const expected = lock({
+    "node_modules/vitest": { version: "5.1.1" },
+    "node_modules/@duckdb/node-api": { version: "2.0.0-r.1" },
+    "node_modules/eslint/node_modules/minimatch": { version: "10.2.6" },
+    "packages/a": { version: "0.1.0" },
+  });
+
+  it("reports no warnings when the installed tree matches the lockfile", () => {
+    const installed = lock({
+      "node_modules/vitest": { version: "5.1.1" },
+      "node_modules/@duckdb/node-api": { version: "2.0.0-r.1" },
+    });
+    const result = checkInstalledVersions(expected, installed);
+    expect(result.warnings).toEqual([]);
+    expect(result.checked).toBe(2);
+  });
+
+  it("reports a version that drifted from the lockfile", () => {
+    const installed = lock({
+      "node_modules/vitest": { version: "5.1.0" },
+      "node_modules/@duckdb/node-api": { version: "2.0.0-r.1" },
+    });
+    const result = checkInstalledVersions(expected, installed);
+    expect(result.warnings).toEqual(["vitest: installed 5.1.0 but lockfile has 5.1.1"]);
+  });
+
+  it("compares scoped packages by their full key", () => {
+    const installed = lock({
+      "node_modules/vitest": { version: "5.1.1" },
+      "node_modules/@duckdb/node-api": { version: "1.4.1-r.5" },
+    });
+    const result = checkInstalledVersions(expected, installed);
+    expect(result.warnings).toEqual([
+      "@duckdb/node-api: installed 1.4.1-r.5 but lockfile has 2.0.0-r.1",
+    ]);
+  });
+
+  it("ignores nested and workspace entries, and packages absent from the install", () => {
+    // Nested copies are the parent's business; a production install may
+    // legitimately omit workspace entries from the hidden lockfile.
+    const installed = lock({
+      "node_modules/eslint/node_modules/minimatch": { version: "10.0.0" },
+      "packages/a": { version: "9.9.9" },
+    });
+    const result = checkInstalledVersions(expected, installed);
+    expect(result.warnings).toEqual([]);
+    expect(result.checked).toBe(0);
   });
 });

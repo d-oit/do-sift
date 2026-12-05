@@ -14,7 +14,12 @@ not raw advisory count.
    checking whether the vulnerable path is reachable.
 2. Run `npm run check:fast`. The `deps` step proves the lockfile is
    reproducible and in sync with every workspace manifest; a lockfile-only
-   change that skips it is not verified.
+   change that skips it is not verified. The same sensor warns (never fails)
+   when installed `node_modules` versions differ from the lockfile — the
+   fix is `npm ci`, not a manual version alignment. It also notes whether
+   `ONNXRUNTIME_NODE_INSTALL_CUDA=skip` is set: CPU-only installs must keep
+   that env var in CI and the Dockerfile (plan 089), because the deprecated
+   `.npmrc` key it replaced stops working in the next npm major.
 3. For a patch/minor update, run the focused test for the affected package,
    then `npm run signals -- verify --set feedback`. Runtime, native bindings,
    migrations, policy, auth, and provider behaviour require the full

@@ -1,5 +1,18 @@
 {
   "$comment": "Dependency vulnerability exceptions for do-sift (issue #174). Each entry suppresses one advisory-triage failure and MUST carry a rationale, an owner, and an expiry/review date. The advisory-triage script fails on expired entries and on stale entries whose package/advisory no longer appears in `npm audit --json`, so this file cannot silently outlive the problem. See docs/dependency-maintenance.md.",
-  "exceptions": [],
+  "exceptions": [
+    {
+      "id": "DEP-TAR-2026-12",
+      "package": "tar",
+      "advisory": "GHSA-25mm-r35j-6hgm",
+      "severity": "high",
+      "version": "7.5.22",
+      "via": "onnxruntime-node@1.21.0 → fastembed@3.0.0",
+      "rationale": "tar is only loaded by onnxruntime-node's postinstall script for CUDA binary downloads. The project uses CPU inference and skips CUDA installation via ONNXRUNTIME_NODE_INSTALL_CUDA=skip environment variable (and deprecated .npmrc). The vulnerable tar.t() path is unreachable when skip is active. Mitigation: env var set in CI and Dockerfile (plan 089).",
+      "owner": "do-sift maintainers",
+      "expires": "2027-03-04",
+      "created": "2026-12-04"
+    }
+  ],
   "version": 1
 }

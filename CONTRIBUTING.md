@@ -45,7 +45,24 @@ implementation. A new plugin needs all of:
 `kernel.grant(pluginName, capability)` and stay disabled in CI. Do not grant
 them in tests unless the test is about the grant itself.
 
-The `add-plugin` skill covers the full checklist.
+The `add-plugin` skill covers the full checklist. See `.agents/SKILLS.md` for the complete skills index.
+
+## Skills
+
+Skills are reusable procedures in `.agents/skills/` that steer agent work before
+it starts (feedforward). The index is `.agents/SKILLS.md`. Each skill has a
+`SKILL.md` with frontmatter (`name`, `description`) and a step-by-step procedure.
+Use them when the task matches their scope:
+
+- **Feature work**: `htn-planner` (decompose), `implement-slice` (one task at a time)
+- **Testing/verification**: `dev-signals` (sensors, strikes, receipts)
+- **Dependencies**: `dependency-freshness` (triage, exceptions, overrides)
+- **Security**: `review-security` (attack fixtures before merge)
+- **Uncertain questions**: `spike-runner` (throwaway `.spikes/` directory)
+
+Skills are checked by `npm run check:fast` (the `skills` sensor, INV-002),
+which validates frontmatter, directory name matching, and that referenced
+commands exist.
 
 ## Changes to protected files
 

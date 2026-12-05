@@ -248,7 +248,64 @@ export function findUnconfiguredNpmStages(dockerfile: string): NpmStageViolation
   return violations;
 }
 
-/* CLI entrypoint: only when this file is run directly, so the module stays
+/**
+ * True for top-level package entries only: `node_modules/name` or
+ * `node_modules/@scope/name`. Nested copies (`node_modules/a/node_modules/b`)
+ * are resolved by their parent, so comparing them here would double-count.
+ * Plain string checks rather than a regex: the shape is fixed, and Codacy's
+ * `detect-unsafe-regex` heuristic flags the equal regex as risky.
+ */
+export function isTopLevelPackageKey(key: string): boolean {
+  const prefix = "node_modules/";
+  if (!key.startsWith(prefix)) return false;
+  const rest = key.slice(prefix.length);
+  const firstSlash = rest.indexOf("/");
+  // An unscoped name never starts with "@"; a scoped entry always has a slash.
+  if (firstSlash === -1) return rest.length > 0 && !rest.startsWith("@");
+  if (!rest.startsWith("@")) return false;
+  const scopeLength = firstSlash - 1; // characters between "@" and "/"
+  const nameLength = rest.length - firstSlash - 1;
+  return scopeLength > 0 && nameLength > 0 && rest.indexOf("/", firstSlash + 1) === -1;
+}
+
+/**
+ * Compare the committed lockfile against npm's hidden lockfile
+ * (`node_modules/.package-lock.json`), which records the tree that is
+ * actually installed. A version mismatch means the tree drifted from the
+ * lockfile — the fix is `npm ci`, never a manual pin.
+ *
+ * Deliberately pure over the two lock objects: the caller reads the hidden
+ * lockfile (the CLI uses its fixed repo-relative path), so this module adds
+ * no dynamic-path filesystem access.
+ */
+export function checkInstalledVersions(
+  lock: Lockfile,
+  installed: Lockfile,
+): { warnings: string[]; checked: number } {
+  const warnings: string[] = [];
+  const expected = lock.packages ?? {};
+  const actual = installed.packages ?? {};
+  const installedVersions = new Map(
+    Object.entries(actual).map(([key, entry]) => [key, entry.version] as const),
+  );
+
+  let checked = 0;
+  for (const [key, entry] of Object.entries(expected)) {
+    if (!isTopLevelPackageKey(key)) continue;
+    const installedVersion = installedVersions.get(key);
+    if (installedVersion === undefined || entry.version === undefined) continue;
+    checked += 1;
+    if (installedVersion !== entry.version) {
+      warnings.push(
+        `${key.slice("node_modules/".length)}: installed ${installedVersion} but lockfile has ${entry.version}`,
+      );
+    }
+  }
+
+  return { warnings, checked };
+}
+
+/** CLI entrypoint: only when this file is run directly, so the module stays
  * importable by tests without executing checks or writing to stdout. */
 const isEntrypoint =
   process.argv[1] !== undefined &&
@@ -276,6 +333,55 @@ function main(): void {
   }
 
   const { findings, scanned } = checkDependencies(ROOT, lock, manifests, overrides);
+
+  // Advisory: warn about CUDA skip configuration
+  const cudaSkipEnv = process.env.ONNXRUNTIME_NODE_INSTALL_CUDA;
+  const npmrcPath = join(ROOT, ".npmrc");
+  const npmrcExists = existsSync(npmrcPath);
+  let hasNpmrcSkip = false;
+  if (npmrcExists) {
+    const npmrc = readFileSync(npmrcPath, "utf8");
+    hasNpmrcSkip = npmrc.includes("onnxruntime-node-install-cuda=skip");
+    if (hasNpmrcSkip) {
+      console.warn(
+        "deps: NOTE — .npmrc contains deprecated onnxruntime-node-install-cuda=skip config",
+      );
+    }
+  }
+  if (cudaSkipEnv === "skip") {
+    console.warn("deps: NOTE — ONNXRUNTIME_NODE_INSTALL_CUDA=skip is set (good)");
+  } else if (!hasNpmrcSkip) {
+    console.warn(
+      "deps: WARN — Neither ONNXRUNTIME_NODE_INSTALL_CUDA=skip nor .npmrc skip config found; tar vulnerability path may be active on Linux",
+    );
+  }
+
+  // Advisory: warn about lockfile-installed mismatches (does not fail the gate).
+  // npm's hidden lockfile records the tree that is actually installed. The
+  // fixed repo-relative literal path keeps this sensor free of dynamic-path
+  // filesystem lookups (Codacy security/detect-non-literal-fs-filename).
+  if (existsSync("node_modules/.package-lock.json")) {
+    try {
+      const installed = JSON.parse(
+        readFileSync("node_modules/.package-lock.json", "utf8"),
+      ) as Lockfile;
+      const installedCheck = checkInstalledVersions(lock, installed);
+      if (installedCheck.warnings.length > 0) {
+        console.warn(
+          `deps: WARN — ${installedCheck.warnings.length} package(s) differ from lockfile (run npm ci):`,
+        );
+        for (const w of installedCheck.warnings) console.warn(`  ${w}`);
+      }
+    } catch {
+      console.warn(
+        "deps: NOTE — node_modules/.package-lock.json is unreadable; drift check skipped",
+      );
+    }
+  } else {
+    console.warn(
+      "deps: NOTE — node_modules/.package-lock.json missing; run npm ci to enable the drift check",
+    );
+  }
 
   const dockerfilePath = join(ROOT, "Dockerfile");
   if (existsSync(dockerfilePath)) {

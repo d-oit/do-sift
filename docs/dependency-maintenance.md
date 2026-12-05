@@ -124,6 +124,13 @@ weekly review shortens it. Exceptions expire in at most 90 days.
 - `@types/node` tracks the Node floor (currently 24 LTS, ADR 0012). The
   `.nvmrc`, `engines`, `volta`, `Dockerfile` and CI matrix move together;
   see [upgrading.md](upgrading.md).
+- CPU-only inference: CUDA binaries are never downloaded, so
+  `onnxruntime-node`'s postinstall `tar` path stays unreachable. Set
+  `ONNXRUNTIME_NODE_INSTALL_CUDA=skip` in every environment that runs
+  `npm ci` (CI workflow, Dockerfile — plan 089). The legacy `.npmrc`
+  key `onnxruntime-node-install-cuda` still works but npm warns it will be
+  removed in the next major version. The `deps` sensor prints a note when
+  neither the env var nor the `.npmrc` key is present.
 
 ## Merging a dependency PR
 
