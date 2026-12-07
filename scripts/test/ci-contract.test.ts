@@ -179,9 +179,10 @@ describe("real .github/workflows/ci.yml", () => {
     expect(auditCiYaml(text)).toEqual([]);
   });
 
-  it("keeps macOS verification and analytics on exactly one macOS job", () => {
-    expect(text.match(/runs-on: macos-latest/g)).toHaveLength(1);
-    expect(text).not.toContain("{ os: macos-latest");
+  it("pins macOS verification and analytics to one stable Intel macOS 15 job", () => {
+    expect(text.match(/runs-on: macos-15-intel/g)).toHaveLength(1);
+    expect(text).not.toContain("runs-on: macos-latest");
+    expect(text).not.toContain("{ os: macos-15-intel");
   });
 
   it("gate needs every deterministic job", () => {

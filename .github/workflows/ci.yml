@@ -192,12 +192,13 @@ jobs:
         if: always()
         run: docker rm -f do-sift-ci || true
 
-  # Keep the macOS fast checks and analytics tests on one runner. GitHub
-  # documents a shared macOS concurrency cap and longer starts during demand
-  # spikes; combining suites reduces duplicate runner requests, not coverage.
+  # Pin macOS validation to the documented Intel macOS 15 image instead
+  # of the floating macos-latest ARM image. This makes the runner architecture
+  # explicit and uses the larger 4-core / 14-GB Intel runner specification.
   check-macos:
     name: check (macos, fast + analytics)
-    runs-on: macos-latest
+    runs-on: macos-15-intel
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
