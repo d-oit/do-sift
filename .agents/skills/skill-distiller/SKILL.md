@@ -39,3 +39,6 @@ feedforward guide, not just the symptom (plan 009, ADR 0008).
 - If an upstream tool defect blocks the workflow, preserve the exact failing
   command and output, use the configured repository's issue channel, and keep
   the local workaround explicit; do not weaken a sensor to hide the defect.
+- Resolve same-file `conflict://N` blocks sequentially; reread the affected
+  file and confirm no conflict markers remain before staging or continuing a
+  rebase.

@@ -1,6 +1,6 @@
 # Plan 090 — Release control-plane parity (upstream do-harness)
 
-Status: in-progress (2026-12-07). Owner: maintainer.
+Status: in-progress (2026-12-08; PR pending). Owner: maintainer.
 
 ## Context
 
@@ -56,6 +56,18 @@ completion status after immutable-release and asset-checksum verification.
 
 Upstream task: 8 (`vertical-event-slice`).
 
+Files changed: `.agents/skills/skill-distiller/SKILL.md`,
+`.github/release-notes-template.md`, `.github/workflows/auto-release.yml`,
+`.github/workflows/release.yml`, `.github/workflows/verify-release.yml`,
+`do-harness.toml`, `docs/release.md`, `plans/090-release-control-plane.md`,
+`plans/README.md`, `plans/RELEASING.md`, `scripts/check-release-preflight.sh`,
+`scripts/release-assets.ts`, `scripts/release-check.ts`,
+`scripts/release-identity.ts`, `scripts/release-manager.sh`,
+`scripts/release-pr.ts`, `scripts/test/release-assets.test.ts`,
+`scripts/test/release-check.test.ts`, `scripts/test/release-identity.test.ts`,
+`scripts/test/release-manager.test.ts`, `scripts/test/release-pr.test.ts`, and
+`scripts/test/release-workflow.test.ts`.
+
 - Security review (2026-12-08): no unresolved findings after follow-up. The
   candidate validation step now unsets `GH_TOKEN` before invoking
   `scripts/release-notes.sh` from the checked-out payload; the follow-up
@@ -72,6 +84,13 @@ Upstream task: 8 (`vertical-event-slice`).
 - `npm run verify` — PASS (full check, 13/13; coverage and unit tests passed; statements 86.44%, branches 80.14%, functions 86.87%, lines 88.37%).
 - `npm run signals -- verify --set feedback` — PASS (10/10); `npm run signals -- verify --set verification` — PASS (13/13); `npm run signals -- verify --set release` — PASS (15/15, including release preflight).
 - `do-harness verify --record --set verification --task 8 --output /tmp/do-sift-rel-01-final-verification.json` — PASS (13/13); `do-harness status --set verification --evidence /tmp/do-sift-rel-01-final-verification.json` — green/current; `do-harness task done 8` — PASS.
+
+- Post-rebase, the initial `npm run verify` failed because
+  `.github/workflows/release.yml` retained conflict markers. The preflight
+  checkout now disables credential persistence and retains main's current
+  setup-node and Trivy pins. Trace 5 was recorded under
+  `release-control-plane-2026-12-08`; the subsequent full verification and
+  task-scoped verification passed.
 
 ## Risks / open questions
 
