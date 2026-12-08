@@ -25,6 +25,11 @@ function assetDirectory(): string {
   writeFileSync(join(directory, "sha256sums.txt"), `${entries.join("\n")}\n`);
   return directory;
 }
+async function expectVerificationFailure(directory: string, message: string): Promise<void> {
+  const error = await verifyReleaseAssets(TAG, directory);
+  expect(error).toBeInstanceOf(Error);
+  expect(error?.message).toContain(message);
+}
 
 afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
@@ -36,15 +41,15 @@ describe("published release asset verification", () => {
     await expect(verifyReleaseAssets(TAG, assetDirectory())).resolves.toBeUndefined();
   });
 
-  it("rejects corrupted payload bytes even when names and manifest shape match", async () => {
+  it("reports corrupted payload bytes when names and manifest shape still match", async () => {
     const directory = assetDirectory();
     const payload = readdirSync(directory).find((name) => name !== "sha256sums.txt");
     if (payload === undefined) throw new Error("fixture payload missing");
     writeFileSync(join(directory, payload), "corrupt\n");
-    await expect(verifyReleaseAssets(TAG, directory)).rejects.toThrow("checksum mismatch");
+    await expectVerificationFailure(directory, "checksum mismatch");
   });
 
-  it("rejects path-bearing checksum entries and unexpected assets", async () => {
+  it("reports path-bearing checksum entries and unexpected assets", async () => {
     const directory = assetDirectory();
     const safePayload = [...releaseAssetNames(TAG)].find((name) => name !== "sha256sums.txt");
     if (safePayload === undefined) throw new Error("fixture payload missing");
@@ -52,14 +57,14 @@ describe("published release asset verification", () => {
       join(directory, "sha256sums.txt"),
       `${"a".repeat(64)}  ../../outside\n${"a".repeat(64)}  ${safePayload}\n`,
     );
-    await expect(verifyReleaseAssets(TAG, directory)).rejects.toThrow("malformed checksum entry");
+    await expectVerificationFailure(directory, "malformed checksum entry");
 
     writeFileSync(join(directory, "extra.txt"), "unlisted\n");
-    await expect(verifyReleaseAssets(TAG, directory)).rejects.toThrow("asset directory differs");
+    await expectVerificationFailure(directory, "asset directory differs");
   });
-  it("rejects oversized checksum manifests", async () => {
+  it("reports oversized checksum manifests", async () => {
     const directory = assetDirectory();
     writeFileSync(join(directory, "sha256sums.txt"), "x".repeat(4097));
-    await expect(verifyReleaseAssets(TAG, directory)).rejects.toThrow("unexpectedly large");
+    await expectVerificationFailure(directory, "unexpectedly large");
   });
 });

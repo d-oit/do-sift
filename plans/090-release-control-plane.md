@@ -108,11 +108,21 @@ scripts/test/invariant-enforcement.test.ts scripts/test/tenant-scope.test.ts`)
   `npm run verify` — PASS (13/13 checks; 16 files, 124 tests; statements
   86.44%, branches 80.14%, functions 86.87%, lines 88.37%).
 - On `c635f14d20`, CodeQL, Analyze, analytics, and SBOM passed; Codacy failed
-  (four findings), and platform checks were pending. Fresh Codacy/CodeQL/
-  required CI results await pushing this correction. No publication or tag
+  with four findings while platform checks were pending. No tag or publication
   operation occurred.
-- Security review of the analyzer cleanup found no new trust boundaries,
-  privileges, or unsafe outputs.
+- Codacy on PR head `9a6844a` resolved those four findings but added
+  `ESLint8_security-node_detect-unhandled-async-errors` at
+  `scripts/release-assets.ts:92`. The verifier now returns validation errors
+  as values and catches asynchronous failures; the CLI preserves the error
+  message and nonzero exit.
+- Focused tests (`npx vitest run scripts/test/release-assets.test.ts
+scripts/test/release-workflow.test.ts`) — PASS (2 files, 8 tests);
+  `npm run check:fast` — PASS (10/10); success/failure CLI smoke — PASS
+  (`release-assets: PASS`; checksum mismatch exits 1 with expected message).
+- On `9a6844a`, CodeQL, Analyze, analytics, macOS, Windows, container, and
+  SBOM passed; Codacy failed and Linux Node 24/26 checks were pending.
+- The error-handling change adds no trust boundary or write capability; no
+  publication or tag operation occurred.
 
 ## Risks / open questions
 

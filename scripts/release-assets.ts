@@ -41,55 +41,61 @@ async function verifyChecksums(
   }
   return undefined;
 }
-export async function verifyReleaseAssets(tag: string, directory: string): Promise<void> {
-  const expected = releaseAssetNames(tag);
-  // eslint-disable-next-line security/detect-non-literal-fs-filename -- this checker reads the caller-selected local asset directory by design
-  const entries = readdirSync(directory, { withFileTypes: true });
-  const actual = new Set(entries.map((entry) => entry.name));
-  if (
-    actual.size !== entries.length ||
-    actual.size !== expected.size ||
-    [...expected].some((name) => !actual.has(name))
-  ) {
-    throw new Error(
-      `asset directory differs from the expected set: ${[...actual].sort().join(", ")}`,
-    );
-  }
-  if (entries.some((entry) => !entry.isFile())) {
-    throw new Error("asset directory contains a non-file entry");
-  }
-
-  const payloads = [...expected].filter((name) => name !== CHECKSUMS_FILE).sort();
-  const checksumPath = join(directory, CHECKSUMS_FILE);
-  // eslint-disable-next-line security/detect-non-literal-fs-filename -- checksum filename is fixed; only the explicit local base directory varies
-  if (statSync(checksumPath).size > 4096)
-    throw new Error("checksum manifest is unexpectedly large");
-  // eslint-disable-next-line security/detect-non-literal-fs-filename -- checksum filename is fixed; only the explicit local base directory varies
-  const checksums = readFileSync(checksumPath, "utf8");
-  const lines = checksums.split(/\r?\n/u);
-  if (lines.at(-1) === "") lines.pop();
-  if (lines.length !== payloads.length)
-    throw new Error("checksum manifest has the wrong number of entries");
-
-  const manifest = new Map<string, string>();
-  for (const line of lines) {
-    const match = /^(?<digest>[a-f0-9]{64})  (?<name>[A-Za-z0-9][A-Za-z0-9._-]*)$/u.exec(line);
-    if (!match) throw new Error(`malformed checksum entry ${JSON.stringify(line)}`);
-    const digest = match.groups?.digest;
-    const name = match.groups?.name;
+export async function verifyReleaseAssets(
+  tag: string,
+  directory: string,
+): Promise<Error | undefined> {
+  try {
+    const expected = releaseAssetNames(tag);
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- this checker reads the caller-selected local asset directory by design
+    const entries = readdirSync(directory, { withFileTypes: true });
+    const actual = new Set(entries.map((entry) => entry.name));
     if (
-      digest === undefined ||
-      name === undefined ||
-      !payloads.includes(name) ||
-      manifest.has(name)
+      actual.size !== entries.length ||
+      actual.size !== expected.size ||
+      [...expected].some((name) => !actual.has(name))
     ) {
-      throw new Error(`unexpected or duplicate checksum entry ${JSON.stringify(name)}`);
+      throw new Error(
+        `asset directory differs from the expected set: ${[...actual].sort().join(", ")}`,
+      );
     }
-    manifest.set(name, digest);
-  }
+    if (entries.some((entry) => !entry.isFile())) {
+      throw new Error("asset directory contains a non-file entry");
+    }
 
-  const checksumError = await verifyChecksums(payloads, manifest, directory);
-  if (checksumError !== undefined) throw checksumError;
+    const payloads = [...expected].filter((name) => name !== CHECKSUMS_FILE).sort();
+    const checksumPath = join(directory, CHECKSUMS_FILE);
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- checksum filename is fixed; only the explicit local base directory varies
+    if (statSync(checksumPath).size > 4096)
+      throw new Error("checksum manifest is unexpectedly large");
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- checksum filename is fixed; only the explicit local base directory varies
+    const checksums = readFileSync(checksumPath, "utf8");
+    const lines = checksums.split(/\r?\n/u);
+    if (lines.at(-1) === "") lines.pop();
+    if (lines.length !== payloads.length)
+      throw new Error("checksum manifest has the wrong number of entries");
+
+    const manifest = new Map<string, string>();
+    for (const line of lines) {
+      const match = /^(?<digest>[a-f0-9]{64})  (?<name>[A-Za-z0-9][A-Za-z0-9._-]*)$/u.exec(line);
+      if (!match) throw new Error(`malformed checksum entry ${JSON.stringify(line)}`);
+      const digest = match.groups?.digest;
+      const name = match.groups?.name;
+      if (
+        digest === undefined ||
+        name === undefined ||
+        !payloads.includes(name) ||
+        manifest.has(name)
+      ) {
+        throw new Error(`unexpected or duplicate checksum entry ${JSON.stringify(name)}`);
+      }
+      manifest.set(name, digest);
+    }
+
+    return await verifyChecksums(payloads, manifest, directory);
+  } catch (error: unknown) {
+    return error instanceof Error ? error : new Error(String(error));
+  }
 }
 
 function nextOption(pending: readonly (string | undefined)[]): {
@@ -126,7 +132,11 @@ async function cli(argv: readonly string[]): Promise<number> {
     const directory = options.get("--directory");
     if (tag === undefined || directory === undefined)
       throw new Error("--tag and --directory are required");
-    await verifyReleaseAssets(tag, directory);
+    const verificationError = await verifyReleaseAssets(tag, directory);
+    if (verificationError !== undefined) {
+      console.error(`release-assets: ${verificationError.message}`);
+      return 1;
+    }
     console.log("release-assets: PASS");
     return 0;
   } catch (error) {
