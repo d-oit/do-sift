@@ -34,7 +34,7 @@ jobs:
       mode: ${{ steps.resolve.outputs.mode }}
       release_sha: ${{ steps.resolve.outputs.release_sha }}
       release_tag: ${{ steps.resolve.outputs.release_tag }}
-      already: ${{ steps.resolve.outputs.already }}
+      skip_validation: ${{ steps.resolve.outputs.skip_validation }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -64,24 +64,27 @@ jobs:
           mode="$(jq -er '.mode' <<<"$identity")"
           release_sha="$(jq -er '.release_sha' <<<"$identity")"
           release_tag="$(jq -er '.release_tag' <<<"$identity")"
-          already=false
-          if [ "$mode" = "candidate" ]; then
-            already="$(node --experimental-strip-types scripts/release-identity.ts candidate-receipt \
+          skip_validation=false
+          if [ "$mode" = "recovery" ]; then
+            # The resolver verified the receipt; never execute historical tag code.
+            skip_validation=true
+          elif [ "$mode" = "candidate" ]; then
+            skip_validation="$(node --experimental-strip-types scripts/release-identity.ts candidate-receipt \
               --repo "$REPOSITORY" --sha "$release_sha" --tag "$release_tag")"
-            if [ "$already" != "true" ]; then
+            if [ "$skip_validation" != "true" ]; then
               gh api --method POST "repos/$REPOSITORY/statuses/$release_sha" \
                 -f state=pending -f context="release/candidate/$release_tag" -f target_url="$RUN_URL" >/dev/null
-              already=false
+              skip_validation=false
             fi
           fi
           echo "mode=$mode" >> "$GITHUB_OUTPUT"
           echo "release_sha=$release_sha" >> "$GITHUB_OUTPUT"
           echo "release_tag=$release_tag" >> "$GITHUB_OUTPUT"
-          echo "already=$already" >> "$GITHUB_OUTPUT"
+          echo "skip_validation=$skip_validation" >> "$GITHUB_OUTPUT"
 
   preflight:
     needs: resolve
-    if: ${{ needs.resolve.outputs.already != 'true' }}
+    if: ${{ needs.resolve.outputs.skip_validation != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -93,13 +96,12 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.resolve.outputs.release_sha }}
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-          cache: npm
       - run: npm ci
       - name: Offline pin agreement
         run: bash scripts/check-release-preflight.sh
@@ -108,7 +110,7 @@ jobs:
 
   validate:
     needs: [resolve, preflight]
-    if: ${{ needs.resolve.outputs.already != 'true' }}
+    if: ${{ needs.resolve.outputs.skip_validation != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 35
     permissions:
@@ -120,13 +122,12 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.resolve.outputs.release_sha }}
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-          cache: npm
       - run: npm ci
       - name: Verify release pins and mode
         run: npm run release:check
@@ -200,7 +201,7 @@ jobs:
 
   candidate-receipt:
     needs: [resolve, preflight, validate]
-    if: ${{ always() && needs.resolve.outputs.mode == 'candidate' && needs.resolve.outputs.already != 'true' }}
+    if: ${{ always() && needs.resolve.outputs.mode == 'candidate' && needs.resolve.outputs.skip_validation != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

@@ -95,9 +95,10 @@ function unwrapExpression(expression: ts.Expression): ts.Expression {
     ts.isPropertyAccessExpression(expression.expression) &&
     expression.expression.expression.getText() === "Object" &&
     expression.expression.name.text === "freeze" &&
-    expression.arguments[0] !== undefined
+    expression.arguments.length > 0
   ) {
-    return unwrapExpression(expression.arguments[0]);
+    const firstArgument = expression.arguments[0];
+    if (firstArgument !== undefined) return unwrapExpression(firstArgument);
   }
   return expression;
 }
@@ -227,7 +228,7 @@ export function collectExportPaths(
 
 function functionBody(source: ts.SourceFile, name: string): ts.ConciseBody | undefined {
   let body: ts.ConciseBody | undefined;
-  const visit = (node: ts.Node): void => {
+  function visit(node: ts.Node): void {
     if (ts.isFunctionDeclaration(node) && node.name?.text === name && node.body !== undefined) {
       body = node.body;
       return;
@@ -243,7 +244,7 @@ function functionBody(source: ts.SourceFile, name: string): ts.ConciseBody | und
       }
     }
     if (body === undefined) ts.forEachChild(node, visit);
-  };
+  }
   visit(source);
   return body;
 }
@@ -333,7 +334,9 @@ function collectPathMatchers(
       }
     }
   }
-  ts.forEachChild(node, (child) => collectPathMatchers(child, checker, paths, prefixes, issues));
+  ts.forEachChild(node, (child) => {
+    collectPathMatchers(child, checker, paths, prefixes, issues);
+  });
 }
 
 function collectWorkspaceGrammar(
@@ -346,7 +349,7 @@ function collectWorkspaceGrammar(
     issues.push("cannot find packages/server/src/workspaces.ts parseWorkspaceRoute");
     return;
   }
-  const visit = (node: ts.Node): void => {
+  function visit(node: ts.Node): void {
     if (ts.isPropertyAssignment(node) && propertyName(node.name) === "kind") {
       if (ts.isStringLiteral(node.initializer)) {
         paths.add(`http:workspace-kind:${node.initializer.text}`);
@@ -359,7 +362,7 @@ function collectWorkspaceGrammar(
       }
     }
     ts.forEachChild(node, visit);
-  };
+  }
   visit(body);
   for (const statement of source.statements) {
     if (!ts.isVariableStatement(statement)) continue;
@@ -387,7 +390,7 @@ function collectMcpTools(source: ts.SourceFile, issues: string[]): string[] {
     return [];
   }
   const tools: string[] = [];
-  const visit = (node: ts.Node): void => {
+  function visit(node: ts.Node): void {
     if (
       ts.isCallExpression(node) &&
       ts.isPropertyAccessExpression(node.expression) &&
@@ -411,7 +414,7 @@ function collectMcpTools(source: ts.SourceFile, issues: string[]): string[] {
       }
     }
     ts.forEachChild(node, visit);
-  };
+  }
   visit(body);
   return [...new Set(tools)].sort();
 }
@@ -423,7 +426,7 @@ function collectCliCommands(source: ts.SourceFile, issues: string[]): string[] {
     return [];
   }
   const commands = new Set<string>();
-  const visit = (node: ts.Node): void => {
+  function visit(node: ts.Node): void {
     if (
       ts.isSwitchStatement(node) &&
       ts.isIdentifier(node.expression) &&
@@ -432,33 +435,38 @@ function collectCliCommands(source: ts.SourceFile, issues: string[]): string[] {
       issues.push(`unsupported CLI ${node.expression.text} switch dispatch`);
     }
     if (ts.isIfStatement(node)) {
-      const comparisons: Record<string, Set<string>> = { group: new Set(), action: new Set() };
-      const scan = (condition: ts.Node): void => {
+      const groups = new Set<string>();
+      const actions = new Set<string>();
+      function scan(condition: ts.Node): void {
         if (ts.isBinaryExpression(condition)) {
           for (const identifier of ["group", "action"]) {
             const value = comparisonValue(condition, identifier);
             if (value === undefined) continue;
-            if (ts.isStringLiteral(value)) comparisons[identifier]?.add(value.text);
-            else issues.push(`non-literal CLI ${identifier} comparison`);
+            if (ts.isStringLiteral(value)) {
+              if (identifier === "group") groups.add(value.text);
+              else actions.add(value.text);
+            } else {
+              issues.push(`non-literal CLI ${identifier} comparison`);
+            }
           }
         }
         ts.forEachChild(condition, scan);
-      };
+      }
       scan(node.expression);
-      const groups = [...(comparisons.group ?? [])];
-      const actions = [...(comparisons.action ?? [])];
+      const groupList = [...groups];
+      const actionList = [...actions];
       if (
-        (groups.length > 0 || actions.length > 0) &&
-        (groups.length === 0 || actions.length === 0)
+        (groupList.length > 0 || actionList.length > 0) &&
+        (groupList.length === 0 || actionList.length === 0)
       ) {
         issues.push("cannot enumerate CLI command without a literal group/action pair");
       }
-      for (const group of groups) {
-        for (const action of actions) commands.add(`cli:${group} ${action}`);
+      for (const group of groupList) {
+        for (const action of actionList) commands.add(`cli:${group} ${action}`);
       }
     }
     ts.forEachChild(node, visit);
-  };
+  }
   visit(body);
   return [...commands].sort();
 }
@@ -493,7 +501,7 @@ function collectHttpRoutes(program: ts.Program, root: string, issues: string[]):
   if (dispatcher === undefined) {
     issues.push("cannot find packages/server/src/server.ts createResearchServer");
   } else {
-    const visit = (node: ts.Node): void => {
+    function visit(node: ts.Node): void {
       if (ts.isCallExpression(node)) {
         const name = ts.isIdentifier(node.expression)
           ? node.expression.text
@@ -527,7 +535,7 @@ function collectHttpRoutes(program: ts.Program, root: string, issues: string[]):
         }
       }
       ts.forEachChild(node, visit);
-    };
+    }
     visit(dispatcher);
   }
 
@@ -562,7 +570,7 @@ export function collectTenantScopeInventory(
 ): TenantScopeInventory {
   const issues: string[] = [];
   const configPath = resolve(root, "tsconfig.json");
-  const config = ts.readConfigFile(configPath, ts.sys.readFile);
+  const config = ts.readConfigFile(configPath, (file: string) => ts.sys.readFile(file));
   if (config.error !== undefined) {
     issues.push(
       `cannot read tsconfig.json: ${ts.flattenDiagnosticMessageText(config.error.messageText, " ")}`,
@@ -614,15 +622,18 @@ export function validateTenantScopeManifest(
   root: string,
 ): string[] {
   const findings = [...inventory.issues];
-  const surfaces: Array<keyof TenantScopeManifest> = [
-    "exports",
-    "httpRoutes",
-    "mcpTools",
-    "cliCommands",
+  const surfaces: ReadonlyArray<{
+    name: keyof TenantScopeManifest;
+    entries: readonly ScopeEntry[];
+    actual: readonly string[];
+  }> = [
+    { name: "exports", entries: manifest.exports, actual: inventory.exports },
+    { name: "httpRoutes", entries: manifest.httpRoutes, actual: inventory.httpRoutes },
+    { name: "mcpTools", entries: manifest.mcpTools, actual: inventory.mcpTools },
+    { name: "cliCommands", entries: manifest.cliCommands, actual: inventory.cliCommands },
   ];
   for (const surface of surfaces) {
-    const entries = manifest[surface];
-    const actual = inventory[surface];
+    const { name: surfaceName, entries, actual } = surface;
     const classified = new Map<string, ScopeEntry>();
     const allowedKinds: readonly ScopeKind[] = [
       "tenant-bound",
@@ -635,38 +646,39 @@ export function validateTenantScopeManifest(
     ];
     for (const entry of entries) {
       if (classified.has(entry.id))
-        findings.push(`duplicate ${surface} classification ${entry.id}`);
+        findings.push(`duplicate ${surfaceName} classification ${entry.id}`);
       classified.set(entry.id, entry);
-      if (!entry.id.trim()) findings.push(`empty ${surface} classification id`);
+      if (!entry.id.trim()) findings.push(`empty ${surfaceName} classification id`);
       if (!allowedKinds.includes(entry.kind)) {
-        findings.push(`invalid scope kind for ${surface} ${entry.id}: ${String(entry.kind)}`);
+        findings.push(`invalid scope kind for ${surfaceName} ${entry.id}: ${String(entry.kind)}`);
       }
       if (!entry.contract.trim())
-        findings.push(`missing scope contract for ${surface} ${entry.id}`);
+        findings.push(`missing scope contract for ${surfaceName} ${entry.id}`);
       if (entry.tests.length === 0)
-        findings.push(`missing behavior test for ${surface} ${entry.id}`);
+        findings.push(`missing behavior test for ${surfaceName} ${entry.id}`);
       for (const test of entry.tests) {
         if (!test.trim()) {
-          findings.push(`missing behavior test for ${surface} ${entry.id}: empty path`);
+          findings.push(`missing behavior test for ${surfaceName} ${entry.id}: empty path`);
           continue;
         }
         const absolute = resolve(root, test);
         const fromRoot = relative(resolve(root), absolute);
         if (fromRoot === ".." || fromRoot.startsWith(`..${sep}`) || fromRoot.startsWith(sep)) {
           findings.push(
-            `behavior test path escapes repository for ${surface} ${entry.id}: ${test}`,
+            `behavior test path escapes repository for ${surfaceName} ${entry.id}: ${test}`,
           );
+          // eslint-disable-next-line security/detect-non-literal-fs-filename -- `test` is a trusted manifest literal validated to stay inside the repo
         } else if (!existsSync(absolute) || !statSync(absolute).isFile()) {
-          findings.push(`missing behavior test for ${surface} ${entry.id}: ${test}`);
+          findings.push(`missing behavior test for ${surfaceName} ${entry.id}: ${test}`);
         }
       }
     }
     const actualSet = new Set(actual);
     for (const id of actualSet) {
-      if (!classified.has(id)) findings.push(`unclassified ${surface} entry ${id}`);
+      if (!classified.has(id)) findings.push(`unclassified ${surfaceName} entry ${id}`);
     }
     for (const id of classified.keys()) {
-      if (!actualSet.has(id)) findings.push(`stale ${surface} classification ${id}`);
+      if (!actualSet.has(id)) findings.push(`stale ${surfaceName} classification ${id}`);
     }
   }
   return [...new Set(findings)].sort();

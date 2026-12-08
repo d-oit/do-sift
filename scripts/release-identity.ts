@@ -117,12 +117,13 @@ function matchingStatus(statuses: readonly StatusFact[], context: string): Statu
 function runIdFromStatus(repo: string, targetUrl: string | null, context: string): string {
   if (targetUrl === null) throw new FactsError(`status ${context} carries no target_url`);
   const match = RUN_URL_PATTERN.exec(targetUrl);
-  if (!match || match[1] !== repo) {
+  const runId = match?.at(2);
+  if (!match || match[1] !== repo || runId === undefined) {
     throw new FactsError(
       `status ${context} targets ${JSON.stringify(targetUrl)}, not a run of ${repo}`,
     );
   }
-  return match[2]!;
+  return runId;
 }
 
 function botSuccess(status: StatusFact | null): status is StatusFact {
@@ -323,12 +324,7 @@ class GitRefs implements RefFacts {
   }
 
   commitOfRef(ref: string): string | null {
-    if (
-      ref !== MAIN_REF &&
-      !new RegExp(`^${TAG_REF_PREFIX}v(?:0|[1-9]\\d*)\\.(?:0|[1-9]\\d*)\\.(?:0|[1-9]\\d*)$`).test(
-        ref,
-      )
-    ) {
+    if (ref !== MAIN_REF && !TAG_PATTERN.test(ref.slice(TAG_REF_PREFIX.length))) {
       throw new Refusal(`unsupported ref ${JSON.stringify(ref)}`);
     }
     const result = spawnSync("git", ["ls-remote", this.remote, ref, `${ref}^{}`], {
@@ -338,11 +334,11 @@ class GitRefs implements RefFacts {
     });
     if (result.error || result.status !== 0) {
       throw new FactsError(
-        `git ls-remote ${ref} failed: ${(result.stderr ?? "").trim() || result.error?.message || "unknown error"}`,
+        `git ls-remote ${ref} failed: ${result.stderr.trim() || result.error?.message || "unknown error"}`,
       );
     }
     const rows = new Map<string, string>();
-    for (const line of (result.stdout ?? "").split(/\r?\n/)) {
+    for (const line of result.stdout.split(/\r?\n/)) {
       const separator = line.indexOf("\t");
       if (separator > 0) rows.set(line.slice(separator + 1), line.slice(0, separator));
     }
@@ -361,7 +357,7 @@ class GitRefs implements RefFacts {
     });
     if (result.error) throw new FactsError(`git rev-parse failed: ${result.error.message}`);
     if (result.status !== 0) return null;
-    const sha = (result.stdout ?? "").trim();
+    const sha = result.stdout.trim();
     if (!SHA_PATTERN.test(sha))
       throw new FactsError("git rev-parse returned an invalid commit SHA");
     return sha;
@@ -376,7 +372,7 @@ class GitRefs implements RefFacts {
     if (result.error)
       throw new FactsError(`git show ${sha}:VERSION failed: ${result.error.message}`);
     if (result.status !== 0) return null;
-    return (result.stdout ?? "").trim();
+    return result.stdout.trim();
   }
 }
 
@@ -396,16 +392,16 @@ class GithubApi implements GithubFacts {
     if (result.error) throw new FactsError(`gh api ${path} failed: ${result.error.message}`);
     if (result.status === 0) {
       try {
-        return { status: 200, body: JSON.parse(result.stdout ?? "") as unknown };
+        return { status: 200, body: JSON.parse(result.stdout) as unknown };
       } catch (error) {
         throw new FactsError(`gh api ${path} returned invalid JSON: ${String(error)}`);
       }
     }
-    const match = /HTTP (\d{3})/.exec(result.stderr ?? "");
+    const match = /HTTP (\d{3})/.exec(result.stderr);
     const status = match?.[1] ? Number(match[1]) : 0;
     if (status === 404) return { status, body: null };
     throw new FactsError(
-      `gh api ${path} failed (status ${status || "unknown"}): ${(result.stderr ?? "").trim()}`,
+      `gh api ${path} failed (status ${status || "unknown"}): ${result.stderr.trim()}`,
     );
   }
 
@@ -519,23 +515,36 @@ class GithubApi implements GithubFacts {
   }
 }
 
-function parseFlags(argv: readonly string[]): { command: string; options: Map<string, string> } {
+function pickCommand(argv: readonly (string | undefined)[]): {
+  command: string;
+  rest: readonly (string | undefined)[];
+} {
   const [command, ...rest] = argv;
   if (command === undefined || command.startsWith("--")) throw new Refusal("a command is required");
+  return { command, rest };
+}
+
+function nextOption(pending: readonly (string | undefined)[]): {
+  key: string;
+  value: string;
+  tail: readonly (string | undefined)[];
+} {
+  const [key, value, ...tail] = pending;
+  if (key === undefined || !key.startsWith("--") || value === undefined || value.startsWith("--")) {
+    throw new Refusal("options must be --name value pairs");
+  }
+  return { key, value, tail };
+}
+
+function parseFlags(argv: readonly string[]): { command: string; options: Map<string, string> } {
+  const { command, rest } = pickCommand(argv);
   const options = new Map<string, string>();
-  for (let index = 0; index < rest.length; index += 2) {
-    const key = rest[index];
-    const value = rest[index + 1];
-    if (
-      key === undefined ||
-      !key.startsWith("--") ||
-      value === undefined ||
-      value.startsWith("--")
-    ) {
-      throw new Refusal("options must be --name value pairs");
-    }
+  let pending = rest;
+  while (pending.length > 0) {
+    const { key, value, tail } = nextOption(pending);
     if (options.has(key)) throw new Refusal(`option ${key} was repeated`);
     options.set(key, value);
+    pending = tail;
   }
   return { command, options };
 }
@@ -630,7 +639,7 @@ function cli(argv: readonly string[]): number {
   }
 }
 
-const entry = process.argv[1];
+const entry = process.argv.at(1);
 if (
   entry !== undefined &&
   ["release-identity.ts", "release-identity.js"].includes(basename(entry))

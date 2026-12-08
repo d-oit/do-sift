@@ -21,6 +21,8 @@ see the [architecture index](../docs/architecture/README.md) and the
 
 ## Current queue
 
+- `092-eslint-security-rule-parity.md` — in-progress (2026-12-08, PR #263 follow-up; LINT-01 locally verified): align local ESLint with Codacy’s filesystem-path security rule using a scoped plugin configuration and documented path boundaries.
+
 - `090-release-control-plane.md` — in-progress (2026-12-07): exact-green-main automation, bot-owned PR reconciliation, idempotent candidate validation and release receipts; no tag or publication writes.
 - `089-policy-enforcement-254.md` — in-progress (issue #254): per-invariant negative probes and tenant-scope coverage implemented; staged-file size warning remains proposed; site-access freshness deferred.
 - `088-macos-ci-runner-demand.md` — done (2026-12-02, PR #244 merged as 2672c42): combined macOS fast verification and analytics coverage on one required runner; both suites and `verify-gate` strictness preserved, duplicate macOS runner request removed.

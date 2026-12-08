@@ -1,13 +1,16 @@
 import type { ScopeEntry, TenantScopeManifest } from "./tenant-scope.js";
 
-const rule = (
+function rule(
   kind: ScopeEntry["kind"],
   contract: string,
   tests: readonly string[],
-): Omit<ScopeEntry, "id"> => ({ kind, contract, tests });
+): Omit<ScopeEntry, "id"> {
+  return { kind, contract, tests };
+}
 
-const entries = (ids: readonly string[], classification: Omit<ScopeEntry, "id">): ScopeEntry[] =>
-  ids.map((id) => ({ id, ...classification }));
+function entries(ids: readonly string[], classification: Omit<ScopeEntry, "id">): ScopeEntry[] {
+  return ids.map((id) => ({ id, ...classification }));
+}
 
 const storageRepository = rule(
   "tenant-bound",

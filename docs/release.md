@@ -118,10 +118,10 @@ Release or registry publication.
 `plans/RELEASING.md` is the operator runbook. `auto-release.yml` runs only
 after a successful `ci.yml` run on `main`, verifies that its exact SHA remains
 current and green, reconciles bot-owned release PRs, and dispatches candidate
-validation for a merged version change. `release.yml` validates inputs as
-data, checks out the resolved payload before dependency installation, and
-records a retryable candidate receipt. Recovery requires the exact tag,
-immutable Release assets, and `release/verified/<tag>`.
+validation for a merged version change. `release.yml` checks out trusted
+`github.sha` for candidate/dry-run validation; the resolver requires candidate
+identity to match that dispatch SHA. Verified recovery rechecks the immutable
+release receipt and skips execution of historical tag code.
 
 `verify-release.yml` accepts only a `repository_dispatch`, so its workflow
 code comes from the default branch. It resolves the tag from the remote,

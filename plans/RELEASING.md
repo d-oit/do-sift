@@ -36,13 +36,14 @@ for the post-verification completion receipt.
 3. A maintainer reviews and merges the release PR. After the merged version
    change passes the same exact-main CI gate, the workflow dispatches one
    candidate validation for that SHA and version. The candidate job checks
-   out the resolved SHA before `npm ci`; it uploads a private evidence
-   artifact and records a retryable candidate status. No tag or public
-   Release is created.
+   out the current trusted dispatch SHA before `npm ci`; candidate validation
+   emits private evidence and records a retryable candidate status. No tag or
+   public Release is created.
 4. A maintainer may dispatch `release.yml` on `main` with `sha` and `version`
    to rerun candidate validation. The resolver rejects stale SHAs, malformed
    inputs, non-green main, and any tag/release mismatch. It never executes
-   workflow inputs as shell source.
+   workflow inputs as shell source. Verified recovery rechecks the immutable
+   release receipt and skips historical tag code.
 
 ## Releasing by hand
 
@@ -59,8 +60,8 @@ evidence; it does not tag or publish.
 - `sha` + `version`, matching tag absent → candidate validation for the exact
   current green `main` SHA.
 - `version`, with an existing `v<version>` tag, immutable Release, and
-  `release/verified/<tag>` receipt → recovery validation. `sha` is optional;
-  when supplied, it must equal the tag's commit.
+  `release/verified/<tag>` receipt → recovery verification; the resolver
+  validates the receipt and exits without running historical tag code.
 - Neither input → dry run on the current green `main`.
 - A tag at another SHA, missing completion receipt, stale main SHA, or
   unreadable GitHub fact fails closed.

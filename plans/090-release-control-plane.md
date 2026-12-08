@@ -10,9 +10,9 @@ successful-main-run boundary: `auto-release.yml` starts on `push`, derives
 through `|| true`, reconciles only an eligible PR, and has no current-main
 identity check or candidate dispatch. The runbook says merge tags a release,
 but the workflow does not implement that step. `release.yml` interpolates
-workflow inputs into shell source and installs dependencies before checking
-out its payload SHA. Its recovery path checks only local tag ancestry, not the
-GitHub Release completion receipt.
+workflow inputs into shell source; its candidate path then executed code
+checked out at a resolved SHA in a privileged workflow. Recovery now relies
+on the trusted immutable-release receipt and skips historical tag execution.
 
 This task implements the selected control-plane and candidate-preparation
 scope. Workflow artifacts remain private run evidence. No workflow creates,
@@ -39,7 +39,7 @@ npm/GHCR; or deploys. Those actions remain maintainer-approved under
 - Missing or unreadable GitHub/ref/status data fails closed. Candidate and recovery inputs are validated as data, not interpolated into shell source.
 - An untagged workspace version remains `pending`; a tagged basis lacking a verified completion receipt is `pending-release` and cannot produce another release PR or candidate.
 - Reconciliation may update or close only release PRs owned by `github-actions[bot]`, based on `main`, in the reserved release branch namespace. It must not overwrite or delete unrelated branches.
-- Candidate mode checks out the exact validated payload before `npm ci`, runs the configured release checks, and uploads only a private Actions evidence artifact. Recovery validates tag → commit, immutable GitHub Release identity/assets, and `release/verified/<tag>` receipt; it never moves or recreates a tag or Release.
+- Candidate mode requires its validated SHA to equal the dispatch commit and checks out `github.sha` before `npm ci`; it runs the configured release checks and uploads only a private Actions evidence artifact. Recovery validates tag → commit, immutable GitHub Release identity/assets, and `release/verified/<tag>` receipt, then skips historical payload execution; it never moves or recreates a tag or Release.
 - A separate `repository_dispatch` verifier runs trusted default-branch code, resolves the remote tag, verifies the tagged commit's `VERSION` and successful main CI, and checks immutable release metadata plus downloaded asset checksums before writing `release/verified/<tag>` on the tag commit.
 - Workflow permissions are least-privilege. The release workflow has no tag, Release, registry, package-publication, or deployment write path. Tests protect these behaviors and exercise unsafe/malformed inputs without external network access.
 - `plans/RELEASING.md` and `docs/release.md` no longer claim that merge automatically tags or publishes a release.
@@ -91,6 +91,12 @@ Files changed: `.agents/skills/skill-distiller/SKILL.md`,
   setup-node and Trivy pins. Trace 5 was recorded under
   `release-control-plane-2026-12-08`; the subsequent full verification and
   task-scoped verification passed.
+
+### PR #263 analyzer follow-up (2026-12-08)
+
+- CodeQL review found no exploitable cache-poisoning path: the resolver binds candidate identity to current green `main`, and GitHub cache scope excludes untrusted PR writes. To remove the static taint path, `preflight` and `validate` now check out the resolver-validated `github.sha` and do not enable npm caching; the workflow contract test asserts both constraints. Release validation may take longer without the npm cache.
+- Applied code fixes for the 55 Codacy findings reported on the original PR head without disabling analyzers or weakening release gates. `npm run verify` — PASS (13/13 project checks; 16 test files, 124 tests; statements 86.44%, branches 80.14%, functions 86.87%, lines 88.37%).
+- Fresh Codacy, CodeQL, and required CI results remain pending a push of this follow-up. No publication or tag operation occurred.
 
 ## Risks / open questions
 

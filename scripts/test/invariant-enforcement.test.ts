@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { createClient } from "@libsql/client";
@@ -143,6 +143,16 @@ async function probePythonPolicy(): Promise<void> {
     },
     "possible Python invocation",
   );
+  const root = policyFixture("INV-001", "noPython");
+  const outside = mkdtempSync(join(tmpdir(), "do-sift-policy-outside-"));
+  try {
+    writeFixture(outside, "requirements.txt", "");
+    symlinkSync(outside, join(root, "packages", "linked"), "junction");
+    expectPass(runScript(root, POLICY_SCRIPT));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+    rmSync(outside, { recursive: true, force: true });
+  }
 }
 
 async function probeSkills(): Promise<void> {

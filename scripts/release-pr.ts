@@ -36,12 +36,13 @@ function parsePullRequests(value: unknown): PullRequestFact[] {
   const numbers = new Set<number>();
   return value.map((entry, index) => {
     const row = record(entry, `pull request ${index}`);
-    const number = row.number;
-    const baseRefName = row.baseRefName;
-    const headRefName = row.headRefName;
-    if (!Number.isSafeInteger(number) || (number as number) < 1) {
+    const rawNumber = row.number;
+    if (typeof rawNumber !== "number" || !Number.isSafeInteger(rawNumber) || rawNumber < 1) {
       throw new FactsError(`pull request ${index} has an invalid number`);
     }
+    const number = rawNumber;
+    const baseRefName = row.baseRefName;
+    const headRefName = row.headRefName;
     if (typeof baseRefName !== "string" || typeof headRefName !== "string") {
       throw new FactsError(`pull request ${number} has an invalid branch identity`);
     }
@@ -57,11 +58,10 @@ function parsePullRequests(value: unknown): PullRequestFact[] {
     if (author !== null && typeof author !== "string") {
       throw new FactsError(`pull request ${number} has an invalid author`);
     }
-    if (numbers.has(number as number))
-      throw new FactsError(`duplicate pull request number ${number}`);
-    numbers.add(number as number);
+    if (numbers.has(number)) throw new FactsError(`duplicate pull request number ${number}`);
+    numbers.add(number);
     return {
-      number: number as number,
+      number,
       baseRefName,
       headRefName,
       headRepository,
@@ -104,24 +104,29 @@ export function planReleasePullRequests(
   };
 }
 
+function nextOption(pending: readonly (string | undefined)[]): {
+  key: string;
+  value: string;
+  tail: readonly (string | undefined)[];
+} {
+  const [key, value, ...tail] = pending;
+  if (key === undefined || !key.startsWith("--") || value === undefined || value.startsWith("--")) {
+    throw new FactsError("options must be --name value pairs");
+  }
+  return { key, value, tail };
+}
+
 function parseOptions(argv: readonly string[]): Map<string, string> {
   if (argv[0] !== "plan")
     throw new FactsError("usage: release-pr.ts plan --repo OWNER/NAME --version X.Y.Z|''");
   const options = new Map<string, string>();
-  for (let index = 1; index < argv.length; index += 2) {
-    const key = argv[index];
-    const value = argv[index + 1];
-    if (
-      key === undefined ||
-      !key.startsWith("--") ||
-      value === undefined ||
-      value.startsWith("--")
-    ) {
-      throw new FactsError("options must be --name value pairs");
-    }
+  let pending: readonly (string | undefined)[] = argv.slice(1);
+  while (pending.length > 0) {
+    const { key, value, tail } = nextOption(pending);
     if (options.has(key)) throw new FactsError(`option ${key} was repeated`);
     if (key !== "--repo" && key !== "--version") throw new FactsError(`unknown option ${key}`);
     options.set(key, value);
+    pending = tail;
   }
   if (!options.has("--repo") || !options.has("--version")) {
     throw new FactsError("--repo and --version are required");
@@ -146,7 +151,7 @@ function cli(argv: readonly string[]): number {
   }
 }
 
-const entry = process.argv[1];
+const entry = process.argv.at(1);
 if (entry !== undefined && ["release-pr.ts", "release-pr.js"].includes(basename(entry))) {
   process.exitCode = cli(process.argv.slice(2));
 }

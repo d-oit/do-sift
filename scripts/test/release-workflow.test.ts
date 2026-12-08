@@ -89,13 +89,19 @@ describe("release workflow boundaries", () => {
     expect(shell).not.toMatch(/\bgh\s+release\s+(?:create|upload|edit|delete)\b/iu);
   });
 
-  it("checks out the resolved payload before installing dependencies", () => {
+  it("uses the trusted workflow commit for candidate validation and skips verified recovery", () => {
+    const resolve = jobBlock(RELEASE, "resolve");
+    expect(resolve).toContain('if [ "$mode" = "recovery" ]; then');
+    expect(resolve).toContain("skip_validation=true");
     for (const name of ["preflight", "validate"]) {
       const block = jobBlock(RELEASE, name);
-      const checkout = block.indexOf("ref: ${{ needs.resolve.outputs.release_sha }}");
+      const checkout = block.indexOf("ref: ${{ github.sha }}");
       const install = block.indexOf("run: npm ci");
-      expect(checkout, `${name} payload checkout`).toBeGreaterThanOrEqual(0);
+      expect(checkout, `${name} trusted workflow checkout`).toBeGreaterThanOrEqual(0);
+      expect(block).toContain("needs.resolve.outputs.skip_validation");
+      expect(block).not.toMatch(/ref:\s*\$\{\{\s*needs\.resolve\.outputs\.release_sha\s*\}\}/u);
       expect(install, `${name} dependency install`).toBeGreaterThan(checkout);
+      expect(block).not.toContain("cache: npm");
       if (name === "validate") {
         const run = runBodies(block).join("\n");
         const tokenUnset = run.indexOf("unset GH_TOKEN");
