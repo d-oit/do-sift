@@ -27,6 +27,12 @@ import {
 } from "@do-sift/storage";
 import { computeReasonCoverage, describeReasonCoverage } from "./degradation/history.js";
 import { runDegradationSuite } from "./degradation/run.js";
+import {
+  hasChecks,
+  hasNonEmptyRetrievalDataset,
+  hasUniqueCorpusIds,
+  hasValidRetrievalLabels,
+} from "./invariant-guards.js";
 
 const ROOT = process.cwd();
 let ran = 0;
@@ -233,16 +239,12 @@ async function evalRetrieval(): Promise<void> {
     return;
   }
   const dataset = JSON.parse(readFileSync(datasetPath, "utf8")) as RetrievalDataset;
-  assert("retrieval dataset non-empty", dataset.corpus.length > 0 && dataset.queries.length > 0);
+  const datasetNonEmpty = hasNonEmptyRetrievalDataset(dataset);
+  assert("retrieval dataset non-empty", datasetNonEmpty);
+  if (!datasetNonEmpty) return;
   const corpusIds = new Set(dataset.corpus.map((p) => p.id));
-  assert("retrieval corpus ids unique", corpusIds.size === dataset.corpus.length);
-  const labelsValid = dataset.queries.every(
-    (q) =>
-      q.relevant.every((id) => corpusIds.has(id)) &&
-      q.k > 0 &&
-      q.question.trim().length > 0 &&
-      q.relevant.length > 0,
-  );
+  assert("retrieval corpus ids unique", hasUniqueCorpusIds(dataset.corpus));
+  const labelsValid = hasValidRetrievalLabels(dataset.queries, corpusIds);
   assert("retrieval labels reference corpus ids", labelsValid);
 
   const client = await seedCorpus(dataset);
@@ -367,7 +369,7 @@ async function run(): Promise<number> {
   await evalRetrieval();
   await evalDegradation();
 
-  if (ran === 0) {
+  if (!hasChecks(ran)) {
     console.error("eval: FAIL — zero eval cases registered (INV-006)");
     return 1;
   }

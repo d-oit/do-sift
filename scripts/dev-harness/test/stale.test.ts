@@ -90,6 +90,7 @@ describe("isSensorInput filtering", () => {
 
     expect(isSensorInput("evals", "evals/quality/test.json")).toBe(true);
     expect(isSensorInput("evals", "src/index.ts")).toBe(false);
+    expect(isSensorInput("tests", ".github/workflows/release.yml")).toBe(true);
 
     expect(isSensorInput("release", "migrations/0001_init.sql")).toBe(true);
     expect(isSensorInput("release", "src/index.ts")).toBe(false);
@@ -101,6 +102,9 @@ describe("isSensorInput filtering", () => {
     expect(isSensorInput("guardrails", "policies\\guardrails.rego")).toBe(true); // Windows separators
     expect(isSensorInput("guardrails", "src/index.ts")).toBe(false);
     expect(isSensorInput("guardrails", "docs/guardrails.md")).toBe(false);
+    expect(isSensorInput("tenant-scope", "packages/server/src/server.ts")).toBe(true);
+    expect(isSensorInput("tenant-scope", "evals/quality/test.json")).toBe(false);
+    expect(isSensorInput("tenant-scope", "migrations/0001_init.sql")).toBe(false);
   });
 });
 
@@ -143,6 +147,8 @@ describe("computeSetFingerprint", () => {
     await writeFile(join(repo, "evals", "fixture.json"), "{}\n");
     await mkdir(join(repo, "migrations"), { recursive: true });
     await writeFile(join(repo, "migrations", "0001_init.sql"), "CREATE TABLE x;\n");
+    await mkdir(join(repo, "scripts"), { recursive: true });
+    await writeFile(join(repo, "scripts", "tenant-scope-manifest.ts"), "export const scope = 1;\n");
     spawnSync("git", ["add", "."], { cwd: repo });
 
     const fb1 = computeSetFingerprint("feedback", repo);
@@ -168,6 +174,11 @@ describe("computeSetFingerprint", () => {
     expect(fb3).toBe(fb1); // feedback set untouched!
     expect(ver3).toBe(ver2); // verification set untouched by migration edit!
     expect(rel3).not.toBe(rel2); // release set invalidated!
+    // Tenant-scope source inputs invalidate all sets that include the sensor.
+    await writeFile(join(repo, "scripts", "tenant-scope-manifest.ts"), "export const scope = 2;\n");
+    expect(computeSetFingerprint("feedback", repo)).not.toBe(fb3);
+    expect(computeSetFingerprint("verification", repo)).not.toBe(ver3);
+    expect(computeSetFingerprint("release", repo)).not.toBe(rel3);
   });
 
   it("is not affected by writes inside .do-harness/", async () => {

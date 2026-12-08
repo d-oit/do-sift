@@ -27,7 +27,7 @@ feedforward guide, not just the symptom (plan 009, ADR 0008).
    if no guide covers the pattern — frontmatter `name` must equal the
    directory name, `description` ≥ 20 chars, and every `npm run X` it cites
    must exist in root package.json.
-4. Validate: `npm run skills:check` must pass.
+4. Validate: `npm run check:fast` must pass.
 
 ## Rules
 

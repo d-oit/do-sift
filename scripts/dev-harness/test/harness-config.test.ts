@@ -155,11 +155,12 @@ describe("living documentation version pin consistency", () => {
     join(ROOT, "llms.txt"),
   ];
 
-  it("consistently references v0.7.0 for do-harness upstream release", () => {
+  it("consistently references v0.8.0 for do-harness upstream release", () => {
     for (const docPath of livingDocs) {
       expect(existsSync(docPath)).toBe(true);
       const text = readFileSync(docPath, "utf8");
-      expect(text).toContain("v0.7.0");
+      expect(text).toContain("v0.8.0");
+      expect(text).not.toContain("v0.7.0");
       expect(text).not.toContain("v0.4.0");
     }
   });

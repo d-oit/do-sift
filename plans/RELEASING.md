@@ -1,52 +1,73 @@
 # RELEASING — do-sift release runbook (Node adaptation of upstream do-harness)
 
-Releases are cut from `main` by tagging a commit whose `VERSION` is that tag:
-the tag must equal the version, and the preflight fails otherwise. In the
-ordinary case the tag is created _for_ you — `auto-release.yml` derives the
-next version from the conventional commits, opens a release pull request, and
-tags it once that pull request is merged. Nothing publishes unless the tagged
-commit passes the full release set. The publish job is intentionally absent:
-publication (tag push to GHCR/npm, deployment) is a separate approval-gated
-step per AGENTS.md.
+Release preparation begins only after `ci.yml` succeeds for the exact commit
+that is still `main`. `auto-release.yml` reconciles bot-owned release PRs and
+dispatches validation for a merged version change. A release PR merge never
+creates or moves a tag or GitHub Release. Candidate artifacts are private
+Actions evidence only; publishing (tag, GitHub Release, GHCR/npm, deployment)
+remains a separate maintainer-approved ritual under `AGENTS.md`.
+
+The published basis advances only after the release tag, immutable GitHub
+Release assets, checksums, and `release/verified/<tag>` completion receipt
+agree. Missing or unreadable GitHub facts stop the release workflow.
 
 ## One-time setup
 
-No new secret. `prepare` needs `contents: write` (push the release branch) and
-`pull-requests: write` (close a superseded proposal); `ship` needs
-`contents: write` and `actions: write` (tag and dispatch).
+No new secret. `auto-release.yml` uses scoped `contents: write` and
+`pull-requests: write` to update only bot-owned reserved release PRs, and
+`actions: write` only for candidate dispatch. The candidate workflow has
+read-only repository access plus `statuses: write` for retryable candidate
+receipts; it has no tag, Release, package, registry, or deployment write.
+`verify-release.yml` is triggered only by `repository_dispatch` from the
+default branch; it has contents/actions read and `statuses: write` solely
+for the post-verification completion receipt.
 
 ## Cutting a release
 
-1. Push to `main`. The strict `main` gate (`verify.yml` / `verify-gate`) must
-   be green for the exact commit.
-2. After ≥3 release-worthy commits since the last tag, `auto-release.yml`
-   derives the next version (`scripts/release-manager.sh next`, next_version
-   rules in plan 087) and opens — or refreshes — a `chore(release): vX.Y.Z`
-   pull request that applies it (`release-manager.sh prepare`).
-   `force=true` dispatch releases a smaller batch but still needs the green
-   main gate.
-3. A maintainer merges the release PR. Merging tags the version and starts
-   `release.yml` after the next successful main gate.
-4. To override the derived version, edit `VERSION` in the release PR before
-   merge (`ship` tags whatever version is on `main`). A later push to `main`
-   re-derives and force-pushes, discarding the edit — merge promptly.
+1. A successful `ci.yml` run on `main` triggers `auto-release.yml`. It
+   independently verifies that the run SHA is still `origin/main` and that
+   GitHub reports a successful `ci.yml` push run for that exact SHA.
+2. After at least three release-worthy commits since the last verified
+   release, the workflow derives the next version and opens or refreshes a
+   `chore(release): vX.Y.Z` PR. It closes only superseded PRs authored by
+   `github-actions[bot]`, based on `main`, from this repository, under the
+   reserved `release/vX.Y.Z` branch namespace. It never overwrites an
+   unowned branch.
+3. A maintainer reviews and merges the release PR. After the merged version
+   change passes the same exact-main CI gate, the workflow dispatches one
+   candidate validation for that SHA and version. The candidate job checks
+   out the resolved SHA before `npm ci`; it uploads a private evidence
+   artifact and records a retryable candidate status. No tag or public
+   Release is created.
+4. A maintainer may dispatch `release.yml` on `main` with `sha` and `version`
+   to rerun candidate validation. The resolver rejects stale SHAs, malformed
+   inputs, non-green main, and any tag/release mismatch. It never executes
+   workflow inputs as shell source.
 
 ## Releasing by hand
 
 ```bash
-gh workflow run auto-release.yml --ref main -f force=true   # open/refresh release PR
 gh workflow run release.yml --ref main -f sha=<main-sha> -f version=<x.y.z>
 ```
 
-An untagged `release.yml` dispatch is a dry run: it validates, builds,
-dogfoods, checksums, and composes notes, but never tags or publishes.
+An untagged dispatch with neither input is a dry run on the current green
+`main`. It validates the exact payload and produces private candidate
+evidence; it does not tag or publish.
 
-## Modes (release.yml)
+## Modes (`release.yml`)
 
-- `sha` + `version`, tag absent → candidate: validate, build, dry-run notes.
-- `sha` + `version`, tag `v<version>` already at `sha` → tagged recovery:
-  reuse the immutable Release, never move the tag.
-- Neither → dry run on the workflow commit.
+- `sha` + `version`, matching tag absent → candidate validation for the exact
+  current green `main` SHA.
+- `version`, with an existing `v<version>` tag, immutable Release, and
+  `release/verified/<tag>` receipt → recovery validation. `sha` is optional;
+  when supplied, it must equal the tag's commit.
+- Neither input → dry run on the current green `main`.
+- A tag at another SHA, missing completion receipt, stale main SHA, or
+  unreadable GitHub fact fails closed.
+
+Candidate runs may be retried after failure. Successful or active runs are
+deduplicated by the candidate status receipt; that receipt does not prove a
+public release.
 
 ## Preflight (offline, read-only)
 
@@ -60,16 +81,30 @@ A mismatch names every pin that disagrees.
 
 ## Release notes
 
-Seeded in the release PR (`release-notes.sh seed vX.Y.Z` → `docs/releases/vX.Y.Z.md`,
-byte-identical to the template until edited). The `release` job composes the
-body (`release-notes.sh compose`) from that header plus the generated
-changelog regrouped by conventional-commit type, and `release-notes.sh check`
-refuses a body missing Breaking changes / Install / Verify / Requirements /
-Known limitations / Changes.
+Seeded in the release PR (`release-notes.sh seed vX.Y.Z` →
+`docs/releases/vX.Y.Z.md`, byte-identical to the template until edited).
+Candidate validation composes the notes body from that header plus the
+generated changelog regrouped by conventional-commit type, then checks the
+required Breaking changes / Install / Verify / Requirements / Known
+limitations / Changes sections.
 
 ## Verifying a published release
 
-- Tag peels to the released commit; Release exists with exactly the expected
-  assets; every asset matches `checksums.txt`.
-- `gh attestation verify <asset> --owner d-oit` for build provenance.
-- Completion receipt: `release/verified/<tag>` status on the tagged commit.
+After the separate maintainer-approved publication ritual, dispatch the
+verifier from trusted default-branch workflow code:
+
+```bash
+gh api --method POST repos/d-oit/do-sift/dispatches --input - <<'JSON'
+{"event_type":"verify-release","client_payload":{"tag":"vX.Y.Z"}}
+JSON
+```
+
+The verifier resolves the remote tag and checks the tagged commit's
+`VERSION`, a successful `ci.yml` push run on `main`, immutable non-draft
+release metadata, the exact asset set, and the checksums for downloaded
+payload assets. Only a passing run writes `release/verified/<tag>` on the
+tagged commit. It never executes code from the tag.
+
+- `gh attestation verify <asset> --owner d-oit` checks build provenance.
+- The candidate workflow's `release/candidate/<tag>` status is only a
+  validation receipt, not evidence of publication.

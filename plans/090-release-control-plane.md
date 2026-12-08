@@ -1,0 +1,91 @@
+# Plan 090 — Release control-plane parity (upstream do-harness)
+
+Status: in-progress (2026-12-07). Owner: maintainer.
+
+## Context
+
+Plan 087 added the Node-adapted release manager, candidate workflow, and
+release runbook. The current automation does not enforce the upstream
+successful-main-run boundary: `auto-release.yml` starts on `push`, derives
+through `|| true`, reconciles only an eligible PR, and has no current-main
+identity check or candidate dispatch. The runbook says merge tags a release,
+but the workflow does not implement that step. `release.yml` interpolates
+workflow inputs into shell source and installs dependencies before checking
+out its payload SHA. Its recovery path checks only local tag ancestry, not the
+GitHub Release completion receipt.
+
+This task implements the selected control-plane and candidate-preparation
+scope. Workflow artifacts remain private run evidence. No workflow creates,
+moves, or pushes tags; creates or uploads to a GitHub Release; publishes to
+npm/GHCR; or deploys. Those actions remain maintainer-approved under
+`AGENTS.md`.
+
+## Tasks
+
+| ID     | Task                                                                                                                                                                                                                                                               | Method / gate                                                                                   | Status |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------- | ------ |
+| REL-01 | Gate release preparation on the exact successful `ci.yml` run for current `main`; reconcile only automation-owned release PRs; fail closed on unverifiable tag/release identity or completion receipts; produce idempotent candidate evidence without publication. | `vertical-event-slice`; `tests` → `evals` → `skills`; final `release`, `policy`, `verification` | done   |
+
+### Ordered subtasks
+
+1. Define the event, identity, and receipt contracts; add failing behavior tests for green-main, stale SHA, absent/unreadable facts, duplicate candidate, and recovery mismatch. (`tests`)
+2. Implement the testable identity resolver and `release-manager.sh --published` gate. A tagged basis without a verified completion receipt resolves to `pending-release`; API errors never become an empty receipt list. (`tests`)
+3. Trigger automation only after successful `ci.yml` completion for a `main` push (or explicit manual preparation that independently proves the same gate). Reconcile bot-owned `release/vX.Y.Z` PRs, dispatch one candidate for an exact current SHA, validate recovery against immutable release identity, add a separate trusted default-branch published verifier that records completion only after asset checksums pass, and keep public publish/tag actions absent. (`evals`)
+4. Correct the release runbooks to the implemented lifecycle; perform the release-workflow security review and record findings. (`skills`)
+
+## Acceptance
+
+- A release action requires a successful `ci.yml` push run for the exact SHA that is still `origin/main`. Manual `force` may bypass only the batch threshold, never this gate.
+- Missing or unreadable GitHub/ref/status data fails closed. Candidate and recovery inputs are validated as data, not interpolated into shell source.
+- An untagged workspace version remains `pending`; a tagged basis lacking a verified completion receipt is `pending-release` and cannot produce another release PR or candidate.
+- Reconciliation may update or close only release PRs owned by `github-actions[bot]`, based on `main`, in the reserved release branch namespace. It must not overwrite or delete unrelated branches.
+- Candidate mode checks out the exact validated payload before `npm ci`, runs the configured release checks, and uploads only a private Actions evidence artifact. Recovery validates tag → commit, immutable GitHub Release identity/assets, and `release/verified/<tag>` receipt; it never moves or recreates a tag or Release.
+- A separate `repository_dispatch` verifier runs trusted default-branch code, resolves the remote tag, verifies the tagged commit's `VERSION` and successful main CI, and checks immutable release metadata plus downloaded asset checksums before writing `release/verified/<tag>` on the tag commit.
+- Workflow permissions are least-privilege. The release workflow has no tag, Release, registry, package-publication, or deployment write path. Tests protect these behaviors and exercise unsafe/malformed inputs without external network access.
+- `plans/RELEASING.md` and `docs/release.md` no longer claim that merge automatically tags or publishes a release.
+
+## Scope and approval boundaries
+
+No live GitHub write, tag creation, public Release, registry push, package
+publication, deployment, or paid API call is part of this task. Workflow
+reconciliation and dispatch permissions are scoped to bot-owned release PRs
+and candidate validation; the published verifier's only write is the
+completion status after immutable-release and asset-checksum verification.
+
+## Evidence
+
+Upstream task: 8 (`vertical-event-slice`).
+
+- Security review (2026-12-08): no unresolved findings after follow-up. The
+  candidate validation step now unsets `GH_TOKEN` before invoking
+  `scripts/release-notes.sh` from the checked-out payload; the follow-up
+  review confirmed the helper does not inherit the token. Review covered the
+  release workflows, identity/PR/asset/preflight/manager helpers, tests, and
+  operator docs. Read-only; no live GitHub settings or publication state was
+  checked.
+
+### Verification (2026-12-08)
+
+- `npx vitest run scripts/test/release-*.test.ts scripts/test/invariant-enforcement.test.ts scripts/test/tenant-scope.test.ts scripts/dev-harness/test/stale.test.ts scripts/dev-harness/test/sensors.test.ts scripts/dev-harness/test/cli.state.test.ts scripts/dev-harness/test/harness-config.test.ts packages/server/test/mcp.test.ts` — PASS (13 files, 100 tests).
+- `npx vitest run --config vitest.unit.config.ts tests/security/cross-tenant.test.ts tests/security/cross-tenant-scope.test.ts` — PASS (2 files, 19 tests).
+- `npm run policy` — PASS (6 checks, 0 findings); `npm run check:fast` — PASS (10/10).
+- `npm run verify` — PASS (full check, 13/13; coverage and unit tests passed; statements 86.44%, branches 80.14%, functions 86.87%, lines 88.37%).
+- `npm run signals -- verify --set feedback` — PASS (10/10); `npm run signals -- verify --set verification` — PASS (13/13); `npm run signals -- verify --set release` — PASS (15/15, including release preflight).
+- `do-harness verify --record --set verification --task 8 --output /tmp/do-sift-rel-01-final-verification.json` — PASS (13/13); `do-harness status --set verification --evidence /tmp/do-sift-rel-01-final-verification.json` — green/current; `do-harness task done 8` — PASS.
+
+## Risks / open questions
+
+- GitHub Actions may deliver a successful run after `main` has advanced; the
+  identity check must reject stale runs and rely on the next successful run.
+- Candidate status receipts prevent duplicate dispatches but are not evidence of
+  public publication; only the trusted verifier's `release/verified/<tag>`
+  receipt after immutable-release and asset-checksum verification may advance
+  the published basis.
+- `sha256sums.txt` is published with the assets, so matching hashes detect
+  corruption or inconsistency but do not establish authenticity of
+  co-published bytes; independent `gh attestation verify` remains a separate
+  provenance check.
+- The review did not validate live repository permissions or branch
+  protections. The default-branch workflow and GitHub facts/status ordering
+  remain trust dependencies; public publication stays a separate
+  maintainer-controlled ritual.

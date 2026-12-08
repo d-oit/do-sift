@@ -7,6 +7,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { hasChecks } from "./invariant-guards.js";
 
 const ROOT = process.cwd();
 const FAST = process.argv.includes("--fast");
@@ -39,6 +40,7 @@ const steps: Step[] = [
     fast: true,
   },
   { name: "policy", args: [tsxCli, "scripts/policy.ts"], fast: true },
+  { name: "tenant-scope", args: [tsxCli, "scripts/tenant-scope-check.ts"], fast: true },
   { name: "guardrails", args: [tsxCli, "scripts/guardrails-check.ts"], fast: true },
   { name: "skills", args: [tsxCli, "scripts/skills-check.ts"], fast: true },
   { name: "governance", args: [tsxCli, "scripts/codeowners-check.ts"], fast: true },
@@ -54,7 +56,7 @@ const steps: Step[] = [
 ];
 
 const selected = steps.filter((s) => (FAST ? s.fast : true));
-if (selected.length === 0) {
+if (!hasChecks(selected.length)) {
   console.error("check: FAIL — zero checks registered (INV-006)");
   process.exit(1);
 }

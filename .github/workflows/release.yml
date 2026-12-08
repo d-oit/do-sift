@@ -1,120 +1,151 @@
 name: release
 
-# Release pipeline (Node adaptation of d-o-hub/do-harness release.yml).
-# Proof before tag, tag before any registry: resolve -> preflight (strict
-# release set) -> build+dogfood -> checksums -> notes compose/check ->
-# evidence bundle. Publishing (tag push, GHCR, npm) is a separate
-# approval-gated step per AGENTS.md — this workflow NEVER publishes, never
-# moves a tag, and reuses an immutable Release on recovery.
-#
-# Modes (manual dispatch, all read-only until the approval-gated publish ritual
-# in docs/release.md + plans/RELEASING.md):
-#   - sha + version, tag v<version> absent  -> candidate (validate + evidence)
-#   - sha + version, tag v<version> == sha  -> tagged recovery (reuse, verify)
-#   - neither (defaults)                     -> dry run on the workflow commit
-
+# Candidate validation only. The workflow never creates or moves tags or
+# GitHub Releases and never publishes packages, images, or deployments.
 on:
   workflow_dispatch:
     inputs:
       sha:
-        description: "Reviewed commit SHA on main to release (empty = dry run)"
+        description: "Full SHA of the current green main commit (empty for dry run or recovery)"
         required: false
         default: ""
       version:
-        description: "Version to release (must match CHANGELOG, e.g. 0.1.0)"
+        description: "Version to validate or recover (must match VERSION, e.g. 0.1.0)"
         required: false
         default: ""
 
 permissions:
   contents: read
 
+concurrency:
+  group: release-candidate-${{ github.repository }}-${{ inputs.version || github.run_id }}
+  cancel-in-progress: false
+
 jobs:
   resolve:
-    name: resolve mode
+    if: ${{ github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      statuses: write
     outputs:
       mode: ${{ steps.resolve.outputs.mode }}
       release_sha: ${{ steps.resolve.outputs.release_sha }}
       release_tag: ${{ steps.resolve.outputs.release_tag }}
+      already: ${{ steps.resolve.outputs.already }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          persist-credentials: false
           fetch-depth: 0
-      - name: Resolve candidate vs recovery vs dry run
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: Resolve release identity and reserve candidate receipt
         id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_REF: ${{ github.ref }}
+          EVENT_SHA: ${{ github.sha }}
+          INPUT_SHA: ${{ inputs.sha }}
+          INPUT_VERSION: ${{ inputs.version }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
-          sha="${{ inputs.sha }}"; version="${{ inputs.version }}"
-          if [ -z "$sha" ] && [ -z "$version" ]; then
-            echo "mode=dry-run" >> "$GITHUB_OUTPUT"
-            echo "release_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-            echo "release_tag=" >> "$GITHUB_OUTPUT"
-            echo "dry run on $(git rev-parse HEAD)"
-          else
-            [ -n "$sha" ] && [ -n "$version" ] || { echo "sha and version are required together" >&2; exit 2; }
-            git merge-base --is-ancestor "$sha" origin/main
-            tag="v$version"
-            echo "release_sha=$sha" >> "$GITHUB_OUTPUT"
-            echo "release_tag=$tag" >> "$GITHUB_OUTPUT"
-            if git rev-parse --verify --quiet "refs/tags/$tag" >/dev/null; then
-              peeled="$(git rev-list -n 1 "$tag")"
-              [ "$peeled" = "$sha" ] || { echo "FAIL: tag $tag peels to $peeled, not $sha (never moves a tag)" >&2; exit 1; }
-              echo "mode=recovery" >> "$GITHUB_OUTPUT"
-            else
-              echo "mode=candidate" >> "$GITHUB_OUTPUT"
+          tag=""
+          if [ -n "$INPUT_VERSION" ]; then tag="v$INPUT_VERSION"; fi
+          identity="$(node --experimental-strip-types scripts/release-identity.ts resolve \
+            --repo "$REPOSITORY" --remote origin --root . \
+            --event "$EVENT_NAME" --event-ref "$EVENT_REF" --event-sha "$EVENT_SHA" \
+            --tag "$tag" --candidate-sha "$INPUT_SHA")"
+          mode="$(jq -er '.mode' <<<"$identity")"
+          release_sha="$(jq -er '.release_sha' <<<"$identity")"
+          release_tag="$(jq -er '.release_tag' <<<"$identity")"
+          already=false
+          if [ "$mode" = "candidate" ]; then
+            already="$(node --experimental-strip-types scripts/release-identity.ts candidate-receipt \
+              --repo "$REPOSITORY" --sha "$release_sha" --tag "$release_tag")"
+            if [ "$already" != "true" ]; then
+              gh api --method POST "repos/$REPOSITORY/statuses/$release_sha" \
+                -f state=pending -f context="release/candidate/$release_tag" -f target_url="$RUN_URL" >/dev/null
+              already=false
             fi
           fi
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          echo "release_sha=$release_sha" >> "$GITHUB_OUTPUT"
+          echo "release_tag=$release_tag" >> "$GITHUB_OUTPUT"
+          echo "already=$already" >> "$GITHUB_OUTPUT"
 
   preflight:
-    name: preflight (pins + strict release set)
     needs: resolve
+    if: ${{ needs.resolve.outputs.already != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+      statuses: read
+    env:
+      DO_SIFT_RELEASE_MODE: ${{ needs.resolve.outputs.mode }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          persist-credentials: false
+          ref: ${{ needs.resolve.outputs.release_sha }}
           fetch-depth: 0
+<<<<<<< HEAD
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+=======
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+>>>>>>> dce3cff (feat: harden policy and release controls)
         with:
           node-version: 24
           cache: npm
       - run: npm ci
-      - name: checkout payload
-        run: git checkout "${{ needs.resolve.outputs.release_sha }}"
-      - name: offline pin agreement
+      - name: Offline pin agreement
         run: bash scripts/check-release-preflight.sh
-      - name: strict release-set evidence
+      - name: Strict release-set evidence
         run: npm run signals -- verify --set release --actor ci
 
   validate:
-    name: validate candidate
     needs: [resolve, preflight]
+    if: ${{ needs.resolve.outputs.already != 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 35
+    permissions:
+      contents: read
+      actions: read
+      statuses: read
+    env:
+      DO_SIFT_RELEASE_MODE: ${{ needs.resolve.outputs.mode }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          persist-credentials: false
+          ref: ${{ needs.resolve.outputs.release_sha }}
           fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: npm
       - run: npm ci
-      - name: checkout payload
-        run: git checkout "${{ needs.resolve.outputs.release_sha }}"
-      - name: verify version consistency
+      - name: Verify release pins and mode
         run: npm run release:check
       - run: npm run check
       - run: npm run build
-      - name: record candidate
+      - name: Record candidate identity
+        env:
+          RELEASE_SHA: ${{ needs.resolve.outputs.release_sha }}
+          RELEASE_TAG: ${{ needs.resolve.outputs.release_tag }}
+          RELEASE_MODE: ${{ needs.resolve.outputs.mode }}
         run: |
-          echo "candidate: ${{ needs.resolve.outputs.release_tag }} @ ${{ needs.resolve.outputs.release_sha }} (mode ${{ needs.resolve.outputs.mode }})" | tee candidate.txt
-          git rev-parse HEAD >> candidate.txt
-      - name: build candidate image and record digest
+          set -euo pipefail
+          printf 'mode: %s\ntag: %s\nsha: %s\n' "$RELEASE_MODE" "$RELEASE_TAG" "$RELEASE_SHA" > candidate.txt
+          test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
+      - name: Build candidate image and record digest
         run: |
           docker build -t do-sift:candidate .
           docker image inspect --format '{{.Id}}' do-sift:candidate > image-digest.txt
@@ -129,28 +160,32 @@ jobs:
           severity: HIGH,CRITICAL
           ignore-unfixed: "true"
           trivyignores: policies/container-exceptions.trivyignore
-      - name: coverage summary
+      - name: Coverage summary
         run: npm run test:coverage
-      - name: sbom
+      - name: SBOM
         run: npx tsx scripts/sbom.ts --out sbom.json
-      - name: release-set receipts
+      - name: Release-set receipts
         run: npm run signals -- verify --set release --actor ci
-      - name: checksums over evidence bundle
-        run: |
-          set -euo pipefail
-          sha256sum candidate.txt image-digest.txt sbom.json container-scan-report.txt coverage/coverage-summary.json > sha256sums.txt
-          cat sha256sums.txt
-          sha256sum -c sha256sums.txt
-      - name: compose + check release notes (dry run)
-        run: |
-          set -euo pipefail
-          tag="${{ needs.resolve.outputs.release_tag }}"
-          [ -z "$tag" ] && tag="v$(cat VERSION)"
-          gh api "repos/${{ github.repository }}/releases/generate-notes" -f tag_name="$tag" -f configuration_file_path=.github/release.yml --jq .body > generated-notes.md || echo "* chore: notes unavailable offline" > generated-notes.md
-          bash scripts/release-notes.sh compose "$tag" generated-notes.md release-notes.md
-          bash scripts/release-notes.sh check "$tag" release-notes.md
+      - name: Compose and check release notes
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.resolve.outputs.release_tag }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          tag="$RELEASE_TAG"
+          if [ -z "$tag" ]; then tag="v$(cat VERSION)"; fi
+          gh api "repos/$REPOSITORY/releases/generate-notes" \
+            -f tag_name="$tag" -f configuration_file_path=.github/release.yml --jq .body > generated-notes.md
+          unset GH_TOKEN
+          bash scripts/release-notes.sh compose "$tag" generated-notes.md release-notes.md
+          bash scripts/release-notes.sh check "$tag" release-notes.md
+      - name: Checksums over evidence bundle
+        run: |
+          set -euo pipefail
+          sha256sum candidate.txt image-digest.txt sbom.json container-scan-report.txt \
+            coverage/coverage-summary.json release-notes.md > sha256sums.txt
+          sha256sum -c sha256sums.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-candidate-${{ needs.resolve.outputs.release_sha }}
@@ -167,7 +202,26 @@ jobs:
           include-hidden-files: true
           retention-days: 90
 
-  # publish job intentionally absent: publication (tag, GHCR, npm) requires an
-  # environment with reviewers where available, or the documented maintainer
-  # publication ritual in docs/release.md + plans/RELEASING.md. Do not add an
-  # unpinned publish job.
+  candidate-receipt:
+    needs: [resolve, preflight, validate]
+    if: ${{ always() && needs.resolve.outputs.mode == 'candidate' && needs.resolve.outputs.already != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      statuses: write
+    steps:
+      - name: Record candidate result
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          RELEASE_SHA: ${{ needs.resolve.outputs.release_sha }}
+          RELEASE_TAG: ${{ needs.resolve.outputs.release_tag }}
+          PREFLIGHT_RESULT: ${{ needs.preflight.result }}
+          VALIDATION_RESULT: ${{ needs.validate.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          state=failure
+          if [ "$PREFLIGHT_RESULT" = "success" ] && [ "$VALIDATION_RESULT" = "success" ]; then state=success; fi
+          gh api --method POST "repos/$REPOSITORY/statuses/$RELEASE_SHA" \
+            -f state="$state" -f context="release/candidate/$RELEASE_TAG" -f target_url="$RUN_URL" >/dev/null

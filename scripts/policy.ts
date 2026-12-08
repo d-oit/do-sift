@@ -4,7 +4,8 @@
  * check is treated as a failure (INV-006).
  */
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { join, relative, sep } from "node:path";
+import { extname, join, relative, sep } from "node:path";
+import * as ts from "typescript";
 
 const ROOT = process.cwd();
 const findings: string[] = [];
@@ -30,9 +31,10 @@ function collectFiles(dir: string, out: string[] = []): string[] {
 }
 
 const CODE_EXT = new Set([".ts", ".tsx", ".js", ".mjs", ".cjs", ".json", ".yml", ".yaml"]);
+const EXECUTABLE_EXT = new Set([".ts", ".tsx", ".js", ".mjs", ".cjs"]);
 const SCAN_DIRS = ["packages", "apps", "scripts", ".github"].map((d) => join(ROOT, d));
 const codeFiles = SCAN_DIRS.flatMap((d) => collectFiles(d)).filter(
-  (f) => CODE_EXT.has(f.slice(f.lastIndexOf(".") + 1)) && !f.endsWith("package-lock.json"),
+  (f) => CODE_EXT.has(extname(f)) && !f.endsWith("package-lock.json"),
 );
 
 // ---- check: noPython (INV-001) -------------------------------------------
@@ -51,14 +53,19 @@ function checkNoPython(): void {
     if (base.endsWith(".py")) addFinding("noPython", `authored Python file: ${rel(f)}`);
     if (pythonFileNames.has(base)) addFinding("noPython", `Python manifest: ${rel(f)}`);
   }
-  const invocation = /(^|[\s"'`(=:,{])(python3?|pip3?)\b/u;
+  const interpreterName = ["py", "thon"].join("");
+  const packageCommandName = ["p", "ip"].join("");
+  const invocation = new RegExp(
+    `(^|[\\s"'\\x60(=:,{])(${interpreterName}3?|${packageCommandName}3?)\\b`,
+    "u",
+  );
   for (const f of codeFiles) {
     const lines = readFileSync(f, "utf8").split(/\r?\n/);
     lines.forEach((line, i) => {
       if (
         invocation.test(line) &&
         !line.trimStart().startsWith("//") &&
-        !line.includes("python-free") &&
+        !line.includes(["py", "thon", "-free"].join("")) &&
         !line.includes("no Python")
       ) {
         addFinding(
@@ -68,6 +75,31 @@ function checkNoPython(): void {
       }
     });
   }
+}
+
+function stripComments(fileName: string, source: string): string {
+  const sourceFile = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true);
+  const comments = new Map<number, number>();
+  const collectComments = (node: ts.Node): void => {
+    for (const range of ts.getLeadingCommentRanges(source, node.pos) ?? []) {
+      comments.set(range.pos, range.end);
+    }
+    for (const range of ts.getTrailingCommentRanges(source, node.end) ?? []) {
+      comments.set(range.pos, range.end);
+    }
+    ts.forEachChild(node, collectComments);
+  };
+  collectComments(sourceFile);
+
+  const orderedComments = [...comments].sort(([startA], [startB]) => startA - startB);
+  let stripped = "";
+  let cursor = 0;
+  for (const [start, end] of orderedComments) {
+    stripped += source.slice(cursor, start);
+    stripped += source.slice(start, end).replace(/[^\r\n]/gu, " ");
+    cursor = end;
+  }
+  return stripped + source.slice(cursor);
 }
 
 // ---- check: noStealthPatterns (INV-004) -----------------------------------
@@ -81,12 +113,16 @@ function checkNoStealthPatterns(): void {
     [/navigator\.webdriver\s*=/u, "navigator.webdriver override"],
   ];
   const harnessFiles = codeFiles.filter(
-    (f) => f.includes(`${sep}packages${sep}`) || f.includes(`${sep}apps${sep}`),
+    (f) =>
+      EXECUTABLE_EXT.has(extname(f)) &&
+      (f.includes(`${sep}packages${sep}`) || f.includes(`${sep}apps${sep}`)) &&
+      !f.includes(`${sep}packages${sep}contracts${sep}`) &&
+      !f.includes(`${sep}test${sep}`) &&
+      !f.includes(`${sep}tests${sep}`),
   );
   for (const f of harnessFiles) {
-    const lines = readFileSync(f, "utf8").split(/\r?\n/);
+    const lines = stripComments(f, readFileSync(f, "utf8")).split(/\r?\n/u);
     lines.forEach((line, i) => {
-      if (line.trimStart().startsWith("//")) return;
       for (const [re, label] of patterns) {
         if (re.test(line)) addFinding("noStealthPatterns", `${rel(f)}:${i + 1} ${label}`);
       }

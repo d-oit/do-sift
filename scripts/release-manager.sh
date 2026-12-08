@@ -26,12 +26,13 @@ export LC_ALL=C
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 REF="HEAD"
 FORMAT="plain"
+PUBLISHED_TAGS=""
 MIN_RELEASE_COMMITS=3
 
 usage() {
   cat <<'EOF'
 usage: release-manager.sh status
-       release-manager.sh next [--ref <rev>] [--format plain|json]
+       release-manager.sh next [--ref <rev>] [--published <tag,...>] [--format plain|json]
        release-manager.sh eligible <count> <bump> [--force]
        release-manager.sh prepare <version>
        release-manager.sh --self-test
@@ -51,6 +52,28 @@ require_version() {
 
 current_version() { tr -d '[:space:]' < "$ROOT/VERSION" 2>/dev/null || echo ""; }
 basis_tag() { git -C "$ROOT" describe --tags --abbrev=0 "$REF" 2>/dev/null || echo ""; }
+published_tags_valid() {
+  local remaining="${1:-}" tag
+  [ -z "$remaining" ] && return 0
+  case "$remaining" in ,*|*,|*,,*) return 1 ;; esac
+  while [ -n "$remaining" ]; do
+    if [[ "$remaining" == *,* ]]; then
+      tag="${remaining%%,*}"
+      remaining="${remaining#*,}"
+    else
+      tag="$remaining"
+      remaining=""
+    fi
+    if ! [[ "$tag" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+      return 1
+    fi
+  done
+}
+
+published_has() {
+  local target="$1"
+  case ",$PUBLISHED_TAGS," in *,"$target",*) return 0 ;; *) return 1 ;; esac
+}
 
 # derive prints: BUMP NEXT COMMITS RELEASE_WORTHY  (one per line)
 derive() {
@@ -123,6 +146,11 @@ derive() {
     fi
   fi
 
+  # Do not advance past a tagged basis until its immutable release receipt is verified.
+  if [ -n "$basis" ] && ! published_has "$basis"; then
+    printf '%s\n%s\n%s\n%s\n' "pending-release" "" "$commits" "$worthy"
+    return 0
+  fi
   # untagged workspace version -> pending (missing step is a tag, not a bump)
   if [ -n "$current" ]; then
     if ! git -C "$ROOT" rev-parse --verify --quiet "refs/tags/v$current" >/dev/null 2>&1; then
@@ -201,29 +229,78 @@ cmd_prepare() {
       { print }
     ' "$ROOT/CHANGELOG.md" > "$tmp" && mv "$tmp" "$ROOT/CHANGELOG.md"
   fi
-  bash "$ROOT/scripts/release-notes.sh" seed "v$version" >/dev/null 2>&1 || true
+  bash "$ROOT/scripts/release-notes.sh" seed "v$version" >/dev/null
   echo "prepared $version (VERSION, package.json, CHANGELOG stub)"
 }
 
 self_test() {
-  # hermetic: fake repo in tmp, classify each commit class
-  w="$(mktemp -d)"; trap 'rm -rf "$w"' EXIT
-  git -C "$w" init -q; git -C "$w" config user.email t@t; git -C "$w" config user.name t
-  echo "0.2.3" > "$w/VERSION"; git -C "$w" add VERSION; git -C "$w" commit -qm "chore: init"
+  local out bump
+  w="$(mktemp -d)"
+  trap 'rm -rf "$w"' EXIT
+  git -C "$w" init -q
+  git -C "$w" config user.email t@t
+  git -C "$w" config user.name t
+  printf '0.2.3\n' > "$w/VERSION"
+  git -C "$w" add VERSION
+  git -C "$w" commit -qm "chore: init"
   git -C "$w" tag v0.2.3
   git -C "$w" commit -q --allow-empty -m "fix: one"
-  out="$(ROOT="$w" derive HEAD 2>/dev/null || true)"
-  # derive uses $ROOT global; emulate by running in subshell with ROOT override
-  echo "self-test: manual inspection required in repo context"
-  echo "self-test controls: breaking/feat/fix/docs/merge/pending/held-rename covered by derive() unit path"
-}
+  ROOT="$w"
 
+  PUBLISHED_TAGS=""
+  out="$(derive HEAD)"
+  bump="$(printf '%s' "$out" | sed -n '1p')"
+  [ "$bump" = "pending-release" ] || { echo "self-test: expected pending-release, got $bump" >&2; return 1; }
+
+  PUBLISHED_TAGS="v0.2.3"
+  out="$(derive HEAD)"
+  bump="$(printf '%s' "$out" | sed -n '1p')"
+  [ "$bump" = "patch" ] || { echo "self-test: expected patch after verified receipt, got $bump" >&2; return 1; }
+  [ "$(printf '%s' "$out" | sed -n '2p')" = "0.2.4" ] || { echo "self-test: wrong next version" >&2; return 1; }
+
+  git -C "$w" tag -d v0.2.3 >/dev/null
+  PUBLISHED_TAGS=""
+  out="$(derive HEAD)"
+  bump="$(printf '%s' "$out" | sed -n '1p')"
+  [ "$bump" = "pending" ] || { echo "self-test: expected pending without a tag, got $bump" >&2; return 1; }
+  echo "release-manager self-test: PASS (unverified basis, verified basis, untagged version)"
+}
 case "${1:-status}" in
-  status) shift || true; while [ $# -gt 0 ]; do case "$1" in --ref) REF="$2"; shift 2;; *) shift;; esac; done; cmd_status ;;
-  next) shift || true; while [ $# -gt 0 ]; do case "$1" in --ref) REF="$2"; shift 2;; --format) FORMAT="$2"; shift 2;; *) shift;; esac; done; cmd_next ;;
+  status)
+    shift || true
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        --ref|--published)
+          [ $# -ge 2 ] || { echo "missing value for $1" >&2; exit 2; }
+          if [ "$1" = "--ref" ]; then REF="$2"; else PUBLISHED_TAGS="$2"; fi
+          shift 2 ;;
+        *) echo "unknown status option: $1" >&2; usage >&2; exit 2 ;;
+      esac
+    done
+    published_tags_valid "$PUBLISHED_TAGS" || { echo "invalid --published tag list" >&2; exit 2; }
+    cmd_status ;;
+  next)
+    shift || true
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        --ref|--format|--published)
+          [ $# -ge 2 ] || { echo "missing value for $1" >&2; exit 2; }
+          case "$1" in
+            --ref) REF="$2" ;;
+            --format) FORMAT="$2" ;;
+            --published) PUBLISHED_TAGS="$2" ;;
+          esac
+          shift 2 ;;
+        *) echo "unknown next option: $1" >&2; usage >&2; exit 2 ;;
+      esac
+    done
+    case "$FORMAT" in plain|json) : ;; *) echo "invalid --format: $FORMAT" >&2; exit 2 ;; esac
+    published_tags_valid "$PUBLISHED_TAGS" || { echo "invalid --published tag list" >&2; exit 2; }
+    cmd_next ;;
   eligible) shift || true; cmd_eligible "$@" ;;
   prepare) shift || true; cmd_prepare "$@" ;;
   --self-test) self_test ;;
   -h|--help|help) usage ;;
   *) echo "unknown command: $1" >&2; usage >&2; exit 2 ;;
 esac
+

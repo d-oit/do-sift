@@ -140,6 +140,21 @@ export function isSensorInput(sensorName: string, relPath: string): boolean {
         norm === "package-lock.json"
       );
     }
+    case "tenant-scope": {
+      return (
+        norm === "scripts/tenant-scope-check.ts" ||
+        norm === "scripts/tenant-scope.ts" ||
+        norm === "scripts/tenant-scope-manifest.ts" ||
+        norm === "package.json" ||
+        norm === "package-lock.json" ||
+        norm === "tsconfig.json" ||
+        norm === "tsconfig.base.json" ||
+        /^(?:packages|apps)\/[^/]+\/package\.json$/u.test(norm) ||
+        /^(?:packages\/(?:storage|server|contracts)\/src|apps\/(?:cli|mcp)\/src|packages\/(?:storage|server)\/test|apps\/cli\/test|tests\/security|scripts\/test)\/.*\.(?:[tj]sx?)$/u.test(
+          norm,
+        )
+      );
+    }
     case "guardrails": {
       // The Rego sync gate: its CLI + pure comparison, the policy JSON, and the export.
       return (
@@ -174,7 +189,12 @@ export function isSensorInput(sensorName: string, relPath: string): boolean {
       );
     }
     case "tests": {
-      if (norm === "vitest.config.ts" || norm === "package.json" || norm === "package-lock.json") {
+      if (
+        norm === "vitest.config.ts" ||
+        norm === "package.json" ||
+        norm === "package-lock.json" ||
+        norm.startsWith(".github/workflows/")
+      ) {
         return true;
       }
       return (

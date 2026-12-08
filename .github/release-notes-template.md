@@ -18,7 +18,7 @@ None.
 
 ## Verify the download
 
-- `checksums.txt` (SHA-256 over every attached asset).
+- `sha256sums.txt` (SHA-256 over every attached asset).
 - `gh attestation verify <asset> --owner d-oit` (build provenance).
 
 ## Requirements

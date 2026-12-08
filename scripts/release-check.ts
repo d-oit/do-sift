@@ -8,6 +8,12 @@ import { join } from "node:path";
 
 const ROOT = process.cwd();
 const errors: string[] = [];
+const requestedMode = process.env.DO_SIFT_RELEASE_MODE ?? "candidate";
+const releaseMode =
+  requestedMode === "candidate" || requestedMode === "dry-run" || requestedMode === "recovery"
+    ? requestedMode
+    : "candidate";
+if (releaseMode !== requestedMode) errors.push(`invalid DO_SIFT_RELEASE_MODE "${requestedMode}"`);
 
 function git(args: string[]): string {
   const res = spawnSync("git", args, { cwd: ROOT, encoding: "utf8" });
@@ -58,7 +64,19 @@ function readdirNums(dir: string): number[] {
 
 const tag = `v${version}`;
 const existingTag = git(["tag", "-l", tag]);
-if (existingTag === tag) errors.push(`tag ${tag} already exists`);
+if (releaseMode === "recovery" && existingTag !== tag) {
+  errors.push(`recovery requires existing tag ${tag}`);
+} else if (existingTag === tag) {
+  if (releaseMode === "candidate") {
+    errors.push(`tag ${tag} already exists`);
+  } else {
+    const tagCommit = git(["rev-list", "-n", "1", tag]);
+    const headCommit = git(["rev-parse", "HEAD"]);
+    if (!tagCommit || tagCommit !== headCommit) {
+      errors.push(`tag ${tag} does not point to the checked-out commit`);
+    }
+  }
+}
 
 // Ensure no failing live evaluation runs exist in evals/quality
 const qualDir = join(ROOT, "evals", "quality");

@@ -19,7 +19,7 @@
     "verify:fast": "npm run check:fast",
     "verify": "npm run check && npm run test:coverage",
     "policy": "tsx scripts/policy.ts",
-    "skills:check": "tsx scripts/skills-check.ts",
+    "tenant-scope": "tsx scripts/tenant-scope-check.ts",
     "eval:offline": "tsx scripts/eval.ts",
     "eval:live": "tsx scripts/eval-live.ts",
     "eval:e2e": "tsx scripts/eval-e2e.ts",

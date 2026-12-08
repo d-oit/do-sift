@@ -10,11 +10,16 @@ set -euo pipefail
 export LC_ALL=C
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-RELEASE_MODE=false
+MODE="${DO_SIFT_RELEASE_MODE:-candidate}"
+CHECK_PUBLICATION=false
 NO_PACKAGE_JSON=false
+case "$MODE" in
+  candidate|dry-run|recovery) : ;;
+  *) echo "check-release-preflight.sh: invalid DO_SIFT_RELEASE_MODE '$MODE'" >&2; exit 2 ;;
+esac
 for arg in "$@"; do
   case "$arg" in
-    --release) RELEASE_MODE=true ;;
+    --release) CHECK_PUBLICATION=true ;;
     --no-package-json) NO_PACKAGE_JSON=true ;;
     -h|--help)
       echo "usage: check-release-preflight.sh [--release] [--no-package-json]"
@@ -53,23 +58,39 @@ if ! grep -q "^## \[$pin_version\]" "$ROOT/CHANGELOG.md" 2>/dev/null; then
   echo "FAIL: CHANGELOG.md has no '## [$pin_version]' entry" >&2; fail=1
 fi
 
-if git -C "$ROOT" rev-parse --verify --quiet "refs/tags/v$pin_version" >/dev/null 2>&1; then
-  echo "FAIL: tag v$pin_version already exists locally" >&2; fail=1
+tag_ref="refs/tags/v$pin_version"
+if git -C "$ROOT" rev-parse --verify --quiet "$tag_ref" >/dev/null 2>&1; then
+  tag_sha="$(git -C "$ROOT" rev-list -n 1 "$tag_ref" 2>/dev/null || true)"
+  head_sha="$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || true)"
+  if [ "$MODE" = candidate ]; then
+    echo "FAIL: tag v$pin_version already exists locally" >&2; fail=1
+  elif [ -z "$tag_sha" ] || [ "$tag_sha" != "$head_sha" ]; then
+    echo "FAIL: tag v$pin_version does not point to the checked-out commit" >&2; fail=1
+  fi
+elif [ "$MODE" = recovery ]; then
+  echo "FAIL: recovery requires existing tag v$pin_version" >&2; fail=1
 fi
 
-if [ "$RELEASE_MODE" = true ]; then
+if [ "$CHECK_PUBLICATION" = true ] && [ "$MODE" = candidate ]; then
   if command -v gh >/dev/null 2>&1; then
-    repo="${GH_REPO:-$(git -C "$ROOT" remote get-url origin 2>/dev/null || true)}"
-    # gh release view succeeds only when the Release exists.
-    if gh release view "v$pin_version" --repo "$repo" >/dev/null 2>&1; then
-      echo "FAIL: GitHub Release v$pin_version already exists" >&2; fail=1
+    repo="${GH_REPO:-${GITHUB_REPOSITORY:-}}"
+    if [ -z "$repo" ]; then
+      repo="$(gh repo view --json nameWithOwner --jq .nameWithOwner 2>/dev/null || true)"
     fi
-  else
-    if [ "${CI:-}" = "true" ] || [ "${DO_HARNESS_REQUIRE_TOOLS:-}" = "1" ]; then
-      echo "FAIL: gh unavailable for --release guard under CI" >&2; fail=1
+    if ! [[ "$repo" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
+      echo "FAIL: repository identity unavailable for GitHub Release check" >&2; fail=1
     else
-      echo "WARN: gh unavailable; skipping published-release comparison" >&2
+      release_response=""
+      if release_response="$(gh api "repos/$repo/releases/tags/v$pin_version" 2>&1)"; then
+        echo "FAIL: GitHub Release v$pin_version already exists" >&2; fail=1
+      elif ! printf '%s' "$release_response" | grep -q 'HTTP 404'; then
+        echo "FAIL: GitHub Release v$pin_version could not be checked" >&2; fail=1
+      fi
     fi
+  elif [ "${CI:-}" = "true" ] || [ "${DO_HARNESS_REQUIRE_TOOLS:-}" = "1" ]; then
+    echo "FAIL: gh unavailable for --release guard under CI" >&2; fail=1
+  else
+    echo "WARN: gh unavailable; skipping published-release comparison" >&2
   fi
 fi
 

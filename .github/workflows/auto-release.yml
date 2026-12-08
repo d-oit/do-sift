@@ -1,77 +1,174 @@
 name: auto-release
 
-# Derives the next version from conventional commits and opens a reviewed
-# release PR. Mirrors d-o-hub/do-harness auto-release.yml (Node-adapted):
-# hermetic derivation, no network in the bump decision, tag created only after
-# the release PR merges. Needs contents:write + pull-requests:write, no
-# publish credential.
-
+# Run only after successful CI on main. Reconcile only the reserved bot PR
+# namespace; candidate dispatch remains validation-only and never publishes.
 on:
-  push:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
     branches: [main]
-  workflow_dispatch:
-    inputs:
-      force:
-        description: "Prepare a release even below the batch threshold"
-        type: boolean
-        default: false
 
 permissions:
   contents: read
 
-jobs:
-  derive:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    outputs:
-      bump: ${{ steps.derive.outputs.bump }}
-      next: ${{ steps.derive.outputs.next }}
-      eligible: ${{ steps.derive.outputs.eligible }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - name: Derive next version (hermetic, no network)
-        id: derive
-        run: |
-          set -euo pipefail
-          bash scripts/release-manager.sh next --format json > derive.json || true
-          cat derive.json
-          bump="$(node -e 'console.log(JSON.parse(require("fs").readFileSync("derive.json","utf8")).bump || "none")')"
-          next="$(node -e 'console.log(JSON.parse(require("fs").readFileSync("derive.json","utf8")).next || "")')"
-          worthy="$(node -e 'console.log(JSON.parse(require("fs").readFileSync("derive.json","utf8")).worthy ?? 0)')"
-          eligible="$(bash scripts/release-manager.sh eligible "$worthy" "$bump" ${{ inputs.force == true && '--force' || '' }})"
-          echo "bump=$bump" >> "$GITHUB_OUTPUT"
-          echo "next=$next" >> "$GITHUB_OUTPUT"
-          echo "eligible=$eligible" >> "$GITHUB_OUTPUT"
+concurrency:
+  group: auto-release-${{ github.repository }}
+  cancel-in-progress: false
 
-  prepare:
-    needs: derive
-    if: needs.derive.outputs.eligible == 'true'
+jobs:
+  reconcile:
+    if: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     permissions:
       contents: write
       pull-requests: write
+      actions: read
+      statuses: read
+    outputs:
+      candidate_sha: ${{ steps.reconcile.outputs.candidate_sha }}
+      candidate_version: ${{ steps.reconcile.outputs.candidate_version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.workflow_run.head_sha }}
           fetch-depth: 0
-      - name: Prepare release branch
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: Verify green main and reconcile release PRs
+        id: reconcile
         env:
           GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          CI_SHA: ${{ github.event.workflow_run.head_sha }}
+          CI_BRANCH: ${{ github.event.workflow_run.head_branch }}
         run: |
           set -euo pipefail
-          next="${{ needs.derive.outputs.next }}"
-          branch="release/v$next"
-          git checkout -B "$branch"
-          bash scripts/release-manager.sh prepare "$next"
-          bash scripts/release-notes.sh seed "v$next" || true
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add VERSION package.json CHANGELOG.md "docs/releases/v$next.md"
-          git commit -m "chore(release): v$next" || true
-          git push --force-with-lease origin "$branch"
-          gh pr create --title "chore(release): v$next" --body "Automated release preparation for v$next (bump ${{ needs.derive.outputs.bump }}). Merge to tag; publishing stays approval-gated per AGENTS.md." --head "$branch" --base main || \
-          gh pr edit "$branch" --title "chore(release): v$next" --body "Automated release preparation for v$next (bump ${{ needs.derive.outputs.bump }}). Merge to tag; publishing stays approval-gated per AGENTS.md."
+          [ "$CI_BRANCH" = "main" ]
+          node --experimental-strip-types scripts/release-identity.ts require-main \
+            --repo "$REPOSITORY" --sha "$CI_SHA" --remote origin --root .
+
+          basis=""
+          merged_tags="$(git tag --merged "$CI_SHA" --list 'v[0-9]*')"
+          if [ -n "$merged_tags" ]; then
+            basis="$(git describe --tags --abbrev=0 --match 'v[0-9]*' "$CI_SHA")"
+          fi
+          published=""
+          if [ -n "$basis" ]; then
+            verified="$(node --experimental-strip-types scripts/release-identity.ts receipt \
+              --repo "$REPOSITORY" --tag "$basis" --remote origin --root .)"
+            if [ "$verified" = "$basis" ]; then published="$basis"; fi
+          fi
+
+          derivation="$(bash scripts/release-manager.sh next --ref "$CI_SHA" \
+            --published "$published" --format json)"
+          bump="$(jq -er '.bump' <<<"$derivation")"
+          next="$(jq -er '.next' <<<"$derivation")"
+          current="$(jq -er '.current' <<<"$derivation")"
+          worthy="$(jq -er '.worthy' <<<"$derivation")"
+          release_pr_version=""
+          candidate_version=""
+          case "$bump" in
+            major|minor|patch)
+              [[ "$next" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+              eligible="$(bash scripts/release-manager.sh eligible "$worthy" "$bump")"
+              if [ "$eligible" = "true" ]; then release_pr_version="$next"; fi
+              ;;
+            pending)
+              if [[ "$current" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] &&
+                git cat-file -e "$CI_SHA^1:VERSION" 2>/dev/null; then
+                previous_version="$(git show "$CI_SHA^1:VERSION" | tr -d '[:space:]')"
+                if [ "$previous_version" != "$current" ]; then
+                  remote_tag="$(git ls-remote origin "refs/tags/v$current" "refs/tags/v$current^{}")"
+                  if [ -z "$remote_tag" ]; then candidate_version="$current"; fi
+                fi
+              fi
+              ;;
+            pending-release|held-rename|none) : ;;
+            *) echo "unexpected release-manager state: $bump" >&2; exit 2 ;;
+          esac
+
+          pull_requests="$(gh pr list --state open --limit 1000 \
+            --json number,baseRefName,headRefName,headRepository,author)"
+          plan="$(printf '%s' "$pull_requests" | node --experimental-strip-types scripts/release-pr.ts \
+            plan --repo "$REPOSITORY" --version "$release_pr_version")"
+          close_count="$(jq -er '.closePullRequests | length' <<<"$plan")"
+          for ((index = 0; index < close_count; index += 1)); do
+            number="$(jq -er ".closePullRequests[$index]" <<<"$plan")"
+            gh pr close "$number" --comment "Superseded by the current main release state."
+          done
+
+          existing="$(jq -r '.existingPullRequest // ""' <<<"$plan")"
+          branch="$(jq -r '.branch // ""' <<<"$plan")"
+          if [ -n "$release_pr_version" ]; then
+            remote_ref="refs/heads/$branch"
+            remote_branch="$(git ls-remote origin "$remote_ref")"
+            if [ -z "$existing" ] && [ -n "$remote_branch" ]; then
+              echo "reserved branch $branch exists without a matching bot release PR" >&2
+              exit 1
+            fi
+            if [ -n "$existing" ] && [ -z "$remote_branch" ]; then
+              echo "bot release PR #$existing has no reserved head branch $branch" >&2
+              exit 1
+            fi
+            if [ -n "$existing" ]; then
+              git fetch origin "$remote_ref:refs/remotes/origin/$branch"
+            fi
+            git checkout -B "$branch" "$CI_SHA"
+            bash scripts/release-manager.sh prepare "$release_pr_version"
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git add VERSION package.json CHANGELOG.md "docs/releases/v$release_pr_version.md"
+            if ! git diff --cached --quiet; then
+              git commit -m "chore(release): v$release_pr_version"
+            fi
+            git push --force-with-lease origin "HEAD:$remote_ref"
+            title="chore(release): v$release_pr_version"
+            body="Automated release proposal for v$release_pr_version. Review and merge to validate a private release candidate; this workflow does not tag or publish."
+            if [ -n "$existing" ]; then
+              gh pr edit "$existing" --title "$title" --body "$body"
+            else
+              gh pr create --title "$title" --body "$body" --head "$branch" --base main
+            fi
+          fi
+
+          if [ -n "$candidate_version" ]; then
+            echo "candidate_sha=$CI_SHA" >> "$GITHUB_OUTPUT"
+            echo "candidate_version=$candidate_version" >> "$GITHUB_OUTPUT"
+          fi
+
+  dispatch-candidate:
+    needs: reconcile
+    if: ${{ needs.reconcile.outputs.candidate_sha != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: read
+      statuses: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.reconcile.outputs.candidate_sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: Deduplicate and dispatch candidate validation
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          CANDIDATE_SHA: ${{ needs.reconcile.outputs.candidate_sha }}
+          CANDIDATE_VERSION: ${{ needs.reconcile.outputs.candidate_version }}
+        run: |
+          set -euo pipefail
+          tag="v$CANDIDATE_VERSION"
+          existing="$(node --experimental-strip-types scripts/release-identity.ts candidate-receipt \
+            --repo "$REPOSITORY" --sha "$CANDIDATE_SHA" --tag "$tag")"
+          if [ "$existing" = "true" ]; then
+            echo "candidate receipt already exists for $tag at $CANDIDATE_SHA"
+            exit 0
+          fi
+          gh workflow run release.yml --repo "$REPOSITORY" --ref main \
+            -f sha="$CANDIDATE_SHA" -f version="$CANDIDATE_VERSION"
