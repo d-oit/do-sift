@@ -23,17 +23,23 @@ async function verifyChecksums(
   payloads: readonly string[],
   manifest: ReadonlyMap<string, string>,
   directory: string,
-): Promise<void> {
+): Promise<Error | undefined> {
   for (const name of payloads) {
     const expectedDigest = manifest.get(name);
-    if (expectedDigest === undefined) throw new Error(`checksum missing for ${name}`);
-    const actualDigest = await sha256(join(directory, name)).catch((error: unknown) => {
-      throw new Error(
+    if (expectedDigest === undefined) return new Error(`checksum missing for ${name}`);
+
+    let actualDigest: string;
+    try {
+      actualDigest = await sha256(join(directory, name));
+    } catch (error: unknown) {
+      return new Error(
         `cannot hash ${name}: ${error instanceof Error ? error.message : String(error)}`,
       );
-    });
-    if (actualDigest !== expectedDigest) throw new Error(`checksum mismatch for ${name}`);
+    }
+
+    if (actualDigest !== expectedDigest) return new Error(`checksum mismatch for ${name}`);
   }
+  return undefined;
 }
 export async function verifyReleaseAssets(tag: string, directory: string): Promise<void> {
   const expected = releaseAssetNames(tag);
@@ -82,7 +88,8 @@ export async function verifyReleaseAssets(tag: string, directory: string): Promi
     manifest.set(name, digest);
   }
 
-  await verifyChecksums(payloads, manifest, directory);
+  const checksumError = await verifyChecksums(payloads, manifest, directory);
+  if (checksumError !== undefined) throw checksumError;
 }
 
 function nextOption(pending: readonly (string | undefined)[]): {

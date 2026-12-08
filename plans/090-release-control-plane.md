@@ -98,14 +98,19 @@ Files changed: `.agents/skills/skill-distiller/SKILL.md`,
 - Applied code fixes for the 55 Codacy findings reported on the original PR head without disabling analyzers or weakening release gates. `npm run verify` — PASS (13/13 project checks; 16 test files, 124 tests; statements 86.44%, branches 80.14%, functions 86.87%, lines 88.37%).
 - The first follow-up head `652c59c` received Codacy findings in
   `scripts/policy.ts`, `scripts/release-assets.ts`, and
-  `scripts/tenant-scope.ts`. These were fixed without suppressions; latest
+  `scripts/tenant-scope.ts`; those were fixed in commit `c635f14d20`.
+- Codacy on `c635f14d20` reported four findings: forbidden non-null
+  assertions in the policy and tenant analyzers and unhandled async checksum
+  errors. The follow-up resolves them without suppressions. Focused tests
+  (`npx vitest run scripts/test/release-assets.test.ts
+scripts/test/invariant-enforcement.test.ts scripts/test/tenant-scope.test.ts`)
+  — PASS (3 files, 16 tests); `npm run check:fast` — PASS (10/10); latest
   `npm run verify` — PASS (13/13 checks; 16 files, 124 tests; statements
-  86.44%, branches 80.14%, functions 86.87%, lines 88.37%). Fresh
-  Codacy/CodeQL/required CI results await pushing this fix. No publication or
-  tag operation occurred.
-- `npm run check:fast` — PASS (10/10); signal verification — PASS:
-  feedback 10/10, verification 13/13, release 15/15 (including release
-  preflight).
+  86.44%, branches 80.14%, functions 86.87%, lines 88.37%).
+- On `c635f14d20`, CodeQL, Analyze, analytics, and SBOM passed; Codacy failed
+  (four findings), and platform checks were pending. Fresh Codacy/CodeQL/
+  required CI results await pushing this correction. No publication or tag
+  operation occurred.
 - Security review of the analyzer cleanup found no new trust boundaries,
   privileges, or unsafe outputs.
 

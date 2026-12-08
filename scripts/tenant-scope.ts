@@ -94,10 +94,10 @@ function unwrapExpression(expression: ts.Expression): ts.Expression {
     ts.isCallExpression(expression) &&
     ts.isPropertyAccessExpression(expression.expression) &&
     expression.expression.expression.getText() === "Object" &&
-    expression.expression.name.text === "freeze" &&
-    expression.arguments.length > 0
+    expression.expression.name.text === "freeze"
   ) {
-    return unwrapExpression(expression.arguments[0]!);
+    const firstArgument = expression.arguments.at(0);
+    if (firstArgument !== undefined) return unwrapExpression(firstArgument);
   }
   return expression;
 }
@@ -325,10 +325,11 @@ function collectPathMatchers(
       node.expression.name.text === "startsWith"
     ) {
       const issue = `cannot resolve HTTP path prefix at ${node.getSourceFile().fileName}`;
-      if (node.arguments.length === 0) {
+      const argument = node.arguments.at(0);
+      if (argument === undefined) {
         issues.push(issue);
       } else {
-        const value = expressionString(node.arguments[0]!, checker);
+        const value = expressionString(argument, checker);
         if (value === undefined) {
           issues.push(issue);
         } else {
