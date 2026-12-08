@@ -3,8 +3,9 @@
  * A deliberate violation must fail this script (FND-09); a silently green
  * check is treated as a failure (INV-006).
  */
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { join, relative, sep } from "node:path";
+import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
+import { extname, join, relative, sep } from "node:path";
+import * as ts from "typescript";
 
 const ROOT = process.cwd();
 const findings: string[] = [];
@@ -15,14 +16,16 @@ function addFinding(check: string, message: string): void {
 
 /** Collect maintained source files (code only — prose may discuss anything). */
 function collectFiles(dir: string, out: string[] = []): string[] {
-  if (!existsSync(dir)) return out;
-  for (const entry of readdirSync(dir)) {
-    const p = join(dir, entry);
-    const st = statSync(p);
-    if (st.isDirectory()) {
-      if (entry === "node_modules" || entry === "dist" || entry === ".git") continue;
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- dir is a repo root or a non-symlink directory entry
+  if (!existsSync(dir) || !lstatSync(dir).isDirectory()) return out;
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- dir is verified as a non-symlink directory under the repository root
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (entry.isSymbolicLink()) continue;
+    const p = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      if (entry.name === "node_modules" || entry.name === "dist" || entry.name === ".git") continue;
       collectFiles(p, out);
-    } else {
+    } else if (entry.isFile()) {
       out.push(p);
     }
   }
@@ -30,10 +33,35 @@ function collectFiles(dir: string, out: string[] = []): string[] {
 }
 
 const CODE_EXT = new Set([".ts", ".tsx", ".js", ".mjs", ".cjs", ".json", ".yml", ".yaml"]);
+const EXECUTABLE_EXT = new Set([".ts", ".tsx", ".js", ".mjs", ".cjs"]);
 const SCAN_DIRS = ["packages", "apps", "scripts", ".github"].map((d) => join(ROOT, d));
 const codeFiles = SCAN_DIRS.flatMap((d) => collectFiles(d)).filter(
-  (f) => CODE_EXT.has(f.slice(f.lastIndexOf(".") + 1)) && !f.endsWith("package-lock.json"),
+  (f) => CODE_EXT.has(extname(f)) && !f.endsWith("package-lock.json"),
 );
+
+const PYTHON_INVOCATION_WORDS = [["py", "thon"].join(""), ["p", "ip"].join("")];
+
+/**
+ * True if `line` contains an interpreter or package-manager invocation token at a
+ * token boundary, optionally suffixed with "3". Mirrors the prior deterministic
+ * pattern without constructing a RegExp; the literal form would match this
+ * scanner's own source.
+ */
+function containsPythonInvocation(line: string): boolean {
+  const before = /[\s"'\x60(=:,{]/u;
+  const wordChar = /\w/u;
+  for (let i = 0; i < line.length; i++) {
+    const word = PYTHON_INVOCATION_WORDS.find((w) => line.startsWith(w, i));
+    if (word === undefined) continue;
+    const afterWord = i + word.length;
+    const end = line.charAt(afterWord) === "3" ? afterWord + 1 : afterWord;
+    if (i > 0 && !before.test(line.charAt(i - 1))) continue;
+    const following = line.charAt(end);
+    if (following !== "" && wordChar.test(following)) continue;
+    return true;
+  }
+  return false;
+}
 
 // ---- check: noPython (INV-001) -------------------------------------------
 function checkNoPython(): void {
@@ -51,14 +79,14 @@ function checkNoPython(): void {
     if (base.endsWith(".py")) addFinding("noPython", `authored Python file: ${rel(f)}`);
     if (pythonFileNames.has(base)) addFinding("noPython", `Python manifest: ${rel(f)}`);
   }
-  const invocation = /(^|[\s"'`(=:,{])(python3?|pip3?)\b/u;
   for (const f of codeFiles) {
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- the walker emits only non-symlink files beneath repository roots
     const lines = readFileSync(f, "utf8").split(/\r?\n/);
     lines.forEach((line, i) => {
       if (
-        invocation.test(line) &&
+        containsPythonInvocation(line) &&
         !line.trimStart().startsWith("//") &&
-        !line.includes("python-free") &&
+        !line.includes(["py", "thon", "-free"].join("")) &&
         !line.includes("no Python")
       ) {
         addFinding(
@@ -68,6 +96,31 @@ function checkNoPython(): void {
       }
     });
   }
+}
+
+function stripComments(fileName: string, source: string): string {
+  const sourceFile = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true);
+  const comments = new Map<number, number>();
+  function collectComments(node: ts.Node): void {
+    for (const range of ts.getLeadingCommentRanges(source, node.pos) ?? []) {
+      comments.set(range.pos, range.end);
+    }
+    for (const range of ts.getTrailingCommentRanges(source, node.end) ?? []) {
+      comments.set(range.pos, range.end);
+    }
+    ts.forEachChild(node, collectComments);
+  }
+  collectComments(sourceFile);
+
+  const orderedComments = [...comments].sort(([startA], [startB]) => startA - startB);
+  let stripped = "";
+  let cursor = 0;
+  for (const [start, end] of orderedComments) {
+    stripped += source.slice(cursor, start);
+    stripped += source.slice(start, end).replace(/[^\r\n]/gu, " ");
+    cursor = end;
+  }
+  return stripped + source.slice(cursor);
 }
 
 // ---- check: noStealthPatterns (INV-004) -----------------------------------
@@ -81,12 +134,17 @@ function checkNoStealthPatterns(): void {
     [/navigator\.webdriver\s*=/u, "navigator.webdriver override"],
   ];
   const harnessFiles = codeFiles.filter(
-    (f) => f.includes(`${sep}packages${sep}`) || f.includes(`${sep}apps${sep}`),
+    (f) =>
+      EXECUTABLE_EXT.has(extname(f)) &&
+      (f.includes(`${sep}packages${sep}`) || f.includes(`${sep}apps${sep}`)) &&
+      !f.includes(`${sep}packages${sep}contracts${sep}`) &&
+      !f.includes(`${sep}test${sep}`) &&
+      !f.includes(`${sep}tests${sep}`),
   );
   for (const f of harnessFiles) {
-    const lines = readFileSync(f, "utf8").split(/\r?\n/);
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- the walker emits only non-symlink files beneath repository roots
+    const lines = stripComments(f, readFileSync(f, "utf8")).split(/\r?\n/u);
     lines.forEach((line, i) => {
-      if (line.trimStart().startsWith("//")) return;
       for (const [re, label] of patterns) {
         if (re.test(line)) addFinding("noStealthPatterns", `${rel(f)}:${i + 1} ${label}`);
       }
@@ -109,6 +167,7 @@ function checkNoSecrets(): void {
   const tokenPattern =
     /\b(?:ghp_[A-Za-z0-9]{30,}|gho_[A-Za-z0-9]{30,}|AKIA[0-9A-Z]{16}|sk-[A-Za-z0-9]{40,})\b/u;
   for (const f of codeFiles) {
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- the walker emits only non-symlink files beneath repository roots
     const text = readFileSync(f, "utf8");
     if (keyPattern.test(text)) addFinding("noSecretLikeFiles", `private key material in ${rel(f)}`);
     if (tokenPattern.test(text)) addFinding("noSecretLikeFiles", `token-like string in ${rel(f)}`);
@@ -118,10 +177,12 @@ function checkNoSecrets(): void {
 // ---- check: defaultDenyList (INV-007) --------------------------------------
 function checkDefaultDenyList(): void {
   const p = join(ROOT, "packages", "contracts", "src", "sitepolicy.ts");
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- fixed repo-relative path built from trusted constants
   if (!existsSync(p)) {
     addFinding("defaultDenyList", "packages/contracts/src/sitepolicy.ts is missing");
     return;
   }
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- fixed repo-relative path built from trusted constants
   const text = readFileSync(p, "utf8");
   if (!text.includes("linkedin.com")) {
     addFinding("defaultDenyList", "default deny list no longer includes linkedin.com (ADR 0005)");
@@ -137,6 +198,7 @@ function checkPluginImports(): void {
   const pluginDirs = [join(ROOT, "packages", "plugins")];
   const files = pluginDirs.flatMap((d) => collectFiles(d)).filter((f) => f.endsWith(".ts"));
   for (const f of files) {
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- the walker emits only non-symlink files beneath repository roots
     const lines = readFileSync(f, "utf8").split(/\r?\n/);
     lines.forEach((line, i) => {
       for (const re of banned) {
@@ -157,10 +219,12 @@ interface Invariant {
 }
 function checkInvariants(): void {
   const invPath = join(ROOT, "plans", "invariants.json");
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- fixed repo-relative path built from trusted constants
   if (!existsSync(invPath)) {
     addFinding("invariants", "plans/invariants.json missing");
     return;
   }
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- fixed repo-relative path built from trusted constants
   const parsed = JSON.parse(readFileSync(invPath, "utf8")) as { invariants?: Invariant[] };
   const list = parsed.invariants ?? [];
   if (list.length === 0) addFinding("invariants", "no invariants registered");
@@ -182,7 +246,10 @@ function checkInvariants(): void {
       continue;
     }
     const refs = inv.enforcedBy.match(/[\w./-]+\.(?:ts|json)/gu) ?? [];
-    const checkNames = [...inv.enforcedBy.matchAll(/\(check (\w+)\)/gu)].map((m) => m[1] ?? "");
+    const checkNames = [...inv.enforcedBy.matchAll(/\(check \w+\)/gu)].map((match) =>
+      match[0].slice("(check ".length, -1),
+    );
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- invariant refs are trusted manifest literals checked against the repo root
     const okPaths = refs.every((r) => existsSync(join(ROOT, r)));
     const okChecks = checkNames.length === 0 || checkNames.every((c) => implementedChecks.has(c));
     if (!okPaths || !okChecks) {

@@ -106,20 +106,27 @@ recorded in [`plans/adr/0012-tokenless-npm-publish.md`](../plans/adr/0012-tokenl
 ## CI evidence for the candidate (issue #230)
 
 A dispatch of the `release` workflow produces the
-`release-candidate-<version>` artifact as an evidence bundle: `candidate.txt`
+`release-candidate-<sha>` artifact as an evidence bundle: `candidate.txt`
 (identity), `image-digest.txt`, `sbom.json`, `container-scan-report.txt`
 (fixable HIGH/CRITICAL gate, issue #225), `coverage/coverage-summary.json`,
-and the `.do-harness/` release-set receipts. The npm provenance row in the
-artifacts table is produced at publish time, per the ritual above.
+release notes, checksums, and the `.do-harness/` release-set receipts. The
+artifact is private to the repository's Actions run; it is not a GitHub
+Release or registry publication.
 
-## Release pipeline (plan 087, upstream parity)
+## Release pipeline (plan 090, upstream parity)
 
-The full pipeline lives in `plans/RELEASING.md` (Node adaptation of
-`d-o-hub/do-harness` docs/releasing.md + docs/adoption.md "Releasing"):
-`VERSION` pin, `scripts/check-release-preflight.sh` (offline),
-`scripts/release-manager.sh` (derive/prepare, next_version bump policy,
-held-rename), `scripts/release-notes.sh` (seed/compose/check),
-`.github/release.yml` + template, `auto-release.yml` (derive → release PR →
-tag on merge), and `release.yml` (resolve/preflight/build/checksums/notes;
-publish stays absent, approval-gated). Preflight is also the
-`release-preflight` sensor in the `do-harness.toml` release set.
+`plans/RELEASING.md` is the operator runbook. `auto-release.yml` runs only
+after a successful `ci.yml` run on `main`, verifies that its exact SHA remains
+current and green, reconciles bot-owned release PRs, and dispatches candidate
+validation for a merged version change. `release.yml` checks out trusted
+`github.sha` for candidate/dry-run validation; the resolver requires candidate
+identity to match that dispatch SHA. Verified recovery rechecks the immutable
+release receipt and skips execution of historical tag code.
+
+`verify-release.yml` accepts only a `repository_dispatch`, so its workflow
+code comes from the default branch. It resolves the tag from the remote,
+checks the tag commit's `VERSION`, successful main CI, immutable Release
+metadata, exact asset names, and downloaded payload checksums before writing
+the completion receipt. No workflow creates or moves tags or GitHub Releases,
+publishes to npm/GHCR, or deploys. `release-preflight` remains part of the
+`do-harness.toml` release set.

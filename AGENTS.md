@@ -75,14 +75,14 @@ npm run policy        # repo policy checks alone
 npx vitest run <file> # single test file
 npm run signals -- verify --set feedback  # dev-signal feedback loop before handoff
 npm run signals -- status                 # dev-signal receipt state
-do-harness verify --set feedback  # upstream Rust CLI, same sensors (v0.7.0, ADR 0008)
+do-harness verify --set feedback  # upstream Rust CLI, same sensors (v0.8.0, ADR 0008)
 do-harness verify --record --set verification --task <ID>  # task-scoped receipt
 do-harness status --set verification  # upstream freshness (needs green --record)
 do-harness task add <title> --method <method>  # after the plan row exists
 do-harness task advance <ID>  # advance only after the configured sensor gate passes
 do-harness trace add --session <session> --task <ID> --command <command> --error-diff <diff> --resolution-steps <steps>
 do-harness compliance  # read-only posture mapping (OWASP/NIST/EU AI Act)
-do-harness loc         # advisory 500-line budget report (v0.7.0; no enforced invariant)
+do-harness loc         # advisory 500-line budget report (v0.8.0; no enforced invariant)
 ```
 
 Dev signals are computational receipts for the development loop (plan 008,
@@ -95,8 +95,8 @@ and install that version via `cargo install do-harness --version <latest> --lock
 (needs a working toolchain, e.g. `RUSTUP_TOOLCHAIN=1.99.0-x86_64-unknown-linux-gnu`;
 the `stable` toolchain's rustc is broken) or prebuilt binary verified with exact
 release checksum against `checksums.txt`; install the binary to `~/.local/bin`
-so it shadows older copies on PATH. Verbatim `v0.7.0` below is the version
-current as of 2026-12-03, not a standing pin — prefer newer when available;
+so it shadows older copies on PATH. Verbatim `v0.8.0` below is the version
+current as of 2026-12-07, not a standing pin — prefer newer when available;
 since v0.1.2 the Windows PATH lookup finds `do-harness.exe`, so the
 `DO_HARNESS_BIN` workaround is obsolete and can be removed);
 `npm run signals` stays the enforced first-party TypeScript signal runner and

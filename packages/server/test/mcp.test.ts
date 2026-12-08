@@ -7,7 +7,13 @@
  * transport wiring (stdout carries protocol messages only, stderr carries
  * diagnostics, the process exits cleanly on stdin close).
  */
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { once } from "node:events";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { createClient } from "@libsql/client";
 import { describe, expect, it } from "vitest";
 import {
   JSON_RPC_ERRORS,
@@ -21,6 +27,7 @@ import {
   validateArguments,
   type McpHost,
 } from "@do-sift/server";
+import { Repositories, applyMigrations, loadMigrations } from "@do-sift/storage";
 
 const HOST: McpHost = {
   search: async ({ question }) => ({ question, sources: [{ url: "https://a.test" }] }),
@@ -271,5 +278,138 @@ describe("stdio transport (real subprocess)", () => {
     // stdout is protocol-only; diagnostics went to stderr.
     expect(stderr).toContain("do-sift-mcp:");
     expect(stdout).not.toContain("do-sift-mcp:");
+  }, 60_000);
+  it("keeps the configured local MCP host bound to one tenant and owner", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "do-sift-mcp-scope-"));
+    const databasePath = join(directory, "fixture.db");
+    const databaseUrl = pathToFileURL(databasePath).href;
+    const client = createClient({ url: databaseUrl });
+    let child: ChildProcessWithoutNullStreams | undefined;
+    let clientOpen = true;
+    try {
+      await applyMigrations(client, loadMigrations("migrations"));
+      for (const [tenantId, ownerId] of [
+        ["acme", "owner-acme"],
+        ["globex", "owner-globex"],
+      ] as const) {
+        const repositories = new Repositories(client, tenantId);
+        await repositories.owners.ensure(ownerId, ownerId);
+        await repositories.documents.insert({
+          ownerId,
+          canonicalUrl: `https://docs.test/${tenantId}`,
+          originalUrl: `https://docs.test/${tenantId}`,
+          contentHash: `hash-${tenantId}`,
+          fetchedAt: "2026-11-02T00:00:00Z",
+          title: `${tenantId} title`,
+        });
+      }
+      await client.close();
+      clientOpen = false;
+
+      child = spawn(process.execPath, ["node_modules/tsx/dist/cli.mjs", "apps/mcp/src/index.ts"], {
+        cwd: process.cwd(),
+        env: {
+          PATH: process.env["PATH"] ?? "",
+          DO_SIFT_DB_URL: databaseUrl,
+          DO_SIFT_MCP_OWNER: "owner-acme",
+          DO_SIFT_MCP_TENANT: "acme",
+        },
+        stdio: ["pipe", "pipe", "pipe"],
+      });
+      let stdout = "";
+      let stderr = "";
+      child.stdout.setEncoding("utf8");
+      child.stderr.setEncoding("utf8");
+      child.stdout.on("data", (chunk: string) => {
+        stdout += chunk;
+      });
+      child.stderr.on("data", (chunk: string) => {
+        stderr += chunk;
+      });
+      const send = (message: unknown): void => {
+        child!.stdin.write(`${JSON.stringify(message)}\n`);
+      };
+      const responseLines = (): string[] => stdout.split("\n").filter((line) => line.trim() !== "");
+      const waitForResponses = async (count: number): Promise<void> => {
+        if (responseLines().length >= count) return;
+        let resolveResponse!: (value: void | PromiseLike<void>) => void;
+        let rejectResponse!: (reason?: unknown) => void;
+        const promise = new Promise<void>((resolve, reject) => {
+          resolveResponse = resolve;
+          rejectResponse = reject;
+        });
+        const onData = (): void => {
+          if (responseLines().length >= count) {
+            child!.stdout.off("data", onData);
+            child!.off("exit", onExit);
+            resolveResponse(undefined);
+          }
+        };
+        const onExit = (): void => {
+          child!.stdout.off("data", onData);
+          rejectResponse(new Error(`process exited early; stdout=${stdout} stderr=${stderr}`));
+        };
+        child!.stdout.on("data", onData);
+        child!.once("exit", onExit);
+        if (child!.exitCode !== null) onExit();
+        else onData();
+        await promise;
+      };
+      send({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "initialize",
+        params: {
+          protocolVersion: "2025-11-25",
+          clientInfo: { name: "scope-test", version: "1" },
+        },
+      });
+      await waitForResponses(1);
+      send({ jsonrpc: "2.0", method: "notifications/initialized" });
+      send({
+        jsonrpc: "2.0",
+        id: 2,
+        method: "tools/call",
+        params: { name: "evidence", arguments: { limit: 20 } },
+      });
+      send({
+        jsonrpc: "2.0",
+        id: 3,
+        method: "tools/call",
+        params: {
+          name: "evidence",
+          arguments: { limit: 20, ownerId: "owner-globex", tenantId: "globex" },
+        },
+      });
+      await waitForResponses(3);
+      child.stdin.end();
+      await once(child, "exit");
+
+      const responses = responseLines().map(
+        (line) =>
+          JSON.parse(line) as {
+            id: number;
+            result?: { content: Array<{ text: string }>; isError?: boolean };
+          },
+      );
+      expect(responses.map((response) => response.id)).toEqual([1, 2, 3]);
+      const evidence = JSON.parse(responses[1]!.result!.content[0]!.text) as Array<{
+        url: string;
+        title: string | null;
+      }>;
+      expect(evidence).toEqual([
+        expect.objectContaining({ url: "https://docs.test/acme", title: "acme title" }),
+      ]);
+      expect(responses[2]!.result!.isError).toBe(true);
+      expect(responses[2]!.result!.content[0]!.text).toContain('unexpected argument "ownerId"');
+      expect(stdout).not.toContain("do-sift-mcp:");
+    } finally {
+      if (child !== undefined && child.exitCode === null) {
+        child.kill();
+        await once(child, "exit").catch(() => undefined);
+      }
+      if (clientOpen) await client.close();
+      await rm(directory, { recursive: true, force: true });
+    }
   }, 60_000);
 });

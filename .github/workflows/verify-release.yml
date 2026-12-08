@@ -1,0 +1,89 @@
+name: verify-release
+
+# Published-release verification. Its only repository write is the completion
+# status; it never creates or edits public releases.
+on:
+  repository_dispatch:
+    types: [verify-release]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-release-${{ github.repository }}-${{ github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      statuses: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: Validate tag, CI, and immutable release identity
+        id: identity
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.event.client_payload.tag }}
+        run: |
+          set -euo pipefail
+          release_sha=$(node --experimental-strip-types scripts/release-identity.ts verify-published \
+            --repo "$REPOSITORY" --remote origin --root . --tag "$RELEASE_TAG")
+          printf 'release_sha=%s\n' "$release_sha" >> "$GITHUB_OUTPUT"
+      - name: Reserve verification receipt
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.event.client_payload.tag }}
+          RELEASE_SHA: ${{ steps.identity.outputs.release_sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          gh api --method POST "repos/$REPOSITORY/statuses/$RELEASE_SHA" \
+            -f state=pending -f context="release/verified/$RELEASE_TAG" -f target_url="$RUN_URL" >/dev/null
+      - name: Download immutable release assets
+        id: download
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.event.client_payload.tag }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/release-assets"
+          gh release download "$RELEASE_TAG" --repo "$REPOSITORY" --dir "$RUNNER_TEMP/release-assets"
+      - name: Verify the exact asset set and checksums
+        id: assets
+        env:
+          RELEASE_TAG: ${{ github.event.client_payload.tag }}
+          ASSET_DIRECTORY: ${{ runner.temp }}/release-assets
+        run: |
+          set -euo pipefail
+          node --experimental-strip-types scripts/release-assets.ts check \
+            --tag "$RELEASE_TAG" --directory "$ASSET_DIRECTORY"
+      - name: Record verification result
+        if: ${{ always() && steps.download.outcome != 'skipped' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.event.client_payload.tag }}
+          RELEASE_SHA: ${{ steps.identity.outputs.release_sha }}
+          DOWNLOAD_RESULT: ${{ steps.download.outcome }}
+          ASSET_RESULT: ${{ steps.assets.outcome }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          state=failure
+          if [ "$DOWNLOAD_RESULT" = "success" ] && [ "$ASSET_RESULT" = "success" ]; then state=success; fi
+          gh api --method POST "repos/$REPOSITORY/statuses/$RELEASE_SHA" \
+            -f state="$state" -f context="release/verified/$RELEASE_TAG" -f target_url="$RUN_URL" >/dev/null
