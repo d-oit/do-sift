@@ -123,6 +123,14 @@ scripts/test/release-workflow.test.ts`) — PASS (2 files, 8 tests);
   SBOM passed; Codacy failed and Linux Node 24/26 checks were pending.
 - The error-handling change adds no trust boundary or write capability; no
   publication or tag operation occurred.
+- On the `d87c7024b8` correction content, `npm run verify` — PASS
+  (13/13 checks; 16 test files, 124 tests; statements 86.44%, branches
+  80.14%, functions 86.87%, lines 88.37%). Feedback, release, and verification
+  signal sets passed; verification status was green. The push preflight passed
+  all sensors.
+- PR #263 at `d87c7024b8`: Codacy, CodeQL, both Analyze jobs, Linux Node 24/26,
+  macOS, Windows, analytics, container smoke, SBOM, and `verify-gate` all
+  passed. No tag or publication operation occurred.
 
 ## Risks / open questions
 
