@@ -19,11 +19,11 @@ async function sha256(path: string): Promise<string> {
   return hash.digest("hex");
 }
 
-const verifyChecksums = async (
+async function verifyChecksums(
   payloads: readonly string[],
   manifest: ReadonlyMap<string, string>,
   directory: string,
-): Promise<void> => {
+): Promise<void> {
   for (const name of payloads) {
     const expectedDigest = manifest.get(name);
     if (expectedDigest === undefined) throw new Error(`checksum missing for ${name}`);
@@ -34,7 +34,7 @@ const verifyChecksums = async (
     });
     if (actualDigest !== expectedDigest) throw new Error(`checksum mismatch for ${name}`);
   }
-};
+}
 export async function verifyReleaseAssets(tag: string, directory: string): Promise<void> {
   const expected = releaseAssetNames(tag);
   // eslint-disable-next-line security/detect-non-literal-fs-filename -- this checker reads the caller-selected local asset directory by design

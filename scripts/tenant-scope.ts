@@ -97,8 +97,7 @@ function unwrapExpression(expression: ts.Expression): ts.Expression {
     expression.expression.name.text === "freeze" &&
     expression.arguments.length > 0
   ) {
-    const firstArgument = expression.arguments[0];
-    if (firstArgument !== undefined) return unwrapExpression(firstArgument);
+    return unwrapExpression(expression.arguments[0]!);
   }
   return expression;
 }
@@ -325,12 +324,16 @@ function collectPathMatchers(
       receiver.text === "path" &&
       node.expression.name.text === "startsWith"
     ) {
-      const argument = node.arguments[0];
-      const value = argument === undefined ? undefined : expressionString(argument, checker);
-      if (value === undefined) {
-        issues.push(`cannot resolve HTTP path prefix at ${node.getSourceFile().fileName}`);
+      const issue = `cannot resolve HTTP path prefix at ${node.getSourceFile().fileName}`;
+      if (node.arguments.length === 0) {
+        issues.push(issue);
       } else {
-        prefixes.add(`http:prefix:${value}`);
+        const value = expressionString(node.arguments[0]!, checker);
+        if (value === undefined) {
+          issues.push(issue);
+        } else {
+          prefixes.add(`http:prefix:${value}`);
+        }
       }
     }
   }
@@ -426,6 +429,23 @@ function collectCliCommands(source: ts.SourceFile, issues: string[]): string[] {
     return [];
   }
   const commands = new Set<string>();
+  const groups = new Set<string>();
+  const actions = new Set<string>();
+  function scan(condition: ts.Node): void {
+    if (ts.isBinaryExpression(condition)) {
+      for (const identifier of ["group", "action"]) {
+        const value = comparisonValue(condition, identifier);
+        if (value === undefined) continue;
+        if (ts.isStringLiteral(value)) {
+          if (identifier === "group") groups.add(value.text);
+          else actions.add(value.text);
+        } else {
+          issues.push(`non-literal CLI ${identifier} comparison`);
+        }
+      }
+    }
+    ts.forEachChild(condition, scan);
+  }
   function visit(node: ts.Node): void {
     if (
       ts.isSwitchStatement(node) &&
@@ -435,23 +455,8 @@ function collectCliCommands(source: ts.SourceFile, issues: string[]): string[] {
       issues.push(`unsupported CLI ${node.expression.text} switch dispatch`);
     }
     if (ts.isIfStatement(node)) {
-      const groups = new Set<string>();
-      const actions = new Set<string>();
-      function scan(condition: ts.Node): void {
-        if (ts.isBinaryExpression(condition)) {
-          for (const identifier of ["group", "action"]) {
-            const value = comparisonValue(condition, identifier);
-            if (value === undefined) continue;
-            if (ts.isStringLiteral(value)) {
-              if (identifier === "group") groups.add(value.text);
-              else actions.add(value.text);
-            } else {
-              issues.push(`non-literal CLI ${identifier} comparison`);
-            }
-          }
-        }
-        ts.forEachChild(condition, scan);
-      }
+      groups.clear();
+      actions.clear();
       scan(node.expression);
       const groupList = [...groups];
       const actionList = [...actions];
@@ -498,44 +503,44 @@ function collectHttpRoutes(program: ts.Program, root: string, issues: string[]):
   const server = sourceFile(program, root, "packages/server/src/server.ts");
   const dispatcher =
     server === undefined ? undefined : functionBody(server, "createResearchServer");
+  function visit(node: ts.Node): void {
+    if (ts.isCallExpression(node)) {
+      const name = ts.isIdentifier(node.expression)
+        ? node.expression.text
+        : ts.isPropertyAccessExpression(node.expression)
+          ? node.expression.name.text
+          : "";
+      const forwardsPath = node.arguments.some((argument) => {
+        if (ts.isIdentifier(argument)) return argument.text === "path";
+        return (
+          name.startsWith("handle") &&
+          ts.isObjectLiteralExpression(argument) &&
+          argument.properties.some((property) => {
+            if (ts.isShorthandPropertyAssignment(property)) return property.name.text === "path";
+            return (
+              ts.isPropertyAssignment(property) &&
+              propertyName(property.name) === "path" &&
+              ts.isIdentifier(property.initializer) &&
+              property.initializer.text === "path"
+            );
+          })
+        );
+      });
+      if (forwardsPath || name.startsWith("handle")) {
+        if (name === "") {
+          issues.push("cannot enumerate HTTP dispatcher target receiving path");
+        } else {
+          routeFunctions.add(name);
+          dispatcherTargets.add(name);
+          paths.add(`http:dispatcher:${name}`);
+        }
+      }
+    }
+    ts.forEachChild(node, visit);
+  }
   if (dispatcher === undefined) {
     issues.push("cannot find packages/server/src/server.ts createResearchServer");
   } else {
-    function visit(node: ts.Node): void {
-      if (ts.isCallExpression(node)) {
-        const name = ts.isIdentifier(node.expression)
-          ? node.expression.text
-          : ts.isPropertyAccessExpression(node.expression)
-            ? node.expression.name.text
-            : "";
-        const forwardsPath = node.arguments.some((argument) => {
-          if (ts.isIdentifier(argument)) return argument.text === "path";
-          return (
-            name.startsWith("handle") &&
-            ts.isObjectLiteralExpression(argument) &&
-            argument.properties.some((property) => {
-              if (ts.isShorthandPropertyAssignment(property)) return property.name.text === "path";
-              return (
-                ts.isPropertyAssignment(property) &&
-                propertyName(property.name) === "path" &&
-                ts.isIdentifier(property.initializer) &&
-                property.initializer.text === "path"
-              );
-            })
-          );
-        });
-        if (forwardsPath || name.startsWith("handle")) {
-          if (name === "") {
-            issues.push("cannot enumerate HTTP dispatcher target receiving path");
-          } else {
-            routeFunctions.add(name);
-            dispatcherTargets.add(name);
-            paths.add(`http:dispatcher:${name}`);
-          }
-        }
-      }
-      ts.forEachChild(node, visit);
-    }
     visit(dispatcher);
   }
 

@@ -246,9 +246,7 @@ function checkInvariants(): void {
       continue;
     }
     const refs = inv.enforcedBy.match(/[\w./-]+\.(?:ts|json)/gu) ?? [];
-    const checkNames = [...inv.enforcedBy.matchAll(/\(check (\w+)\)/gu)]
-      .map((match) => match[1])
-      .filter((name): name is string => name !== undefined);
+    const checkNames = [...inv.enforcedBy.matchAll(/\(check (\w+)\)/gu)].map((match) => match[1]!);
     // eslint-disable-next-line security/detect-non-literal-fs-filename -- invariant refs are trusted manifest literals checked against the repo root
     const okPaths = refs.every((r) => existsSync(join(ROOT, r)));
     const okChecks = checkNames.length === 0 || checkNames.every((c) => implementedChecks.has(c));

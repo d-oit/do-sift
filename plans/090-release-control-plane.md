@@ -96,7 +96,18 @@ Files changed: `.agents/skills/skill-distiller/SKILL.md`,
 
 - CodeQL review found no exploitable cache-poisoning path: the resolver binds candidate identity to current green `main`, and GitHub cache scope excludes untrusted PR writes. To remove the static taint path, `preflight` and `validate` now check out the resolver-validated `github.sha` and do not enable npm caching; the workflow contract test asserts both constraints. Release validation may take longer without the npm cache.
 - Applied code fixes for the 55 Codacy findings reported on the original PR head without disabling analyzers or weakening release gates. `npm run verify` — PASS (13/13 project checks; 16 test files, 124 tests; statements 86.44%, branches 80.14%, functions 86.87%, lines 88.37%).
-- Fresh Codacy, CodeQL, and required CI results remain pending a push of this follow-up. No publication or tag operation occurred.
+- The first follow-up head `652c59c` received Codacy findings in
+  `scripts/policy.ts`, `scripts/release-assets.ts`, and
+  `scripts/tenant-scope.ts`. These were fixed without suppressions; latest
+  `npm run verify` — PASS (13/13 checks; 16 files, 124 tests; statements
+  86.44%, branches 80.14%, functions 86.87%, lines 88.37%). Fresh
+  Codacy/CodeQL/required CI results await pushing this fix. No publication or
+  tag operation occurred.
+- `npm run check:fast` — PASS (10/10); signal verification — PASS:
+  feedback 10/10, verification 13/13, release 15/15 (including release
+  preflight).
+- Security review of the analyzer cleanup found no new trust boundaries,
+  privileges, or unsafe outputs.
 
 ## Risks / open questions
 
