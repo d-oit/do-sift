@@ -19,9 +19,11 @@ status, not unverified memory.
    and re-verify — fix forward, never hand off red. When adding or changing
    a sensor, keep `scripts/check.ts`, `scripts/dev-harness/sensors.ts`, and
    `scripts/dev-harness/stale.ts` aligned; add freshness tests for its inputs
-   and set membership. When using upstream `do-harness`, scope `--record` to
-   the numeric task ID returned by `do-harness task add`; the stable plan ID
-   is descriptive metadata, not the database key.
+   and set membership. Include non-file inputs (e.g. staged Git-index metadata
+   or environment thresholds) in the fingerprint, and test staged/unstaged
+   changes and threshold changes. When using upstream `do-harness`, scope
+   `--record` to the numeric task ID returned by `do-harness task add`; the
+   stable plan ID is descriptive metadata, not the database key.
 2. Read `npm run signals -- status`: each sensor is `green` (last recorded
    result passed and matches the current tree), `stale` (it passed, but the
    working tree changed since that receipt — rerun `verify` to refresh),

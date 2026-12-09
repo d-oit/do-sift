@@ -40,6 +40,7 @@ const steps: Step[] = [
     fast: true,
   },
   { name: "policy", args: [tsxCli, "scripts/policy.ts"], fast: true },
+  { name: "staged-ts-size", args: [tsxCli, "scripts/staged-ts-size-check.ts"], fast: true },
   { name: "tenant-scope", args: [tsxCli, "scripts/tenant-scope-check.ts"], fast: true },
   { name: "guardrails", args: [tsxCli, "scripts/guardrails-check.ts"], fast: true },
   { name: "skills", args: [tsxCli, "scripts/skills-check.ts"], fast: true },

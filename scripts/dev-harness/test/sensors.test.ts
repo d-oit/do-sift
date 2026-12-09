@@ -53,6 +53,7 @@ describe("SENSOR_DEFS", () => {
       "lint",
       "typecheck",
       "policy",
+      "staged-ts-size",
       "tenant-scope",
       "guardrails",
       "skills",
@@ -78,6 +79,10 @@ describe("SENSOR_DEFS", () => {
       "--noEmit",
     ]);
     expect(def("policy").args).toEqual([nm("tsx", "dist/cli.mjs"), "scripts/policy.ts"]);
+    expect(def("staged-ts-size").args).toEqual([
+      nm("tsx", "dist/cli.mjs"),
+      "scripts/staged-ts-size-check.ts",
+    ]);
     expect(def("tenant-scope").args).toEqual([
       nm("tsx", "dist/cli.mjs"),
       "scripts/tenant-scope-check.ts",
@@ -115,6 +120,7 @@ describe("SENSOR_DEFS", () => {
       "lint",
       "typecheck",
       "policy",
+      "staged-ts-size",
       "tenant-scope",
       "guardrails",
       "skills",
@@ -158,6 +164,7 @@ describe("SIGNAL_SETS + sensorNamesForSet", () => {
       "lint",
       "typecheck",
       "policy",
+      "staged-ts-size",
       "tenant-scope",
       "guardrails",
       "skills",
@@ -170,6 +177,7 @@ describe("SIGNAL_SETS + sensorNamesForSet", () => {
       "lint",
       "typecheck",
       "policy",
+      "staged-ts-size",
       "tenant-scope",
       "guardrails",
       "skills",
@@ -185,6 +193,7 @@ describe("SIGNAL_SETS + sensorNamesForSet", () => {
       "lint",
       "typecheck",
       "policy",
+      "staged-ts-size",
       "tenant-scope",
       "guardrails",
       "skills",
