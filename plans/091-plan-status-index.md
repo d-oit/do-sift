@@ -46,6 +46,35 @@ there). A generated table removes the drift.
 - `npm run verify` — PASS (check + test:coverage).
 - No approval-boundary files touched (no workflow, policy, invariants).
 
+### PR #258 rebase and analyzer follow-up — 2026-12-09
+
+The PR branch was rebased from `257d5e6` onto `main` at `cf26b8a`. The
+`package.json` conflict was additive; the resolution retains `tenant-scope`,
+`plan:status`, and `skills:check`.
+
+Files: `eslint.config.mjs`, `scripts/plan-status.ts`,
+`scripts/test/plan-status.test.ts`, `docs/plan-status.md`, and this plan.
+
+The follow-up fixes the CodeQL backslash-escaping alert, removes the unsafe
+heading regex and computed table-cell indexing, skips symlinked plan entries,
+and scopes the filesystem-path lint rule to the generator with a narrow
+justification. Regression coverage checks decided-status preservation,
+backslash-plus-pipe escaping, and symlink exclusion.
+
+Commands on Node 24.22.3:
+
+- `node node_modules/vitest/vitest.mjs run scripts/test/plan-status.test.ts`
+  -> PASS (10 tests).
+- `npm run plan:status -- --check` -> PASS.
+- `npm run check:fast` -> PASS (11/11).
+- `npm run verify` -> PASS (`check` all 14 steps; coverage 16 files / 124
+  tests, 86.44% statements, 80.14% branches, 86.87% functions, 88.37% lines).
+- `npm run signals -- verify --set feedback` -> green (11/11).
+- `npm run signals -- verify --set verification` -> green (14/14).
+
+GitHub checks on the rebased head are pending push; the existing PR head
+remains conflicting until the update is pushed.
+
 ## Risks / open questions
 
 - The freshness test runs in the `tests` sensor (verification/release sets),

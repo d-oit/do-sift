@@ -4,9 +4,19 @@
  * `docs/plan-status.md` does not match what `npm run plan:status` would write,
  * so a plan status change cannot land unindexed.
  */
-import { readFileSync } from "node:fs";
+import {
+  mkdtempSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { buildIndex, parsePlan, renderIndex } from "../plan-status.js";
+import { buildIndex, filterPlanFiles, parsePlan, renderIndex } from "../plan-status.js";
 
 describe("parsePlan", () => {
   it("reads a leading Status: line", () => {
@@ -75,5 +85,45 @@ describe("generated index freshness", () => {
   it("docs/plan-status.md matches the plans it indexes", () => {
     const current = readFileSync("docs/plan-status.md", "utf8");
     expect(current).toBe(buildIndex());
+  });
+});
+describe("plan file discovery", () => {
+  it("ignores symlinked plan entries", () => {
+    const root = mkdtempSync(join(tmpdir(), "do-sift-plan-status-"));
+    const plans = join(root, "plans");
+    const outside = join(root, "outside");
+    mkdirSync(plans);
+    mkdirSync(outside);
+    writeFileSync(join(plans, "001-local.md"), "");
+    symlinkSync(outside, join(plans, "002-linked.md"), "junction");
+
+    try {
+      expect(filterPlanFiles(readdirSync(plans, { withFileTypes: true }))).toEqual([
+        "001-local.md",
+      ]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("heading status qualifiers", () => {
+  it("preserves a decided qualifier", () => {
+    const entry = parsePlan("052-parquet.md", "# Plan 052 — Parquet (decided — defer)\n");
+    expect(entry.status).toBe("decided — defer");
+  });
+});
+
+describe("renderIndex escaping", () => {
+  it("escapes backslashes before pipes", () => {
+    const text = renderIndex([
+      {
+        number: "001",
+        file: "001-a.md",
+        title: String.raw`path \| title`,
+        status: "done",
+      },
+    ]);
+    expect(text).toContain(String.raw`path \\\| title`);
   });
 });
