@@ -31,7 +31,8 @@ export type PlanEntry = {
 };
 
 const DIGITS_ONLY = /^\d{3}$/;
-const STATUS_LINE = /^(?:-\s*)?Status:\s*(.+)$/i;
+const STATUS_LINE = /^Status:(.*)$/i;
+const BULLET_STATUS_LINE = /^-\s*Status:(.*)$/i;
 const HEADING_STATUS =
   /\((done|in[- ]progress|proposed|accepted|review (?:done|complete)|superseded|decided)\b/i;
 
@@ -78,9 +79,10 @@ export function parsePlan(file: string, markdown: string): PlanEntry {
       continue;
     }
     if (status !== "—") continue;
-    const statusLine = STATUS_LINE.exec(trimmed);
-    if (statusLine?.[1] !== undefined) {
-      status = normalizeStatus(statusLine[1]);
+    const statusLine = STATUS_LINE.exec(trimmed) ?? BULLET_STATUS_LINE.exec(trimmed);
+    const rawStatus = statusLine?.[1]?.trim();
+    if (rawStatus !== undefined && rawStatus.length > 0) {
+      status = normalizeStatus(rawStatus);
     }
   }
 
@@ -91,12 +93,21 @@ function escapeCell(text: string): string {
   return text.replaceAll("\\", "\\\\").replaceAll("|", "\\|");
 }
 
+type IndexRow = { plan: string; status: string; title: string };
+type ColumnWidths = { plan: number; status: number; title: number };
+
+function formatRow(row: IndexRow, widths: ColumnWidths): string {
+  return `| ${row.plan.padEnd(widths.plan)} | ${row.status.padEnd(widths.status)} | ${row.title.padEnd(widths.title)} |`;
+}
+
 export function renderIndex(entries: readonly PlanEntry[]): string {
   const sortedEntries = [...entries].sort((a, b) => b.number.localeCompare(a.number));
-  const rows: { plan: string; status: string; title: string }[] = [];
-  let planWidth = "Plan".length;
-  let statusWidth = "Status".length;
-  let titleWidth = "Title".length;
+  const rows: IndexRow[] = [];
+  const widths: ColumnWidths = {
+    plan: "Plan".length,
+    status: "Status".length,
+    title: "Title".length,
+  };
 
   for (const entry of sortedEntries) {
     const row = {
@@ -105,13 +116,11 @@ export function renderIndex(entries: readonly PlanEntry[]): string {
       title: escapeCell(entry.title),
     };
     rows.push(row);
-    planWidth = Math.max(planWidth, row.plan.length);
-    statusWidth = Math.max(statusWidth, row.status.length);
-    titleWidth = Math.max(titleWidth, row.title.length);
+    widths.plan = Math.max(widths.plan, row.plan.length);
+    widths.status = Math.max(widths.status, row.status.length);
+    widths.title = Math.max(widths.title, row.title.length);
   }
 
-  const formatRow = (plan: string, status: string, title: string): string =>
-    `| ${plan.padEnd(planWidth)} | ${status.padEnd(statusWidth)} | ${title.padEnd(titleWidth)} |`;
   const lines = [
     "# Plan status index",
     "",
@@ -119,12 +128,19 @@ export function renderIndex(entries: readonly PlanEntry[]): string {
     "",
     "Every numbered plan with the status line it declares. Newest first.",
     "",
-    formatRow("Plan", "Status", "Title"),
-    formatRow("-".repeat(planWidth), "-".repeat(statusWidth), "-".repeat(titleWidth)),
+    formatRow({ plan: "Plan", status: "Status", title: "Title" }, widths),
+    formatRow(
+      {
+        plan: "-".repeat(widths.plan),
+        status: "-".repeat(widths.status),
+        title: "-".repeat(widths.title),
+      },
+      widths,
+    ),
   ];
 
   for (const row of rows) {
-    lines.push(formatRow(row.plan, row.status, row.title));
+    lines.push(formatRow(row, widths));
   }
   lines.push("");
   return lines.join("\n");

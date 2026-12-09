@@ -63,6 +63,15 @@ describe("parsePlan", () => {
     );
     expect(entry.status).toBe("decided — defer");
   });
+  it("finds a status after an unrelated heading parenthetical", () => {
+    const entry = parsePlan("091-status.md", "# Plan 091 (issue #255) (in-progress)\n");
+    expect(entry.status).toBe("in-progress");
+  });
+
+  it("leaves an empty status line unrecognized", () => {
+    const entry = parsePlan("001-empty.md", "# Plan 001 — empty\n\nStatus:\n");
+    expect(entry.status).toBe("—");
+  });
 });
 
 describe("renderIndex", () => {

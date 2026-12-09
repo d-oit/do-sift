@@ -52,19 +52,20 @@ The PR branch was rebased from `257d5e6` onto `main` at `cf26b8a`. The
 `package.json` conflict was additive; the resolution retains `tenant-scope`,
 `plan:status`, and `skills:check`.
 
-Files: `eslint.config.mjs`, `scripts/plan-status.ts`,
+Files: `package.json`, `eslint.config.mjs`, `scripts/plan-status.ts`,
 `scripts/test/plan-status.test.ts`, `docs/plan-status.md`, and this plan.
 
-The follow-up fixes the CodeQL backslash-escaping alert, removes the unsafe
-heading regex and computed table-cell indexing, skips symlinked plan entries,
-and scopes the filesystem-path lint rule to the generator with a narrow
-justification. Regression coverage checks decided-status preservation,
+The follow-up fixes the CodeQL backslash-escaping alert, makes status-line
+matching linear, removes computed table-cell indexing and the captured row
+formatter, skips symlinked plan entries, and scopes the filesystem-path lint
+rule to the generator with a narrow justification. Regression coverage checks
+empty and qualified statuses, status discovery after an unrelated parenthetical,
 backslash-plus-pipe escaping, and symlink exclusion.
 
 Commands on Node 24.22.3:
 
 - `node node_modules/vitest/vitest.mjs run scripts/test/plan-status.test.ts`
-  -> PASS (10 tests).
+  -> PASS (12 tests).
 - `npm run plan:status -- --check` -> PASS.
 - `npm run check:fast` -> PASS (11/11).
 - `npm run verify` -> PASS (`check` all 14 steps; coverage 16 files / 124
@@ -72,8 +73,10 @@ Commands on Node 24.22.3:
 - `npm run signals -- verify --set feedback` -> green (11/11).
 - `npm run signals -- verify --set verification` -> green (14/14).
 
-GitHub checks on the rebased head are pending push; the existing PR head
-remains conflicting until the update is pushed.
+On the pushed head `37a3506`, 12 of 13 GitHub checks passed. Codacy remained
+`action_required` for the status-line regex and captured row formatter. The PR
+was mergeable but unstable; both findings are fixed locally and await a new
+push/check cycle.
 
 ## Risks / open questions
 
