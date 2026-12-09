@@ -207,9 +207,9 @@ Files changed: `.agents/skills/dev-signals/SKILL.md`, `do-harness.toml`,
 
 - `do-harness version` and the upstream latest-release query -> `0.9.0` and
   `v0.9.0`.
-- `npx vitest run scripts/dev-harness/test/stale.test.ts scripts/dev-harness/test/cli.state.test.ts scripts/dev-harness/test/cli.staleness.test.ts scripts/dev-harness/test/verify.test.ts scripts/dev-harness/test/sensors.test.ts scripts/dev-harness/test/harness-config.test.ts scripts/test/staged-ts-size-check.test.ts` -> PASS (7 files, 55 tests).
-- `npm run check:fast` -> initial Prettier-only failure in `stale.ts` and
-  `stale.test.ts`; after `npx prettier --write` on those files, PASS (11/11).
+- `npx vitest run scripts/test/staged-ts-size-check.test.ts scripts/dev-harness/test/sensors.test.ts scripts/dev-harness/test/stale.test.ts` -> PASS (3 files, 33 tests).
+- PR #264 Codacy initially reported a dynamic environment-key lookup and two unnecessary `stdout ?? ""` fallbacks; switched to a literal `process.env.DO_SIFT_MAX_NEW_TS_LINES` access and direct `stdout` handling.
+- `npm run check:fast` -> initial Prettier-only failure in `stale.ts` and `stale.test.ts`; after formatting and again after the Codacy fixes, PASS (11/11).
 - `npm run verify` -> PASS (`check` 14/14; coverage 16 files, 124 tests;
   statements 86.44%, branches 80.14%, functions 86.87%, lines 88.37%).
 - `npm run signals -- verify --set feedback` -> PASS (11/11);

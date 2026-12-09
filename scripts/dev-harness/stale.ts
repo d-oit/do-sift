@@ -296,7 +296,7 @@ function stagedTypeScriptAdditionFingerprint(repoRoot: string): string {
   }
 
   const inputs: string[] = [];
-  for (const entry of (result.stdout ?? "").split("\0")) {
+  for (const entry of result.stdout.split("\0")) {
     if (!entry) continue;
 
     const addedTab = entry.indexOf("\t");

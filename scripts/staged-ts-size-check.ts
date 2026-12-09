@@ -4,7 +4,7 @@ const DEFAULT_MAX_LINES = 300;
 const MAX_LINES_ENV = "DO_SIFT_MAX_NEW_TS_LINES";
 
 function main(): number {
-  const configuredMax = process.env[MAX_LINES_ENV];
+  const configuredMax = process.env.DO_SIFT_MAX_NEW_TS_LINES;
   const maxLines = configuredMax === undefined ? DEFAULT_MAX_LINES : Number(configuredMax);
   if (!Number.isSafeInteger(maxLines) || maxLines < 0) {
     console.error(`${MAX_LINES_ENV} must be a non-negative integer`);
@@ -23,7 +23,7 @@ function main(): number {
     return 1;
   }
 
-  for (const entry of (diff.stdout ?? "").split("\0")) {
+  for (const entry of diff.stdout.split("\0")) {
     if (!entry) continue;
 
     const addedTab = entry.indexOf("\t");
