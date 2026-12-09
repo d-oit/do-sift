@@ -21,6 +21,8 @@ see the [architecture index](../docs/architecture/README.md) and the
 
 ## Current queue
 
+- `093-skill-catalog-253.md` — done (2026-12-09, issue #253): advisory large-file guidance in `implement-slice`, expanded dependency triage in `dependency-freshness`; skill validation and contributor discovery were already present.
+
 - `092-eslint-security-rule-parity.md` — done (2026-12-08, PR #263 merged as a4c4a9e): local ESLint applies Codacy’s filesystem-path security rule only to the release asset verifier and policy scanner; the policy walker skips symlinks.
 
 - `090-release-control-plane.md` — done (2026-12-08, PR #263 merged as a4c4a9e): exact-green-main automation, bot-owned PR reconciliation, idempotent candidate validation and release receipts; no tag or publication writes.
