@@ -1,6 +1,6 @@
 # Plan 090 — Release control-plane parity (upstream do-harness)
 
-Status: in-progress (2026-12-08; PR pending). Owner: maintainer.
+Status: done (2026-12-08; PR #263 merged as a4c4a9e). Owner: maintainer.
 
 ## Context
 
@@ -131,6 +131,8 @@ scripts/test/release-workflow.test.ts`) — PASS (2 files, 8 tests);
 - PR #263 at `d87c7024b8`: Codacy, CodeQL, both Analyze jobs, Linux Node 24/26,
   macOS, Windows, analytics, container smoke, SBOM, and `verify-gate` all
   passed. No tag or publication operation occurred.
+
+- Merge closeout (2026-12-08): `gh pr view 263 --json state,mergedAt,mergeCommit,mergedBy,url` → MERGED as `a4c4a9e82b4f4f5f4203f8d42732bb556a4b727d`; `gh pr checks 263` → all required checks PASS, including Codacy and CodeQL. No release publication or tag write occurred.
 
 ## Risks / open questions
 

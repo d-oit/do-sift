@@ -43,12 +43,12 @@ source, review cadence, and offline behavior are agreed. Do not fetch
 
 ## Tasks
 
-| ID     | Task                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Method / gate                                       | Status   |
-| ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- | -------- |
-| PEF-01 | Add a behavior-backed negative-probe matrix for every invariant in `plans/invariants.json`; each violating fixture must fail its actual enforcer or protected operation, a valid control must pass, and a new invariant without a probe must fail the matrix. Use temporary fixtures; never mutate production source to simulate a violation.                                                                                                                                                                                           | vertical slice; `tests`, `policy`                   | done     |
-| PEF-02 | Spike whether TypeScript AST discovery can enumerate tenant-sensitive exported storage/server/MCP/CLI entry points while distinguishing global and pure helpers. Pre-prototype hypothesis and single uncertainty are recorded below; expected positive/negative fixtures are listed there. Hypothesis: the compiler API can enumerate exported values, aliases, and members; semantic tenant/data categories require an explicit classification manifest. Uncertainty: can a bounded inventory be complete at these package boundaries? | spike-and-resolve; automated fixture probe          | done     |
-| PEF-03 | Based on PEF-02, add an offline tenant-scope coverage sensor and focused regressions. Classify data-bearing exports explicitly; require scope/identity contracts and behavior tests. Do not treat a parameter named `ownerId` or a regex hit as proof of tenant filtering. A failed PEF-02 feasibility probe blocks this task pending a revised design.                                                                                                                                                                                 | depends on PEF-02; `tests`, `typecheck`, `feedback` | done     |
-| PEF-04 | Add a staged-diff warning for newly added `.ts` files over a configurable threshold (default 300 lines). It must warn without failing the check, handle paths with spaces, and be silent when no qualifying staged addition exists. Register the standalone checker in `scripts/check.ts` and the mirrored sensor registries so the installed pre-commit feedback set runs it; leave `.githooks` unchanged.                                                                                                                             | vertical slice; `tests`, `typecheck`, `feedback`    | proposed |
+| ID     | Task                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Method / gate                                       | Status |
+| ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- | ------ |
+| PEF-01 | Add a behavior-backed negative-probe matrix for every invariant in `plans/invariants.json`; each violating fixture must fail its actual enforcer or protected operation, a valid control must pass, and a new invariant without a probe must fail the matrix. Use temporary fixtures; never mutate production source to simulate a violation.                                                                                                                                                                                           | vertical slice; `tests`, `policy`                   | done   |
+| PEF-02 | Spike whether TypeScript AST discovery can enumerate tenant-sensitive exported storage/server/MCP/CLI entry points while distinguishing global and pure helpers. Pre-prototype hypothesis and single uncertainty are recorded below; expected positive/negative fixtures are listed there. Hypothesis: the compiler API can enumerate exported values, aliases, and members; semantic tenant/data categories require an explicit classification manifest. Uncertainty: can a bounded inventory be complete at these package boundaries? | spike-and-resolve; automated fixture probe          | done   |
+| PEF-03 | Based on PEF-02, add an offline tenant-scope coverage sensor and focused regressions. Classify data-bearing exports explicitly; require scope/identity contracts and behavior tests. Do not treat a parameter named `ownerId` or a regex hit as proof of tenant filtering. A failed PEF-02 feasibility probe blocks this task pending a revised design.                                                                                                                                                                                 | depends on PEF-02; `tests`, `typecheck`, `feedback` | done   |
+| PEF-04 | Add a staged-diff warning for newly added `.ts` files over a configurable threshold (default 300 lines). It must warn without failing the check, handle paths with spaces, and be silent when no qualifying staged addition exists. Register the standalone checker in `scripts/check.ts` and the mirrored sensor registries so the installed pre-commit feedback set runs it; leave `.githooks` unchanged.                                                                                                                             | vertical slice; `tests`, `typecheck`, `feedback`    | done   |
 
 ### PEF-02 pre-prototype record
 
@@ -56,6 +56,15 @@ source, review cadence, and offline behavior are agreed. Do not fetch
 - **Single uncertainty:** Can a bounded AST inventory cover the actual storage/server/MCP/CLI public surface, including re-exports and nested members, without misclassifying helpers or missing data-bearing entry points?
 - **Positive fixtures:** direct tenant-bound function export; aliased barrel re-export; tenant-bound class with nested read method; HTTP/MCP/CLI adapters that return tenant data.
 - **Negative fixtures:** non-exported helper; pure helper whose name/parameter contains `ownerId`; whole-database operation; exported data-reading callable absent from the classification manifest, which must be flagged as unclassified.
+
+### PEF-04 ordered subtasks
+
+1. Add isolated Git-repository tests for the default and configured thresholds, boundary behavior, warning exit status, `.ts`/new-file filtering, silent empty input, and paths with spaces.
+2. Implement the standalone checker using staged-addition metadata; warnings remain successful and the checker emits nothing when no new `.ts` file exceeds its limit.
+3. Register the checker in `scripts/check.ts`, `scripts/dev-harness/sensors.ts`, and `do-harness.toml` for the feedback, verification, and release sets; fingerprint its checker script, staged new `.ts` paths/counts, and effective threshold in `stale.ts`; do not change `.githooks`.
+4. Run focused tests, typecheck, feedback, and verification gates; record exact results and the upstream numeric task ID.
+
+Upstream task: 10 (`vertical-event-slice`).
 
 ## Acceptance
 
@@ -70,6 +79,10 @@ source, review cadence, and offline behavior are agreed. Do not fetch
   warns for counts greater than the configured threshold, exits successfully,
   and is covered at the threshold boundary and with paths containing spaces.
   The pre-commit hook reaches it through the feedback set.
+- The staged sensor’s freshness fingerprint tracks its checker script, effective
+  threshold, and staged new `.ts` paths/counts. Unstaged files, unrelated staged
+  files, and same-count content changes do not invalidate it; relevant path,
+  count, or threshold changes do.
 - No new network, paid API, or owner-data dependency. No policy invariant,
   workflow, or protected policy file is weakened.
 - Each slice records exact commands and results below. Run
@@ -180,6 +193,38 @@ and existence. The MCP subprocess regression rejects caller-supplied
 Residual: syntactic inventory and explicit classifications do not prove
 semantic completeness or runtime tenant isolation; behavior tests remain
 authoritative.
+
+### PEF-04 — done (2026-12-09)
+
+Files changed: `.agents/skills/dev-signals/SKILL.md`, `do-harness.toml`,
+`plans/089-policy-enforcement-254.md`, `plans/090-release-control-plane.md`,
+`plans/092-eslint-security-rule-parity.md`, `plans/README.md`,
+`scripts/check.ts`, `scripts/dev-harness/sensors.ts`,
+`scripts/dev-harness/stale.ts`, `scripts/dev-harness/test/cli.state.test.ts`,
+`scripts/dev-harness/test/sensors.test.ts`,
+`scripts/dev-harness/test/stale.test.ts`,
+`scripts/staged-ts-size-check.ts`, `scripts/test/staged-ts-size-check.test.ts`.
+
+- `do-harness version` and the upstream latest-release query -> `0.9.0` and
+  `v0.9.0`.
+- `npx vitest run scripts/dev-harness/test/stale.test.ts scripts/dev-harness/test/cli.state.test.ts scripts/dev-harness/test/cli.staleness.test.ts scripts/dev-harness/test/verify.test.ts scripts/dev-harness/test/sensors.test.ts scripts/dev-harness/test/harness-config.test.ts scripts/test/staged-ts-size-check.test.ts` -> PASS (7 files, 55 tests).
+- `npm run check:fast` -> initial Prettier-only failure in `stale.ts` and
+  `stale.test.ts`; after `npx prettier --write` on those files, PASS (11/11).
+- `npm run verify` -> PASS (`check` 14/14; coverage 16 files, 124 tests;
+  statements 86.44%, branches 80.14%, functions 86.87%, lines 88.37%).
+- `npm run signals -- verify --set feedback` -> PASS (11/11);
+  `npm run signals -- verify --set verification` -> PASS (14/14).
+- Distilled the missed non-file dependencies into `dev-signals`: staged Git-index metadata and environment thresholds belong in sensor fingerprints and freshness tests.
+- `do-harness task add "PEF-04 staged TypeScript size advisory" --method vertical-event-slice` -> task 10.
+- `do-harness verify --record --only tests --task 10 --output /tmp/do-sift-pef-04-task-10-tests.json` and `do-harness verify --record --only tests --task 10 --output /tmp/do-sift-pef-04-task-10-implement-tests.json` -> PASS (both); task advanced after each gate.
+- `do-harness verify --record --only evals --task 10 --output /tmp/do-sift-pef-04-task-10-evals.json` -> PASS; `do-harness verify --record --only skills --task 10 --output /tmp/do-sift-pef-04-task-10-skills.json` -> PASS.
+- `do-harness task advance 10` after the `--only skills` run was rejected because `distill-learning` still required a current skills beat. The full verification set below passed; `do-harness task advance 10` and `do-harness task done 10` then passed.
+- `do-harness verify --record --set verification --task 10 --output /tmp/do-sift-pef-04-task-10-verification.json` -> PASS (14 sensors).
+- `do-harness status --set verification --evidence /tmp/do-sift-pef-04-task-10-verification.json` -> stale (`inputs_changed_or_unknown`); rerunning verification to `/tmp/do-sift-pef-04-task-10-verification-fresh.json` -> PASS, with matching `do-harness status --set verification --evidence /tmp/do-sift-pef-04-task-10-verification-fresh.json` -> green/current. Recovery traces 6–8 recorded in session `pef-04-2026-12-09`; one intervening run was invalidated by a documentation edit (`inputs_changed_during_run`).
+
+Risks/open questions: the warning remains advisory and covers only staged new
+`.ts` files; it does not prevent growth in existing files. Site-access
+freshness remains deferred.
 
 ## Risks / open questions
 

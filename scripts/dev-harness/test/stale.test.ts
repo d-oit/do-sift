@@ -3,7 +3,7 @@
  * matrix, signal-set input fingerprinting, line-ending normalization, set-isolated
  * invalidation, and fingerprint-stamped events round-tripping through the store.
  */
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -17,6 +17,7 @@ import {
   sha256Hex,
   statusVerdict,
 } from "../index.js";
+import { SENSOR_DEFS } from "../sensors.js";
 
 const dirs: string[] = [];
 async function makeDir(): Promise<string> {
@@ -135,6 +136,61 @@ describe("computeSetFingerprint", () => {
 
     expect(fpLF).toBeDefined();
     expect(fpLF).toBe(fpCRLF);
+  });
+
+  it("fingerprints staged TypeScript additions and the effective size limit", async () => {
+    const repo = await makeDir();
+    const git = (...args: string[]): void => {
+      execFileSync("git", args, { cwd: repo, stdio: "ignore" });
+    };
+    git("init", "--quiet");
+    git("config", "user.name", "stale-test");
+    git("config", "user.email", "stale-test@example.invalid");
+    await mkdir(join(repo, "scripts"), { recursive: true });
+    await writeFile(join(repo, "scripts", "staged-ts-size-check.ts"), "console.log('check');\n");
+    git("add", "scripts/staged-ts-size-check.ts");
+    git("commit", "--quiet", "-m", "baseline");
+
+    const sensor = SENSOR_DEFS.find((def) => def.name === "staged-ts-size");
+    if (sensor === undefined) throw new Error("staged-ts-size sensor is not registered");
+    const fingerprint = (): string | undefined => computeSetFingerprint("feedback", repo, [sensor]);
+    const previousLimit = process.env.DO_SIFT_MAX_NEW_TS_LINES;
+    delete process.env.DO_SIFT_MAX_NEW_TS_LINES;
+    try {
+      const clean = fingerprint();
+      await writeFile(join(repo, "new file.ts"), "const first = 1;\nconst second = 2;\n");
+      await writeFile(join(repo, "notes.md"), "not a TypeScript addition\n");
+      git("add", "notes.md");
+      expect(fingerprint()).toBe(clean);
+
+      git("add", "new file.ts");
+      const twoLineDefault = fingerprint();
+      expect(twoLineDefault).not.toBe(clean);
+
+      process.env.DO_SIFT_MAX_NEW_TS_LINES = "3";
+      const twoLineLimitThree = fingerprint();
+      expect(twoLineLimitThree).not.toBe(twoLineDefault);
+
+      await writeFile(
+        join(repo, "new file.ts"),
+        "const replacement = 1;\nconsole.log(replacement);\n",
+      );
+      git("add", "new file.ts");
+      expect(fingerprint()).toBe(twoLineLimitThree);
+
+      await writeFile(
+        join(repo, "new file.ts"),
+        "const first = 1;\nconst second = 2;\nconst third = 3;\n",
+      );
+      git("add", "new file.ts");
+      expect(fingerprint()).not.toBe(twoLineLimitThree);
+    } finally {
+      if (previousLimit === undefined) {
+        delete process.env.DO_SIFT_MAX_NEW_TS_LINES;
+      } else {
+        process.env.DO_SIFT_MAX_NEW_TS_LINES = previousLimit;
+      }
+    }
   });
 
   it("invalidates only affected signal sets when editing set-specific files", async () => {

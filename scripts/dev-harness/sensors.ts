@@ -60,6 +60,11 @@ export const SENSOR_DEFS: readonly SensorDef[] = [
     sets: ["feedback", "verification", "release"],
   },
   {
+    name: "staged-ts-size",
+    args: [TSX_CLI, "scripts/staged-ts-size-check.ts"],
+    sets: ["feedback", "verification", "release"],
+  },
+  {
     name: "tenant-scope",
     args: [TSX_CLI, "scripts/tenant-scope-check.ts"],
     sets: ["feedback", "verification", "release"],

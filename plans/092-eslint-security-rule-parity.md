@@ -1,6 +1,6 @@
 # Plan 092 — Local ESLint security rule parity (PR #263 follow-up)
 
-Status: in-progress (2026-12-08). Owner: maintainer.
+Status: done (2026-12-08; PR #263 merged as a4c4a9e). Owner: maintainer.
 Upstream task: 9 (`vertical-event-slice`).
 
 ## Context
@@ -42,5 +42,5 @@ Files: `eslint.config.mjs`, `package.json`, `package-lock.json`,
 `scripts/policy.ts`, `scripts/release-assets.ts`,
 `scripts/test/invariant-enforcement.test.ts`, `plans/adr/0014-eslint-security-rule-parity.md`.
 Commands: `npx vitest run scripts/test/invariant-enforcement.test.ts scripts/test/release-assets.test.ts` → PASS (14 tests); `npx eslint scripts/policy.ts scripts/release-assets.ts` → PASS; `npm run policy` → PASS (6 checks, 0 findings); unannotated `readFileSync(process.argv[1]!, "utf8")` via `npx eslint --stdin --stdin-filename scripts/release-assets.ts` → expected exit 1 for `security/detect-non-literal-fs-filename`; `npm run check:fast` → PASS (10/10); `npm run verify` → PASS; `npm run signals -- verify --set feedback`, `--set verification`, and `--set release` → PASS; task-scoped do-harness `tests` (twice), `evals`, `skills`, and final `verification` for task 9 → PASS; `do-harness task done 9` → done.
-Risks/open questions: none for the slice; PR #263 CI/Codacy/CodeQL revalidation remains pending.
-Status: done locally.
+Risks/open questions: none for this slice. PR #263 merged as a4c4a9e; Codacy, CodeQL, and all required CI checks passed.
+Status: done (2026-12-08; PR #263 merged as a4c4a9e).

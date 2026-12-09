@@ -140,6 +140,9 @@ export function isSensorInput(sensorName: string, relPath: string): boolean {
         norm === "package-lock.json"
       );
     }
+    case "staged-ts-size": {
+      return norm === "scripts/staged-ts-size-check.ts";
+    }
     case "tenant-scope": {
       return (
         norm === "scripts/tenant-scope-check.ts" ||
@@ -283,6 +286,35 @@ function scanFilesRecursively(dir: string, baseDir: string, results: string[]): 
   }
 }
 
+function stagedTypeScriptAdditionFingerprint(repoRoot: string): string {
+  const result = spawnSync("git", ["diff", "--cached", "--numstat", "--diff-filter=A", "-z"], {
+    cwd: repoRoot,
+    encoding: "utf8",
+  });
+  if (result.error || result.status !== 0) {
+    return `unavailable:${result.error?.message ?? result.stderr.trim()}`;
+  }
+
+  const inputs: string[] = [];
+  for (const entry of (result.stdout ?? "").split("\0")) {
+    if (!entry) continue;
+
+    const addedTab = entry.indexOf("\t");
+    const deletedTab = entry.indexOf("\t", addedTab + 1);
+    if (addedTab < 0 || deletedTab < 0) {
+      inputs.push(`unparsed:${entry}`);
+      continue;
+    }
+
+    const addedText = entry.slice(0, addedTab);
+    const path = entry.slice(deletedTab + 1);
+    if (path.endsWith(".ts") && addedText !== "-") {
+      inputs.push(`${path}\0${addedText}`);
+    }
+  }
+  return inputs.sort().join("\0");
+}
+
 /**
  * Calculate a deterministic set fingerprint for a given signal set.
  *
@@ -328,6 +360,11 @@ export function computeSetFingerprint(
   hash.update(`schemaVersion:1\0set:${setName}\0`);
   for (const def of sensorDefs) {
     hash.update(`sensor:${def.name}\0args:${def.args.join(" ")}\0`);
+
+    if (def.name === "staged-ts-size") {
+      hash.update(`staged-ts-size:inputs:${stagedTypeScriptAdditionFingerprint(repoRoot)}\0`);
+      hash.update(`staged-ts-size:max-lines:${process.env.DO_SIFT_MAX_NEW_TS_LINES ?? "300"}\0`);
+    }
   }
 
   // Include relevant file contents
