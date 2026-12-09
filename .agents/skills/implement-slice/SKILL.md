@@ -17,7 +17,8 @@ Implement the smallest slice that satisfies one task's acceptance criteria.
    database ID with the plan evidence; advance it only after the configured
    sensor gate passes.
 3. Read the code you will touch and the invariants named by the plan. Never
-   start from a blank mental model.
+   start from a blank mental model. For an oversized file the task must change,
+   follow `## Oversized files`; an LOC report alone is not a refactor request.
 4. Write/adjust tests that define "done" before or with the implementation.
 5. Implement. Do not refactor adjacent code, rename public APIs, or "improve"
    anything outside the task — note suggestions in the plan file instead.
@@ -27,6 +28,27 @@ Implement the smallest slice that satisfies one task's acceptance criteria.
 7. Record a `do-harness trace` for any non-trivial red/green recovery, then
    record evidence per `plans/templates/task.md`: files, exact commands,
    results, risks. Set status honestly (`done` or `blocked` + blocker).
+
+## Oversized files
+
+`do-harness loc` reports files above its 500-line advisory budget. Use that
+report only as a prompt to inspect a file the current task must change. Do not
+split unrelated files or split solely to get below 500 lines. If the task's
+change is small and clear, make it without an extraction.
+
+When a safe split is needed:
+
+1. Identify one cohesive responsibility already within the task. Choose a
+   nearby module boundary that follows package conventions; avoid mixing a
+   second behavior change into the extraction.
+2. Move that responsibility behind a clear interface. Preserve existing
+   exports when they are part of the contract. If a caller or re-export must
+   move, update every caller and re-export in the same change; leave no
+   compatibility shim.
+3. Keep behavior unchanged outside the task. Add or move focused tests at the
+   module or caller boundary so they verify behavior, not file layout.
+4. Record why the split was needed, the moved files/callers, checks, and any
+   residual risk in the task's plan evidence.
 
 ## Rules
 
