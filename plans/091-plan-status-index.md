@@ -73,10 +73,11 @@ Commands on Node 24.22.3:
 - `npm run signals -- verify --set feedback` -> green (11/11).
 - `npm run signals -- verify --set verification` -> green (14/14).
 
-On the pushed head `37a3506`, 12 of 13 GitHub checks passed. Codacy remained
-`action_required` for the status-line regex and captured row formatter. The PR
-was mergeable but unstable; both findings are fixed locally and await a new
-push/check cycle.
+On head `37a3506`, 12 of 13 GitHub checks passed; Codacy identified the
+status-line regex and captured row formatter. Both findings were fixed in
+`a2ccfcd`. On `a2ccfcd`, all 14 GitHub checks passed, including Codacy, CodeQL,
+`verify-gate`, platform/analytics jobs, and SBOM. PR #258 remains open,
+mergeable, and `CLEAN`; it was not merged.
 
 ## Risks / open questions
 
@@ -87,3 +88,7 @@ push/check cycle.
   plus the parity test — deferred as a separate slice.
 - Older plans without a recognizable status line render as `—`; that is
   deliberate, not a parse failure to fix by guessing.
+- The first commit-hook run failed `scripts/dev-harness/test/sensors.test.ts`
+  (`runSensor > maps exit 0 to pass`) with `durationMs` observed as -1290. The
+  focused file rerun passed (17/17), and the commit retry plus push preflight
+  passed. No harness code changed; monotonic timing is a separate follow-up.
