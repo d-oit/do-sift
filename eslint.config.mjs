@@ -11,7 +11,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ["scripts/policy.ts", "scripts/release-assets.ts"],
+    files: ["scripts/policy.ts", "scripts/release-assets.ts", "scripts/plan-status.ts"],
     rules: {
       "security/detect-non-literal-fs-filename": "error",
     },

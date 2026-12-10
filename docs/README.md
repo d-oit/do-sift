@@ -11,6 +11,7 @@ New here? Read [the architecture index](architecture/README.md) first, then
 | Document                                                           | What it covers                                                       | Audience        |
 | ------------------------------------------------------------------ | -------------------------------------------------------------------- | --------------- |
 | [architecture/README.md](architecture/README.md)                   | How the pieces fit: kernel, plugins, storage, retrieval, answer path | everyone        |
+| [plan-status.md](plan-status.md)                                   | Generated index of every numbered plan and its declared status       | contributors    |
 | [contributing-guide.md](contributing-guide.md)                     | Add your first plugin, end to end, with the checks it must pass      | contributors    |
 | [decisions/README.md](decisions/README.md)                         | Index of architecture decision records and why each was made         | everyone        |
 | [api.md](api.md)                                                   | HTTP contract: routes, roles, paging, error shapes                   | integrators     |

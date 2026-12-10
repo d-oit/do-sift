@@ -8,6 +8,9 @@ see the [architecture index](../docs/architecture/README.md) and the
 ## Layout
 
 - `0NN-*.md` — numbered milestone plans with task tables (one row per task ID)
+- [`../docs/plan-status.md`](../docs/plan-status.md) — generated index of every
+  plan and its declared status (`npm run plan:status` to regenerate;
+  `--check` verifies). The verification suite fails when it is stale.
 - `methods.json` — do-harness task-method catalog; subtask gates reference
   this repository's configured sensor names
 - `invariants.json` — machine-checked invariants; each maps to an enforcing
