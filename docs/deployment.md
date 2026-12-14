@@ -167,6 +167,15 @@ npx tsx apps/cli/src/index.ts retention prune --owner <id> (--retention-days <n>
 npx tsx apps/cli/src/index.ts retention prune-changes --tenant <id> (--retention-days <n> | --cutoff <ISO|YYYY-MM-DD>) [--dry-run] [--confirm] [--out receipt.json] --db file:do-sift.db
 ```
 
+`research list` and retention `--cutoff` values accept strict `YYYY-MM-DD`
+dates as UTC (midnight for `since`/cutoff, the full UTC day for `until`) or
+date-times with an explicit zone: `YYYY-MM-DDTHH:mm:ss[.S|.SS|.SSS]Z` or
+`YYYY-MM-DDTHH:mm:ss[.S|.SS|.SSS]±HH:MM`. Date-times without a zone are rejected
+instead of using the machine's local timezone. Fractions are limited to
+milliseconds; calendar dates and offsets are validated before queries or
+mutations.
+Seconds must be 00–59; leap-second timestamps are rejected.
+
 Every data command requires an explicit `--owner`. `evidence export`, `research show --out`, and
 `report answer --out` write a new file and fail if the path already exists. Sensitive question text
 is redacted as `[REDACTED]` by default unless `--show-question` is provided (or `--include-question`

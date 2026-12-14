@@ -38,6 +38,7 @@ export class ModelFixtureError extends Error {
 export interface ModelFixtureInstance extends PluginInstance {
   complete(request: SynthesisRequestT, signal?: AbortSignal): Promise<DraftAnswer>;
   readonly modelId: string;
+  estimateInputTokens(request: SynthesisRequestT): number;
 }
 
 /** Largest word-boundary prefix of `text` whose token estimate fits `budget`. */
@@ -63,6 +64,11 @@ export function trimToFit(text: string, budgetTokens: number): string {
 export function createModelFixture(): ModelFixtureInstance {
   let modelId = "fixture-extractive-1";
   let activated = false;
+  function estimateRequestInputTokens(request: SynthesisRequestT): number {
+    return estimateTokens(
+      [request.question, ...request.passages.map((p) => p.text), ...request.followUps].join(" "),
+    );
+  }
 
   return {
     async activate(context) {
@@ -84,6 +90,7 @@ export function createModelFixture(): ModelFixtureInstance {
     get modelId() {
       return modelId;
     },
+    estimateInputTokens: estimateRequestInputTokens,
 
     async complete(request, signal?): Promise<DraftAnswer> {
       if (!activated) {
@@ -110,9 +117,7 @@ export function createModelFixture(): ModelFixtureInstance {
       return {
         blocks,
         usage: {
-          inputTokens: estimateTokens(
-            [req.question, ...req.passages.map((p) => p.text), ...req.followUps].join(" "),
-          ),
+          inputTokens: estimateRequestInputTokens(req),
           outputTokens: estimateTokens(blocks.map((b) => b.text).join(" ")),
           model: modelId,
           estimated: true,

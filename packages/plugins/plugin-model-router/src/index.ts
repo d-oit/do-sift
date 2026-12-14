@@ -62,6 +62,7 @@ export interface ModelRouterInstance extends PluginInstance {
   readonly name: string;
   /** The selected provider's model id (empty before activation). */
   readonly modelId: string;
+  estimateInputTokens(request: SynthesisRequest): number;
   complete(request: SynthesisRequest, signal?: AbortSignal): Promise<DraftAnswer>;
   readonly selectedProvider: string | undefined;
 }
@@ -130,6 +131,16 @@ export function createModelRouter(deps: { providers: RouterProvider[] }): ModelR
     get modelId() {
       const entry = deps.providers.find((p) => p.name === (selected ?? defaultProvider));
       return entry?.provider.modelId ?? "model-router";
+    },
+    estimateInputTokens(request: SynthesisRequest): number {
+      if (!activated || defaultProvider === undefined) {
+        throw new ModelRouterError("not-configured", "router is not activated");
+      }
+      const providerName = selected ?? defaultProvider;
+      const entry = deps.providers.find((p) => p.name === providerName);
+      if (!entry)
+        throw new ModelRouterError("unknown-provider", `provider "${providerName}" vanished`);
+      return entry.provider.estimateInputTokens(request);
     },
 
     async complete(request: SynthesisRequest, signal?: AbortSignal): Promise<DraftAnswer> {

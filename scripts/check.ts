@@ -7,6 +7,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { performance } from "node:perf_hooks";
 import { hasChecks } from "./invariant-guards.js";
 
 const ROOT = process.cwd();
@@ -66,13 +67,13 @@ const results: Array<{ name: string; ok: boolean; ms: number }> = [];
 let failed = false;
 
 for (const step of selected) {
-  const start = Date.now();
+  const start = performance.now();
   const res = spawnSync(process.execPath, step.args, {
     cwd: ROOT,
     timeout: 300_000,
     encoding: "utf8",
   });
-  const ms = Date.now() - start;
+  const ms = Math.round(performance.now() - start);
   const ok = res.status === 0;
   results.push({ name: step.name, ok, ms });
   if (!ok) {

@@ -1,15 +1,15 @@
 # Plan 089 — Policy enforcement hardening (issue #254)
 
-Status: in-progress. Owner: maintainer.
+Status: PEF-01–04 done (2026-12-09, PR #264 squash-merged as af7760d); PEF-05 decision done (2026-12-11). Owner: maintainer.
 
 ## Context
 
 Issue #254 combines three independently verifiable improvements: behavioral
 proof that invariant enforcers reject violations, stronger tenant-scope
-coverage, and an advisory for oversized new TypeScript files. The optional
-site-access freshness sensor is excluded from this plan; it would add a
-network-dependent check without an agreed authoritative source or refresh
-cadence.
+coverage, and an advisory for oversized new TypeScript files.
+The automated site-access freshness sensor remains deferred. PEF-05 records
+a manual, offline-only policy for any future site registry; the shipped
+plugin config currently contains no site-policy entries.
 
 Current baseline:
 
@@ -37,9 +37,9 @@ and declarative guardrail definitions; additional protected-path changes
 require separate approval. No network access or live provider calls are part
 of this plan.
 
-The site-access freshness idea remains out of scope until an authoritative
-source, review cadence, and offline behavior are agreed. Do not fetch
-`robots.txt` or terms pages from a CI sensor.
+PEF-05 resolves the freshness policy for future registry entries: use the
+site origin's `robots.txt` for robots posture and its official terms page for
+automation terms; do not fetch either source in CI. See the decision below.
 
 ## Tasks
 
@@ -49,6 +49,26 @@ source, review cadence, and offline behavior are agreed. Do not fetch
 | PEF-02 | Spike whether TypeScript AST discovery can enumerate tenant-sensitive exported storage/server/MCP/CLI entry points while distinguishing global and pure helpers. Pre-prototype hypothesis and single uncertainty are recorded below; expected positive/negative fixtures are listed there. Hypothesis: the compiler API can enumerate exported values, aliases, and members; semantic tenant/data categories require an explicit classification manifest. Uncertainty: can a bounded inventory be complete at these package boundaries? | spike-and-resolve; automated fixture probe          | done   |
 | PEF-03 | Based on PEF-02, add an offline tenant-scope coverage sensor and focused regressions. Classify data-bearing exports explicitly; require scope/identity contracts and behavior tests. Do not treat a parameter named `ownerId` or a regex hit as proof of tenant filtering. A failed PEF-02 feasibility probe blocks this task pending a revised design.                                                                                                                                                                                 | depends on PEF-02; `tests`, `typecheck`, `feedback` | done   |
 | PEF-04 | Add a staged-diff warning for newly added `.ts` files over a configurable threshold (default 300 lines). It must warn without failing the check, handle paths with spaces, and be silent when no qualifying staged addition exists. Register the standalone checker in `scripts/check.ts` and the mirrored sensor registries so the installed pre-commit feedback set runs it; leave `.githooks` unchanged.                                                                                                                             | vertical slice; `tests`, `typecheck`, `feedback`    | done   |
+| PEF-05 | Resolve the source of truth, review cadence, and offline behavior for site-access freshness; record the implementation boundary, with no production code in this decision task.                                                                                                                                                                                                                                                                                                                                                         | decision; policy                                    | done   |
+
+## Decision — site-access freshness (PEF-05, 2026-12-11)
+
+- **Sources:** A maintainer records `robotsAccess` from the site's own
+  `robots.txt` and `tosAutomated` from its official terms page. Third-party
+  aggregators are not authoritative. Unavailable or ambiguous sources do not
+  justify a positive permission; record the posture as `unspecified`.
+- **Cadence:** Re-review positive access decisions at least every 90 days and
+  whenever either source changes. `checkedAt` is the manual review date.
+- **Offline behavior:** CI and runtime do not fetch these sources. A future
+  local freshness check uses only recorded dates; stale positive decisions
+  must not authorize access in strict registry mode. Deny decisions remain
+  deny. No current production registry entries exist, so no sensor or runtime
+  behavior change is warranted yet.
+- **Implementation boundary:** When the first production site-policy entry
+  is introduced, add an offline freshness check and regression tests before
+  enabling that entry. The current plugin treats any registered, non-denied
+  entry as registered in strict mode, so the follow-up must also ensure an
+  `unspecified` posture cannot grant access.
 
 ### PEF-02 pre-prototype record
 
@@ -91,6 +111,27 @@ Upstream task: 10 (`vertical-event-slice`).
   `review-security` skill before merging policy/tenant-scope changes.
 
 ## Evidence
+
+### PEF-05 evidence — 2026-12-11
+
+Files: `plans/089-policy-enforcement-254.md`, `plans/README.md`
+
+- Repository search for `sitePolicies`, `checkedAt`, `robotsAccess`, and
+  `tosAutomated` found no production registry entries: the plugin manifest
+  has `sitePolicies: []`; populated entries occur only in tests.
+- `packages/plugins/plugin-policy-siteaccess/src/index.ts` validates only
+  the date format for `checkedAt`; it has no age check or network access.
+  In strict mode, a matching non-denied registry entry counts as registered,
+  even when a posture is `unspecified`.
+- Decision: official origin sources, manual 90-day review of positive
+  permissions, and no CI/runtime fetching. The later implementation must
+  deny stale or unspecified entries in strict mode. No code change now
+  because there are no production entries to enforce.
+- `npm run policy` -> PASS (6 checks, 0 findings).
+
+Risks/open questions: 90 days is a policy choice; validate it when the first
+production registry entry is introduced. The freshness enforcement is not
+implemented.
 
 ### PEF-01 — done (2026-12-07)
 
@@ -222,9 +263,14 @@ Files changed: `.agents/skills/dev-signals/SKILL.md`, `do-harness.toml`,
 - `do-harness verify --record --set verification --task 10 --output /tmp/do-sift-pef-04-task-10-verification.json` -> PASS (14 sensors).
 - `do-harness status --set verification --evidence /tmp/do-sift-pef-04-task-10-verification.json` -> stale (`inputs_changed_or_unknown`); rerunning verification to `/tmp/do-sift-pef-04-task-10-verification-fresh.json` -> PASS, with matching `do-harness status --set verification --evidence /tmp/do-sift-pef-04-task-10-verification-fresh.json` -> green/current. Recovery traces 6–8 recorded in session `pef-04-2026-12-09`; one intervening run was invalidated by a documentation edit (`inputs_changed_during_run`).
 
+- Fresh PR #264 readiness check: `gh pr view 264` reported OPEN/CLEAN and all 13
+  status checks SUCCESS, including `verify-gate`, Codacy, CodeQL, cross-platform
+  checks, analytics, and container smoke.
+- `title=$(gh pr view 264 --json title --jq .title) && gh pr merge 264 --repo d-oit/do-sift --squash --subject "$title"` -> PASS; merged 2026-12-09 10:13:18Z. Head `3233d32d898eae791ab57c881270725a991aaeb0`; squash merge commit `af7760d6b00b1f236dbbf64aac06ee1cd7df849e`.
+
 Risks/open questions: the warning remains advisory and covers only staged new
-`.ts` files; it does not prevent growth in existing files. Site-access
-freshness remains deferred.
+`.ts` files; it does not prevent growth in existing files. The site-access
+sensor remains deferred pending production registry entries; see PEF-05.
 
 ## Risks / open questions
 
@@ -240,5 +286,5 @@ freshness remains deferred.
   `evidence.verification.json` formats. Keep upstream output outside
   `.do-harness` with `--output`, then pass it to `do-harness status --evidence`;
   the default path overwrites the local receipt.
-- Site-access list freshness is deferred because an external source would
-  make an otherwise hermetic policy gate network-dependent.
+- Site-access freshness enforcement is deferred until a production registry
+  exists. PEF-05 records the source, 90-day review, and offline behavior.

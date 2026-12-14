@@ -4,6 +4,12 @@ import { FakeModelProvider } from "@do-sift/fake-providers";
 import { type Repositories } from "@do-sift/storage";
 import { createAnswerService, AnswerCancelledError } from "../src/index.js";
 import { QUESTION, client, repos, seedEvidence, makeDeps } from "./answer-support.js";
+class OversizedInputModel extends FakeModelProvider {
+  override estimateInputTokens(): number {
+    return 200;
+  }
+}
+
 describe("answer service (ANS-03)", () => {
   it("grounded path: validates citations, stores the answer, settles the budget", async () => {
     await seedEvidence();
@@ -103,7 +109,10 @@ describe("answer service (ANS-03)", () => {
     });
 
     const model = new FakeModelProvider();
-    await createAnswerService(makeDeps(model), { maxInputTokens: 400 }).answer({
+    await createAnswerService(makeDeps(model), {
+      maxInputTokens: 400,
+      maxOutputTokens: 64,
+    }).answer({
       ownerId: "owner-a",
       question: QUESTION,
     });
@@ -121,18 +130,55 @@ describe("answer service (ANS-03)", () => {
     );
     expect(roomy.calls[0]?.passageIds).toHaveLength(2);
 
-    // Full ~700-class reserve: prompt + 390 exceeds 400 → packed down to the
-    // floor of one passage; the reserved output budget is never eaten by
-    // prompt text. Different question than the roomy run: otherwise ANS-04's
-    // exact-answer cache serves run A's answer with zero model calls.
+    // A 350-token output reserve leaves room for one passage but not both.
+    // Different question than the roomy run: otherwise ANS-04's exact-answer
+    // cache serves run A's answer with zero model calls.
     const QUESTION_B = "how does the bm25 function rank?";
     const tight = new FakeModelProvider();
     await createAnswerService(makeDeps(tight), {
       maxInputTokens: 400,
-      maxOutputTokens: 390,
+      maxOutputTokens: 350,
     }).answer({ ownerId: "owner-a", question: QUESTION_B });
     expect(tight.calls[0]?.passageIds).toHaveLength(1);
-    expect(tight.calls[0]?.maxOutputTokens).toBe(390); // ceiling passed through
+    expect(tight.calls[0]?.maxOutputTokens).toBe(350); // ceiling passed through
+  });
+  it("returns evidence-only when no rendered passage fits, without reservation or cache reuse", async () => {
+    await seedEvidence();
+    const model = new OversizedInputModel();
+    const deps = makeDeps(model);
+    let auditCalls = 0;
+    deps.onSynthesis = () => {
+      auditCalls += 1;
+    };
+    const service = createAnswerService(deps, { maxInputTokens: 128, maxOutputTokens: 32 });
+
+    const outcome = await service.answer({ ownerId: "owner-a", question: QUESTION });
+    expect(outcome).toMatchObject({
+      degraded: true,
+      evidenceOnly: true,
+      degradationReason: "prompt-too-large",
+      cached: false,
+    });
+    expect(model.calls).toHaveLength(0);
+    expect(auditCalls).toBe(0);
+    const stored = await repos.answers.get("owner-a", outcome.answerId);
+    expect(stored?.cacheKey).toBeUndefined();
+    expect(stored?.blocks).toHaveLength(1);
+    const ledger = await client.execute(
+      "SELECT COUNT(*) AS n FROM usage_ledger WHERE owner_id = 'owner-a'",
+    );
+    expect(Number(ledger.rows[0]?.n)).toBe(0);
+
+    const repeated = await service.answer({ ownerId: "owner-a", question: QUESTION });
+    expect(repeated.cached).toBe(false);
+    expect(model.calls).toHaveLength(0);
+    const noBudgetModel = new OversizedInputModel();
+    const noBudgetOutcome = await createAnswerService(makeDeps(noBudgetModel, false), {
+      maxInputTokens: 128,
+      maxOutputTokens: 32,
+    }).answer({ ownerId: "owner-a", question: QUESTION });
+    expect(noBudgetOutcome.degradationReason).toBe("prompt-too-large");
+    expect(noBudgetModel.calls).toHaveLength(0);
   });
 
   it("keeps answers owner-scoped (cross-owner negative)", async () => {

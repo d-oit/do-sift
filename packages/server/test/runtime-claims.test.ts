@@ -72,6 +72,7 @@ describe("answer claim assessment", () => {
     const quotingModel = {
       name: "quoting-fake",
       modelId: "quoting-fake-1",
+      estimateInputTokens: () => 10,
       calls: [] as Array<{ question: string }>,
       async complete(request: { question: string; passages: Array<{ id: string; text: string }> }) {
         const [first] = request.passages;
@@ -113,6 +114,7 @@ describe("answer claim assessment", () => {
     const conflictingModel = {
       name: "conflicting-fake",
       modelId: "conflicting-fake-1",
+      estimateInputTokens: () => 10,
       calls: [] as Array<{ question: string }>,
       async complete(request: { question: string; passages: Array<{ id: string; text: string }> }) {
         const [first, second] = request.passages;

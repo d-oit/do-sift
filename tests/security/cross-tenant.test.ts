@@ -253,8 +253,8 @@ describe("budget and job isolation", () => {
     const jobId = await acmeQueue.enqueue(ACME_OWNER, "research", { question: QUESTION }, T0);
     expect(await globexQueue.leaseNext(ACME_OWNER, T0)).toBeUndefined();
     expect(await globexQueue.get(ACME_OWNER, jobId)).toBeUndefined();
-    await expect(globexQueue.complete(ACME_OWNER, jobId, T0)).rejects.toThrow(/completable/);
-    await expect(globexQueue.fail(ACME_OWNER, jobId, "nope", T0)).rejects.toThrow(/unknown job/);
+    await expect(globexQueue.complete(ACME_OWNER, jobId, 1, T0)).rejects.toThrow(/completable/);
+    await expect(globexQueue.fail(ACME_OWNER, jobId, 1, "nope", T0)).rejects.toThrow(/completable/);
 
     // The owning tenant still holds an untouched, queued job.
     const claimed = await acmeQueue.leaseNext(ACME_OWNER, T0);

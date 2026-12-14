@@ -68,6 +68,21 @@ cannot spend money because there is no model in the path.
    evidence-only output; never a second model call.
 6. Settle the ledger with actual usage and store the answer.
 
+## Job leases
+
+`JobQueue.leaseNext(ownerId, nowMs)` returns the claimed job with its
+`attempts` count. Workers must pass that attempt to
+`complete(ownerId, id, attempt, nowMs)` or
+`fail(ownerId, id, attempt, errorMessage, nowMs)`. These acknowledgements apply
+only to the matching active lease, and only while `nowMs` is strictly before
+`leaseUntil`; at the deadline the lease is expired and the old acknowledgement
+is rejected. Expired attempts at `maxAttempts` are dead-lettered with a bounded
+expiry reason before the next eligible job is claimed.
+
+Callers migrating from the prior signatures must retain the claimed job's
+`attempts` value and supply it when completing or failing. No schema migration
+is required.
+
 ## Where to go next
 
 - Adding a plugin: [contributing-guide.md](../contributing-guide.md)

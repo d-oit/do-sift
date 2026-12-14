@@ -9,6 +9,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { performance } from "node:perf_hooks";
 import { SignalSetName, type SensorResult, type SensorStatus } from "./schemas.js";
 import { DevHarnessError, sha256Hex } from "./store.js";
 
@@ -216,13 +217,13 @@ export type SensorRun = Omit<SensorResult, "outputSha256" | "outputTail"> & {
  */
 export function runSensor(def: SensorDef, repoRoot: string, opts?: RunSensorOptions): SensorRun {
   const timeoutMs = opts?.timeoutMs ?? DEFAULT_SENSOR_TIMEOUT_MS;
-  const start = Date.now();
+  const start = performance.now();
   const res = spawnSync(process.execPath, def.args, {
     cwd: repoRoot,
     timeout: timeoutMs,
     encoding: "utf8",
   });
-  const durationMs = Date.now() - start;
+  const durationMs = Math.round(performance.now() - start);
   const stdout = typeof res.stdout === "string" ? res.stdout : "";
   const stderr = typeof res.stderr === "string" ? res.stderr : "";
   const combined = stdout + stderr;

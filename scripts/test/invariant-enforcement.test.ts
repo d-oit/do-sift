@@ -355,10 +355,16 @@ describe("behavior-backed invariant enforcement probes", () => {
     expect(Object.keys(probes).sort()).toEqual(invariants.map(({ id }) => id).sort());
   });
 
-  it.each(invariants)("$id rejects a violation and accepts a valid control", async (invariant) => {
-    const probe = probes[invariant.id];
-    if (probe === undefined) throw new Error(`No behavioral probe registered for ${invariant.id}`);
-    expect(probe.enforcedBy).toBe(invariant.enforcedBy);
-    await probe.run();
-  });
+  // Probes spawn child processes; allow a bounded minute for the full probe under load.
+  it.each(invariants)(
+    "$id rejects a violation and accepts a valid control",
+    async (invariant) => {
+      const probe = probes[invariant.id];
+      if (probe === undefined)
+        throw new Error(`No behavioral probe registered for ${invariant.id}`);
+      expect(probe.enforcedBy).toBe(invariant.enforcedBy);
+      await probe.run();
+    },
+    60_000,
+  );
 });

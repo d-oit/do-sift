@@ -10,6 +10,7 @@
  */
 import type { Client } from "@libsql/client";
 import { assertTenantScope } from "@do-sift/contracts";
+import { parseIsoTimestamp, type ParsedTimestamp } from "./timestamps.js";
 
 export interface RetentionConfig {
   /**
@@ -90,18 +91,20 @@ export function calculateSafeCutoff(retentionDays: number, now: Date = new Date(
 }
 
 export function validateCutoffIso(beforeIso: string, now: Date = new Date()): string {
-  const parsed = Date.parse(beforeIso);
-  if (Number.isNaN(parsed)) {
+  let parsed: ParsedTimestamp;
+  try {
+    parsed = parseIsoTimestamp(beforeIso);
+  } catch {
     throw new Error(`cutoff is not a valid ISO timestamp (${beforeIso})`);
   }
-  const cutoffDate = new Date(parsed);
+  const cutoffDate = new Date(parsed.epochMs);
   const startOfToday = calculateStartOfTodayUtc(now);
   if (cutoffDate.getTime() > startOfToday.getTime()) {
     throw new Error(
       `cutoff (${beforeIso}) cannot cross into current UTC day (${startOfToday.toISOString()}) to preserve daily cap accounting`,
     );
   }
-  return cutoffDate.toISOString();
+  return parsed.iso;
 }
 
 export async function executeOwnerRetention(

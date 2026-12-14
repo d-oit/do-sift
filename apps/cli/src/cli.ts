@@ -15,6 +15,7 @@ import {
   CollectionsRepository,
   Repositories,
   executeOwnerRetention,
+  parseIsoTimestamp,
   pruneMemberChangeLog,
 } from "@do-sift/storage";
 import {
@@ -59,6 +60,13 @@ const USAGE = `usage: do-sift-cli <command> [options]
 Every data command takes --tenant (default: "${DEFAULT_TENANT_ID}") and scopes
 its queries by tenant_id as well as owner_id, so one tenant's owner id never
 reaches another tenant's rows (plan 035).
+
+Date-only bounds and cutoffs use UTC; --until YYYY-MM-DD includes that whole
+UTC day. Date-times require Z or a numeric ±HH:MM offset; timezone-less
+date-times are rejected. Fractional seconds are limited to milliseconds.
+Date-time form: YYYY-MM-DDTHH:mm:ss[.S|.SS|.SSS]Z or
+YYYY-MM-DDTHH:mm:ss[.S|.SS|.SSS]±HH:MM.
+Seconds must be 00–59; leap-second timestamps are rejected.
 `;
 
 const BOOLEAN_FLAGS = new Set([
@@ -217,15 +225,14 @@ function parseLimit(flags: Map<string, string>): number {
   return limit;
 }
 
-function parseTimestamp(flagName: string, value: string): string {
-  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-    return flagName === "until" ? `${value}T23:59:59.999Z` : `${value}T00:00:00.000Z`;
+function parseTimestamp(flagName: string, value: string) {
+  try {
+    return parseIsoTimestamp(value, flagName === "until" ? "end" : "start");
+  } catch {
+    throw new CliUsageError(
+      `--${flagName} must be YYYY-MM-DD or a valid timezone-qualified ISO timestamp (Z or ±HH:MM; up to milliseconds)`,
+    );
   }
-  const date = new Date(value);
-  if (isNaN(date.getTime())) {
-    throw new CliUsageError(`--${flagName} must be a valid YYYY-MM-DD or ISO 8601 date string`);
-  }
-  return value;
 }
 
 function parseStatus(rawStatus: string | undefined): string | undefined {
@@ -346,6 +353,9 @@ export async function runCli(argv: string[], deps: CliDeps): Promise<number> {
       const rawUntil = flags.get("until");
       const since = rawSince !== undefined ? parseTimestamp("since", rawSince) : undefined;
       const until = rawUntil !== undefined ? parseTimestamp("until", rawUntil) : undefined;
+      if (since !== undefined && until !== undefined && since.epochMs > until.epochMs) {
+        throw new CliUsageError("--since must be at or before --until");
+      }
       const statusFilter = parseStatus(flags.get("status"));
       const showQuestion = flags.get("show-question") === "true";
 
@@ -354,11 +364,15 @@ export async function runCli(argv: string[], deps: CliDeps): Promise<number> {
 
       if (since !== undefined) {
         conditions.push("r.created_at >= ?");
-        sqlArgs.push(since);
+        sqlArgs.push(since.iso);
+        if (since.epochMs % 1000 !== 0) {
+          conditions.push("r.created_at <> ?");
+          sqlArgs.push(since.wholeSecondIso);
+        }
       }
       if (until !== undefined) {
-        conditions.push("r.created_at <= ?");
-        sqlArgs.push(until);
+        conditions.push("(r.created_at <= ? OR r.created_at = ?)");
+        sqlArgs.push(until.iso, until.wholeSecondIso);
       }
       if (statusFilter !== undefined) {
         if (statusFilter === "completed") {
@@ -923,7 +937,7 @@ export async function runCli(argv: string[], deps: CliDeps): Promise<number> {
       }
 
       if (rawCutoff !== undefined) {
-        beforeIso = parseTimestamp("cutoff", rawCutoff);
+        beforeIso = parseTimestamp("cutoff", rawCutoff).iso;
       }
 
       const explicitDryRun = flags.get("dry-run") === "true";
@@ -1002,7 +1016,7 @@ export async function runCli(argv: string[], deps: CliDeps): Promise<number> {
       }
 
       if (rawCutoff !== undefined) {
-        beforeIso = parseTimestamp("cutoff", rawCutoff);
+        beforeIso = parseTimestamp("cutoff", rawCutoff).iso;
       }
 
       const explicitDryRun = flags.get("dry-run") === "true";

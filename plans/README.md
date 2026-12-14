@@ -24,14 +24,21 @@ see the [architecture index](../docs/architecture/README.md) and the
 
 ## Current queue
 
+- `099-check-timing-reliability.md` — SIG-01 done (2026-12-14): check durations use monotonic timing; invariant-probe outer budget is 60 seconds with child-process limits unchanged; feedback, full check, and upstream verification passed.
+- `098-job-lease-ack-safety-269.md` — JOB-01 done (2026-12-13, issue #269): dead-letter capped expired jobs, require attempt-scoped active-lease acknowledgements, document the breaking API; focused tests, feedback, task-scoped verification, and full check passed.
+- `097-cli-timestamp-validation-268.md` — CLI-01 done (2026-12-13, issue #268): strict dates and offsets, UTC normalization, instant-aware research filters, safe retention validation; focused tests and feedback/verification passed.
+- `096-sensor-duration-and-format-closeout.md` — DUR-01 done (2026-12-13): switched sensor timing to a monotonic clock, fixed the format strike and stale version test; first-party and task-scoped upstream feedback/verification passed.
+- `095-agent-skill-workflow.md` — AGD-01 done (2026-12-13): mandatory matching skills and rolling do-harness release guidance; first-party and task-scoped upstream gates passed.
+- `094-rendered-prompt-budget-267.md` — BUD-01 done (2026-12-13): rendered-input token budget enforced; prior format and verification blockers cleared, full gates pass.
+
 - `093-skill-catalog-253.md` — done (2026-12-09, issue #253): advisory large-file guidance in `implement-slice`, expanded dependency triage in `dependency-freshness`; skill validation and contributor discovery were already present.
 
 - `092-eslint-security-rule-parity.md` — done (2026-12-08, PR #263 merged as a4c4a9e): local ESLint applies Codacy’s filesystem-path security rule only to the release asset verifier and policy scanner; the policy walker skips symlinks.
 
 - `090-release-control-plane.md` — done (2026-12-08, PR #263 merged as a4c4a9e): exact-green-main automation, bot-owned PR reconciliation, idempotent candidate validation and release receipts; no tag or publication writes.
-- `089-policy-enforcement-254.md` — in-progress (issue #254): PEF-01/02/03 done; PEF-04 advisory implemented and verified locally, follow-up PR pending; site-access freshness deferred.
+- `089-policy-enforcement-254.md` — PEF-01–04 done (2026-12-09, issue #254, PR #264 squash-merged as af7760d); PEF-05 records first-party site-policy sources, 90-day manual review of positive entries, and offline-only freshness enforcement when a production registry exists.
 - `088-macos-ci-runner-demand.md` — done (2026-12-02, PR #244 merged as 2672c42): combined macOS fast verification and analytics coverage on one required runner; both suites and `verify-gate` strictness preserved, duplicate macOS runner request removed.
-- `087-do-harness-release-logic.md` — done (2026-12-02, PR #241 merged as 4fcf3da + #242 closeout as 78dc478): pinned do-harness v0.7.0 (checksum + attestation) and Node-adapted upstream release pipeline (VERSION pin, preflight, release-manager/notes, auto-release, release.yml resolve/preflight/checksums/notes; publish stays absent).
+- `087-do-harness-release-logic.md` — adoption done (2026-12-02, PR #241 merged as 4fcf3da + #242 closeout as 78dc478); HARN-06 maintenance done (2026-12-11): installed do-harness v0.11.0 and reclaimed 6.8 GB from npm cache.
 - `086-open-work-closeout.md` — done (2026-12-02 sweep, PR #240): 1 open GitHub issue (#221, owner-gated live re-measure, no agent action); plans 059–071 + 075 status lines flipped to done with merge refs (code already on main, docs-only); rebased over #238 (#224–#230 slices).
 - `085-mcp-2026-07-28-era-228.md` — done (2026-11-30, issue #228, PR #238 merged as 0a7ee19): ADR 0013 defers serving the MCP 2026-07-28 revision with a dated revisit (2027-06-30) and a dual-era landing shape; `docs/mcp-protocol-audit.md` now records implemented vs current upstream revision; `prepare-release` carries the spec-era staleness item.
 - `084-ci-evidence-artifacts-230.md` — done (2026-11-30, issue #230, PR #238 merged as 0a7ee19): `ci.yml` records verification-set receipts and uploads run evidence (verify log + `.do-harness/`, `if: always()`) plus a coverage summary on main pushes (`json-summary` reporter added); `release.yml`'s candidate artifact is now the full evidence bundle (candidate, image digest, SBOM, container scan report, coverage, release receipts); `feature_request.md` template added.
