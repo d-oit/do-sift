@@ -42,6 +42,25 @@ describe("cache keys", () => {
     expect(k1).not.toEqual(k3);
     expect(k1).toBe(buildCacheKey({ ...base, question: "does   X support Windows? " }));
   });
+
+  it("keeps evidence fingerprints ordered and distinct from their sorted set (#266)", () => {
+    const ordered = ["hash-a:passage-1", "hash-a:passage-2"];
+    const reordered = ["hash-a:passage-2", "hash-a:passage-1"];
+    const key = (fingerprints: string[]) =>
+      buildCacheKey({
+        ...base,
+        question: "does x support windows",
+        evidenceFingerprints: fingerprints,
+      });
+    expect(key(ordered)).not.toBe(key(reordered)); // pack order is key identity
+    expect(key(ordered)).toBe(key(["hash-a:passage-1", "hash-a:passage-2"]));
+    // passage identity survives dedup of the same content hash
+    expect(key(["hash-a:passage-1"])).not.toBe(key(["hash-a:passage-2"]));
+    // the output cap is a key input
+    expect(buildCacheKey({ ...base, question: "does x support windows", outputCap: 300 })).not.toBe(
+      buildCacheKey({ ...base, question: "does x support windows" }),
+    );
+  });
 });
 
 describe("budgets", () => {

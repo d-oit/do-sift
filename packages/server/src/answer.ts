@@ -55,18 +55,30 @@ export function createAnswerService(deps: AnswerServiceDeps, options: AnswerServ
     // invalidates them. (pr3: plan 070 quote; pr2: ANS-11 neutralized
     // JSON records; pr1: ANS-02 packing semantics.)
     promptRevision: options.revisions?.promptRevision ?? "pr4",
-    modelRevision: options.revisions?.modelRevision ?? "m0",
+    // issue #266: the key must distinguish model paths, so the default
+    // derives from the composed model identity instead of a static "m0";
+    // an explicit override (deployment revision) still wins.
+    modelRevision: options.revisions?.modelRevision ?? `${deps.model.name}/${deps.model.modelId}`,
   };
 
-  /** Cache key from the exact-answer inputs (D5); source versions are the
-   * retrieved documents' content hashes — new evidence = new answer. */
-  function cacheKeyFor(ownerId: string, question: string, sourceVersions: string[]): string {
+  /** Cache key from the exact-answer inputs (D5, issue #266): source versions
+   * are the retrieved documents' content hashes, evidence fingerprints keep
+   * packed passage identity in pack order, and the output cap joins because
+   * it shapes packing — new evidence or a new model = new answer. */
+  function cacheKeyFor(
+    ownerId: string,
+    question: string,
+    sourceVersions: string[],
+    evidenceFingerprints: string[],
+  ): string {
     return buildCacheKey({
       ownerId,
       question,
       mode: "answer",
       language: "en",
       sourceVersions,
+      evidenceFingerprints,
+      outputCap: maxOutputTokens,
       policyRevision: revisions.policyRevision,
       promptRevision: revisions.promptRevision,
       modelRevision: revisions.modelRevision,
@@ -185,7 +197,15 @@ export function createAnswerService(deps: AnswerServiceDeps, options: AnswerServ
       }
 
       const sourceVersions = [...new Set(retrieved.map((p) => p.contentHash))].sort();
-      const cacheKey = cacheKeyFor(task.ownerId, task.question, sourceVersions);
+      // issue #266: pack identity in pack order — `${contentHash}:${passageId}`
+      // survives dedup of same-document hashes and reordering of the pack.
+      const evidenceFingerprints = retrieved.map((p) => `${p.contentHash}:${p.passageId}`);
+      const cacheKey = cacheKeyFor(
+        task.ownerId,
+        task.question,
+        sourceVersions,
+        evidenceFingerprints,
+      );
       const basis =
         retrieved.length === 0
           ? undefined
@@ -198,6 +218,23 @@ export function createAnswerService(deps: AnswerServiceDeps, options: AnswerServ
       // ---- exact-answer cache: a hit reruns nothing (D5) ----
       const cached = await deps.repositories.answers.findByCacheKey(task.ownerId, cacheKey);
       if (cached) {
+        // issue #266: confirm the stored citations still resolve in scope
+        // before serving the receipt; retention may have removed evidence.
+        const citations = [...new Set(cached.blocks.flatMap((b) => b.citations))];
+        if (citations.length > 0) {
+          const existing = await deps.repositories.passages.existingIds(task.ownerId, citations);
+          if (!citations.every((id) => existing.has(id))) {
+            // invalid citations degrade to evidence-only output; no repair loop
+            return {
+              requestId: undefined,
+              answerId: cached.id,
+              cached: true,
+              degraded: true,
+              evidenceOnly: true,
+              degradationReason: "citation-invalid" as const,
+            };
+          }
+        }
         return {
           requestId: undefined,
           answerId: cached.id,

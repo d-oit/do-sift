@@ -118,5 +118,136 @@
       "modelRevision": "m1"
     },
     "expectSameKey": false
+  },
+  {
+    "name": "identical evidence fingerprints share a key",
+    "a": {
+      "ownerId": "o1",
+      "question": "q about ranking",
+      "mode": "answer",
+      "language": "en",
+      "sourceVersions": ["hash-aaaa0001"],
+      "policyRevision": "p1",
+      "promptRevision": "pr1",
+      "modelRevision": "m1",
+      "evidenceFingerprints": ["hash-aaaa0001:passage-1", "hash-aaaa0001:passage-2"]
+    },
+    "b": {
+      "ownerId": "o1",
+      "question": "q about ranking",
+      "mode": "answer",
+      "language": "en",
+      "sourceVersions": ["hash-aaaa0001"],
+      "policyRevision": "p1",
+      "promptRevision": "pr1",
+      "modelRevision": "m1",
+      "evidenceFingerprints": ["hash-aaaa0001:passage-1", "hash-aaaa0001:passage-2"]
+    },
+    "expectSameKey": true
+  },
+  {
+    "name": "reordered fingerprints change the key (#266)",
+    "a": {
+      "ownerId": "o1",
+      "question": "q about ranking",
+      "mode": "answer",
+      "language": "en",
+      "sourceVersions": ["hash-aaaa0001"],
+      "policyRevision": "p1",
+      "promptRevision": "pr1",
+      "modelRevision": "m1",
+      "evidenceFingerprints": ["hash-aaaa0001:passage-1", "hash-aaaa0001:passage-2"]
+    },
+    "b": {
+      "ownerId": "o1",
+      "question": "q about ranking",
+      "mode": "answer",
+      "language": "en",
+      "sourceVersions": ["hash-aaaa0001"],
+      "policyRevision": "p1",
+      "promptRevision": "pr1",
+      "modelRevision": "m1",
+      "evidenceFingerprints": ["hash-aaaa0001:passage-2", "hash-aaaa0001:passage-1"]
+    },
+    "expectSameKey": false
+  },
+  {
+    "name": "same document hash, different passage identity changes the key (#266)",
+    "a": {
+      "ownerId": "o1",
+      "question": "q about ranking",
+      "mode": "answer",
+      "language": "en",
+      "sourceVersions": ["hash-aaaa0001"],
+      "policyRevision": "p1",
+      "promptRevision": "pr1",
+      "modelRevision": "m1",
+      "evidenceFingerprints": ["hash-aaaa0001:passage-1"]
+    },
+    "b": {
+      "ownerId": "o1",
+      "question": "q about ranking",
+      "mode": "answer",
+      "language": "en",
+      "sourceVersions": ["hash-aaaa0001"],
+      "policyRevision": "p1",
+      "promptRevision": "pr1",
+      "modelRevision": "m1",
+      "evidenceFingerprints": ["hash-aaaa0001:passage-2"]
+    },
+    "expectSameKey": false
+  },
+  {
+    "name": "different model revision changes the key (#266)",
+    "a": {
+      "ownerId": "o1",
+      "question": "q about ranking",
+      "mode": "answer",
+      "language": "en",
+      "sourceVersions": ["hash-aaaa0001"],
+      "policyRevision": "p1",
+      "promptRevision": "pr1",
+      "modelRevision": "m1",
+      "evidenceFingerprints": ["hash-aaaa0001:passage-1"]
+    },
+    "b": {
+      "ownerId": "o1",
+      "question": "q about ranking",
+      "mode": "answer",
+      "language": "en",
+      "sourceVersions": ["hash-aaaa0001"],
+      "policyRevision": "p1",
+      "promptRevision": "pr1",
+      "modelRevision": "fake-model/fixture-2",
+      "evidenceFingerprints": ["hash-aaaa0001:passage-1"]
+    },
+    "expectSameKey": false
+  },
+  {
+    "name": "different output cap changes the key (#266)",
+    "a": {
+      "ownerId": "o1",
+      "question": "q about ranking",
+      "mode": "answer",
+      "language": "en",
+      "sourceVersions": ["hash-aaaa0001"],
+      "policyRevision": "p1",
+      "promptRevision": "pr1",
+      "modelRevision": "m1",
+      "evidenceFingerprints": ["hash-aaaa0001:passage-1"]
+    },
+    "b": {
+      "ownerId": "o1",
+      "question": "q about ranking",
+      "mode": "answer",
+      "language": "en",
+      "sourceVersions": ["hash-aaaa0001"],
+      "policyRevision": "p1",
+      "promptRevision": "pr1",
+      "modelRevision": "m1",
+      "evidenceFingerprints": ["hash-aaaa0001:passage-1"],
+      "outputCap": 300
+    },
+    "expectSameKey": false
   }
 ]

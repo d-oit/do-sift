@@ -60,7 +60,11 @@ cannot spend money because there is no model in the path.
 **Answer mode — exactly one bounded call.** See
 [ADR-0005](../decisions/0005-single-bounded-synthesis.md).
 
-1. Exact-answer cache lookup (owner + question + mode + source versions).
+1. Exact-answer cache lookup (owner + question + mode + source versions +
+   ordered packed-evidence fingerprints + output cap + model identity;
+   issue #266). A hit serves the stored receipt only after its citations
+   still resolve in scope; unresolved citations degrade to evidence-only
+   with no model call.
 2. Retrieve passages (bm25, or hybrid when an embedder is configured).
 3. Reserve budget in `usage_ledger` before the external call.
 4. One `model.complete` call.

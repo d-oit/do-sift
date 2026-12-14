@@ -384,6 +384,122 @@ describe("exact-answer cache (ANS-04, D5)", () => {
     expect(model.calls).toHaveLength(2);
   });
 
+  it("misses when the model identity changes, then repeats with zero calls (#266)", async () => {
+    await seedEvidence();
+    const first = new FakeModelProvider({ modelId: "fixture-1" });
+    const firstOutcome = await createAnswerService(makeDeps(first)).answer({
+      ownerId: "owner-a",
+      question: QUESTION,
+    });
+    expect(firstOutcome.cached).toBe(false);
+    expect(firstOutcome.usage?.model).toBe("fixture-1");
+
+    // same owner+question+evidence, different model: the cached receipt from
+    // fixture-1 must not serve (the key carries the model identity now).
+    const second = new FakeModelProvider({ modelId: "fixture-2" });
+    const secondOutcome = await createAnswerService(makeDeps(second)).answer({
+      ownerId: "owner-a",
+      question: QUESTION,
+    });
+    expect(secondOutcome.cached).toBe(false);
+    expect(second.calls).toHaveLength(1);
+    expect(secondOutcome.usage?.model).toBe("fixture-2");
+
+    const repeat = await createAnswerService(makeDeps(second)).answer({
+      ownerId: "owner-a",
+      question: QUESTION,
+    });
+    expect(repeat.cached).toBe(true);
+    expect(repeat.answerId).toBe(secondOutcome.answerId);
+    expect(second.calls).toHaveLength(1); // repeat made zero calls
+  });
+
+  it("misses when the packed evidence grows within one document, then repeats (#266)", async () => {
+    await seedEvidence(); // two passages, one document, one content hash
+    const tight = new FakeModelProvider();
+    const first = await createAnswerService(makeDeps(tight), { maxPassages: 1 }).answer({
+      ownerId: "owner-a",
+      question: QUESTION,
+    });
+    expect(first.cached).toBe(false);
+    expect(tight.calls[0]?.passageIds).toHaveLength(1);
+
+    // a larger pack over the SAME document changes the effective evidence
+    // even though the sorted content-hash set is identical
+    const wide = new FakeModelProvider();
+    const second = await createAnswerService(makeDeps(wide), { maxPassages: 2 }).answer({
+      ownerId: "owner-a",
+      question: QUESTION,
+    });
+    expect(second.cached).toBe(false);
+    expect(wide.calls).toHaveLength(1);
+    expect(wide.calls[0]?.passageIds).toHaveLength(2);
+
+    const repeat = await createAnswerService(makeDeps(wide), { maxPassages: 2 }).answer({
+      ownerId: "owner-a",
+      question: QUESTION,
+    });
+    expect(repeat.cached).toBe(true);
+    expect(repeat.answerId).toBe(second.answerId);
+    expect(wide.calls).toHaveLength(1); // repeat made zero calls
+  });
+
+  it("misses when a same-hash document appears at a different source URL (#266)", async () => {
+    await seedEvidence();
+    const model = new FakeModelProvider();
+    const svc = createAnswerService(makeDeps(model));
+    const first = await svc.answer({ ownerId: "owner-a", question: QUESTION });
+    expect(first.cached).toBe(false);
+
+    // identical content hash, different URL: a new document row with its own
+    // passages — the packed set (and its fingerprints) changed
+    const mirrorDocId = await repos.documents.insert({
+      ownerId: "owner-a",
+      canonicalUrl: "https://mirror.test/fts5",
+      originalUrl: "https://mirror.test/fts5",
+      contentHash: "hash-fts5-ranking-0001",
+      fetchedAt: "2026-09-10T00:00:00Z",
+      rawText: "FTS5 ranking",
+    });
+    await repos.passages.insert({
+      ownerId: "owner-a",
+      documentId: mirrorDocId,
+      excerpt: "The bm25 function weighs rarer terms more heavily in the ranking.",
+      extractionStatus: "ok",
+    });
+    const second = await svc.answer({ ownerId: "owner-a", question: QUESTION });
+    expect(second.cached).toBe(false); // packed evidence changed, hashes did not
+    expect(model.calls).toHaveLength(2);
+  });
+
+  it("degrades a cache hit whose citations no longer resolve, with zero model calls (#266)", async () => {
+    await seedEvidence();
+    const model = new FakeModelProvider();
+    const svc = createAnswerService(makeDeps(model));
+    const first = await svc.answer({ ownerId: "owner-a", question: QUESTION });
+    expect(first.cached).toBe(false);
+
+    const degeneratingRepos = Object.create(repos) as Repositories;
+    Object.assign(degeneratingRepos, {
+      passages: {
+        ...repos.passages,
+        existingIds: async () => new Set<string>(), // every citation dangles
+      },
+    });
+    const outcome = await createAnswerService({
+      ...makeDeps(model),
+      repositories: degeneratingRepos,
+    }).answer({ ownerId: "owner-a", question: QUESTION });
+    expect(outcome).toMatchObject({
+      degraded: true,
+      evidenceOnly: true,
+      degradationReason: "citation-invalid",
+      cached: true, // nothing re-ran
+    });
+    expect(outcome.usage).toBeUndefined();
+    expect(model.calls).toHaveLength(1); // no synthesis on the degraded hit
+  });
+
   it("misses when promptRevision changes (ANS-11 framing = new prompt, ANS-12)", async () => {
     await seedEvidence();
     // Rows cached under the pre-ANS-11 prompt revision must never serve.
