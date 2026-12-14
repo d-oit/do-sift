@@ -40,6 +40,15 @@ function validDate(year: number, month: number, day: number): boolean {
   return month >= 1 && month <= 12 && day >= 1 && day <= daysInMonth(year, month);
 }
 
+/**
+ * Read one capture group. Returns `string | undefined` regardless of the
+ * compiler's index-access or regex-group typing, so callers' presence checks
+ * stay meaningful under every tsconfig (issue-free under Codacy's engine).
+ */
+function group(match: RegExpExecArray, index: number): string | undefined {
+  return match[index];
+}
+
 function parsedInstant(
   year: number,
   month: number,
@@ -96,20 +105,18 @@ export function parseIsoTimestamp(
   }
 
   const fractionMatch = DATE_TIME_FRACTION.exec(value);
-  // explicit unions so the guards below are meaningful under every tsconfig
-  // (with or without noUncheckedIndexedAccess)
   let match: RegExpExecArray;
   let fraction: string | undefined;
   let zoneRaw: string | undefined;
   if (fractionMatch !== null) {
     match = fractionMatch;
-    fraction = fractionMatch[7];
-    zoneRaw = fractionMatch[8];
+    fraction = group(fractionMatch, 7);
+    zoneRaw = group(fractionMatch, 8);
   } else {
     const wholeMatch = DATE_TIME_WHOLE.exec(value);
     if (wholeMatch === null) throw new RangeError("invalid timestamp syntax");
     match = wholeMatch;
-    zoneRaw = wholeMatch[7];
+    zoneRaw = group(wholeMatch, 7);
   }
   if (zoneRaw === undefined) throw new RangeError("invalid timestamp syntax");
   const zone = zoneRaw;
