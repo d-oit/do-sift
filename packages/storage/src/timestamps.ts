@@ -12,11 +12,12 @@ export type DateOnlyEdge = "start" | "end";
 const DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/;
 // Two shapes instead of one optional fraction group: a quantified group
 // inside an optional group trips bounded-backtracking safety analysis
-// (Codacy detect-unsafe-regex) even though this pattern is linear.
+// (Codacy detect-unsafe-regex) even though this pattern is linear. Named
+// groups keep presence checks meaningful under every typechecker.
 const DATE_TIME_FRACTION =
-  /^(\d{4})-(\d{2})-(\d{2})[Tt](\d{2}):(\d{2}):(\d{2})\.(\d{1,3})([Zz]|[+-]\d{2}:\d{2})$/;
+  /^(?<year>\d{4})-(?<month>\d{2})-(?<day>\d{2})[Tt](?<hour>\d{2}):(?<minute>\d{2}):(?<second>\d{2})\.(?<fraction>\d{1,3})(?<zone>[Zz]|[+-]\d{2}:\d{2})$/;
 const DATE_TIME_WHOLE =
-  /^(\d{4})-(\d{2})-(\d{2})[Tt](\d{2}):(\d{2}):(\d{2})([Zz]|[+-]\d{2}:\d{2})$/;
+  /^(?<year>\d{4})-(?<month>\d{2})-(?<day>\d{2})[Tt](?<hour>\d{2}):(?<minute>\d{2}):(?<second>\d{2})(?<zone>[Zz]|[+-]\d{2}:\d{2})$/;
 
 function isLeapYear(year: number): boolean {
   return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
@@ -38,15 +39,6 @@ function daysInMonth(year: number, month: number): number {
 
 function validDate(year: number, month: number, day: number): boolean {
   return month >= 1 && month <= 12 && day >= 1 && day <= daysInMonth(year, month);
-}
-
-/**
- * Read one capture group. Returns `string | undefined` regardless of the
- * compiler's index-access or regex-group typing, so callers' presence checks
- * stay meaningful under every tsconfig (issue-free under Codacy's engine).
- */
-function group(match: RegExpExecArray, index: number): string | undefined {
-  return match[index];
 }
 
 function parsedInstant(
@@ -105,29 +97,20 @@ export function parseIsoTimestamp(
   }
 
   const fractionMatch = DATE_TIME_FRACTION.exec(value);
-  let match: RegExpExecArray;
-  let fraction: string | undefined;
-  let zoneRaw: string | undefined;
-  if (fractionMatch !== null) {
-    match = fractionMatch;
-    fraction = group(fractionMatch, 7);
-    zoneRaw = group(fractionMatch, 8);
-  } else {
-    const wholeMatch = DATE_TIME_WHOLE.exec(value);
-    if (wholeMatch === null) throw new RangeError("invalid timestamp syntax");
-    match = wholeMatch;
-    zoneRaw = group(wholeMatch, 7);
-  }
-  if (zoneRaw === undefined) throw new RangeError("invalid timestamp syntax");
-  const zone = zoneRaw;
+  const match = fractionMatch ?? DATE_TIME_WHOLE.exec(value);
+  if (match === null) throw new RangeError("invalid timestamp syntax");
+  const groups = match.groups;
+  const zone = groups?.zone;
+  if (zone === undefined) throw new RangeError("invalid timestamp syntax");
+  const fraction = groups?.fraction;
   const millisecond = fraction === undefined ? 0 : Number(fraction.padEnd(3, "0"));
 
-  const year = Number(match[1]);
-  const month = Number(match[2]);
-  const day = Number(match[3]);
-  const hour = Number(match[4]);
-  const minute = Number(match[5]);
-  const second = Number(match[6]);
+  const year = Number(groups?.year);
+  const month = Number(groups?.month);
+  const day = Number(groups?.day);
+  const hour = Number(groups?.hour);
+  const minute = Number(groups?.minute);
+  const second = Number(groups?.second);
   if (!validDate(year, month, day) || hour > 23 || minute > 59 || second > 59) {
     throw new RangeError("invalid calendar or time component");
   }
