@@ -15,6 +15,7 @@
 import { createClient, type Client } from "@libsql/client";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
+  estimateTokens,
   EvidenceId,
   frameEvidenceLine,
   suspectEvidenceMarkers,
@@ -89,6 +90,19 @@ class FrameReadingModel implements ModelProvider {
   readonly modelId = "stub-1";
   calls: SynthesisRequest[] = [];
   constructor(private readonly citeForged = false) {}
+  estimateInputTokens(request: SynthesisRequest): number {
+    const body = buildChatBody(request, {
+      model: this.modelId,
+      schemaName: "grounded_answer",
+      mode: "strict",
+    });
+    return estimateTokens(
+      JSON.stringify({
+        messages: body.messages,
+        response_format: body.response_format,
+      }) ?? "",
+    );
+  }
   async complete(request: SynthesisRequest): Promise<DraftAnswer> {
     this.calls.push(request);
     const body = buildChatBody(request, {

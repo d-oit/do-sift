@@ -49,8 +49,8 @@ export interface AnswerSuspectEvent {
 export interface AnswerDegradedEvent {
   type: "answer.degraded";
   requestId: string;
-  /** No evidence, unresolved model citations, or the model provider failed. */
-  reason: "no-evidence" | "citation-invalid" | "model-failed";
+  /** No evidence, unresolved citations, model failure, or prompt over the input cap. */
+  reason: "no-evidence" | "citation-invalid" | "model-failed" | "prompt-too-large";
 }
 export type OperationalEvent = HttpRequestEvent | AnswerSuspectEvent | AnswerDegradedEvent;
 /**
@@ -372,7 +372,8 @@ export interface AnswerHttpResponse {
    * grounded answers (and on cache hits, which are only grounded or
    * no-evidence).
    */
-  degradationReason?: "no-evidence" | "citation-invalid" | "model-failed" | undefined;
+  degradationReason?:
+    "no-evidence" | "citation-invalid" | "model-failed" | "prompt-too-large" | undefined;
   blocks: Array<{
     kind: "paragraph" | "list" | "caveat";
     text: string;

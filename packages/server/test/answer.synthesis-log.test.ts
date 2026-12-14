@@ -213,6 +213,7 @@ describe("AnswerServiceDeps.onSynthesis", () => {
       model: {
         name: "flaky",
         modelId: "flaky-model",
+        estimateInputTokens: () => 10,
         complete: async () => {
           throw Object.assign(new Error("upstream said no"), { kind: "rate-limited" });
         },

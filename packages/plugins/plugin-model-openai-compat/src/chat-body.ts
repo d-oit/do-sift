@@ -1,5 +1,6 @@
 /** The single bounded OpenAI-shaped request body: grounded-answer schema, token caps, and message assembly. */
 import {
+  estimateTokens,
   frameEvidenceLine,
   neutralizeEvidenceText,
   type SynthesisRequest as SynthesisRequestT,
@@ -96,4 +97,12 @@ export function buildChatBody(
 }
 export function nonNegativeInt(value: unknown): number | undefined {
   return typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : undefined;
+}
+export function estimateChatBodyInputTokens(body: Record<string, unknown>): number {
+  return estimateTokens(
+    JSON.stringify({
+      messages: body.messages,
+      response_format: body.response_format,
+    }) ?? "",
+  );
 }

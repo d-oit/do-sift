@@ -7,7 +7,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   OUTPUT_TAIL_LIMIT,
   SENSOR_DEFS,
@@ -247,6 +247,18 @@ describe("runSensor", () => {
     expect(run.outputSha256).toBe(sha256Hex(""));
     expect(run.outputTail).toBe("");
     expect(run.durationMs).toBeGreaterThanOrEqual(0);
+  });
+
+  it("measures duration independently of wall-clock changes", () => {
+    const now = vi.spyOn(Date, "now").mockReturnValueOnce(100).mockReturnValueOnce(99);
+    try {
+      const run = runSensor(okDef("clock-shift"), cwd);
+      expect(Number.isInteger(run.durationMs)).toBe(true);
+      expect(run.durationMs).toBeGreaterThanOrEqual(0);
+      expect(now).not.toHaveBeenCalled();
+    } finally {
+      now.mockRestore();
+    }
   });
 
   it("maps a non-zero exit to fail with the exit code as returned", () => {

@@ -1,7 +1,7 @@
 /** Response handling, contract drift, adversarial evidence framing, network capability, kernel round-trip, and the output token cap (ANS-11, #57, #58). */
 import { describe, expect, it } from "vitest";
 import { Kernel } from "@do-sift/kernel";
-import { type SynthesisRequest, neutralizeEvidenceText } from "@do-sift/contracts";
+import { estimateTokens, type SynthesisRequest, neutralizeEvidenceText } from "@do-sift/contracts";
 import manifestJson from "../plugin.json" with { type: "json" };
 import {
   DRAFT_BLOCKS_JSON_SCHEMA,
@@ -42,7 +42,7 @@ describe("response handling", () => {
     const draft = await plugin.complete(request());
     expect(draft.usage.estimated).toBe(true);
     expect(draft.usage.model).toBe("probe-model");
-    expect(draft.usage.inputTokens).toBeGreaterThan(0);
+    expect(draft.usage.inputTokens).toBe(plugin.estimateInputTokens(request()));
   });
 
   it("maps 429 to rate-limited without retrying (one POST total)", async () => {
@@ -119,6 +119,33 @@ describe("contract drift guards", () => {
     });
     expect(body.max_tokens).toBe(700);
     expect(JSON.stringify(body)).not.toContain('"tools"');
+  });
+  it("sizes the same rendered messages, escaping, follow-ups, and schema used by dispatch", async () => {
+    const enriched = request({
+      question: "¿Cómo funciona el ranking?",
+      passages: [{ id: "ev-1", text: '{"quoted":"猫"}\nβeta' }],
+      followUps: ["Compare the quoted term."],
+    });
+    const strict = await activated(baseConfig(), depsWith([], [completionEnvelope(GOOD_CONTENT)]));
+    const strictBody = buildChatBody(enriched, {
+      model: "probe-model",
+      schemaName: "grounded_answer",
+      mode: "strict",
+    });
+    expect(strict.estimateInputTokens(enriched)).toBe(
+      estimateTokens(
+        JSON.stringify({
+          messages: strictBody.messages,
+          response_format: strictBody.response_format,
+        }),
+      ),
+    );
+
+    const json = await activated(
+      baseConfig({ responseFormat: "json" }),
+      depsWith([], [completionEnvelope(GOOD_CONTENT)]),
+    );
+    expect(json.estimateInputTokens(enriched)).toBeLessThan(strict.estimateInputTokens(enriched));
   });
 });
 

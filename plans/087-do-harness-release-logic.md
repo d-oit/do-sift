@@ -1,6 +1,6 @@
 # Plan 087 — do-harness CLI + release logic adoption
 
-Status: done (2026-12-02). Adopted pinned do-harness CLI v0.7.0 and ported the upstream release pipeline (d-o-hub/do-harness docs/releasing.md,
+Status: adoption complete (2026-12-02); maintenance HARN-06 complete (2026-12-11). Adopted do-harness and ported the upstream release pipeline (d-o-hub/do-harness docs/releasing.md,
 docs/adoption.md "Releasing") to the Node stack. No publishing; publish job
 stays absent per AGENTS.md approval boundaries.
 
@@ -13,6 +13,7 @@ stays absent per AGENTS.md approval boundaries.
 | HARN-03 | `scripts/release-manager.sh` (status/next/prepare/eligible, next_version bump policy, held-rename) + `scripts/release-notes.sh` (seed/compose/check) + `.github/release.yml` + template + `plans/RELEASING.md` | `release`                 | done (`next` → pending/0.1.0, no tag yet; notes seed/check pass)                                    |
 | HARN-04 | `auto-release.yml` (derive → release PR → tag on merge) + `release.yml` upgrade (resolve/preflight/build/checksums/notes; publish still absent)                                                                | `policy`                  | done (YAML valid; publish job stays absent per AGENTS.md)                                           |
 | HARN-05 | AGENTS.md pin v0.7.0 + `docs/release.md` pointer; full `verification` + `release` sets green, PR with CI green incl. Codacy                                                                                    | `verification`, `release` | done (upstream task 4 recorded; PR #241 merged as 4fcf3da, 15/15 checks incl. Codacy + verify-gate) |
+| HARN-06 | Update installed do-harness to latest upstream release and reclaim safe package-cache space                                                                                                                    | `do-harness version`      | done (0.11.0; npm cache reduced 9.6G → 2.8G)                                                        |
 
 ## Conventions (upstream parity, Node-adapted)
 
@@ -25,4 +26,16 @@ stays absent per AGENTS.md approval boundaries.
 ## Evidence
 
 - `do-harness version`: 0.7.0 (606df20 2026-11-30), installer checksum OK, `gh attestation verify` exit 0.
-- Commands + results appended on close; risks in plans/risks.md if new.
+- HARN-06 evidence appended below; earlier lines record adoption evidence.
+
+### HARN-06 evidence — 2026-12-11
+
+Files: `plans/087-do-harness-release-logic.md`, `plans/README.md`
+Commands:
+
+- `gh api repos/d-o-hub/do-harness/releases/latest --jq '{tag_name, published_at, html_url, asset: [.assets[] | select(.name | contains("x86_64-unknown-linux")) | {name, size, digest, browser_download_url}]}'` → latest `v0.11.0`, published 2026-12-11; Linux x86_64 asset digest `sha256:9c6d2e5c2caebccc6ddc64598dba8d1d6e9c2dad248ce84b816f8ae154e16fad`.
+- `RUSTUP_TOOLCHAIN=1.99.0-x86_64-unknown-linux-gnu cargo install do-harness --version 0.11.0 --locked --root "$HOME/.local" --force` → installed v0.11.0 at `~/.local/bin`.
+- `do-harness --version` → `do-harness 0.11.0`.
+- `npm cache clean --force` → pass; `~/.npm` reduced from 9.6G to 2.8G; `df -h "$HOME"` changed from 224G used / 733G available to 217G used / 740G available.
+  Risks/open questions: npm cache is regenerable; cleared package content may need redownloading.
+  Status: done

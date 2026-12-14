@@ -80,7 +80,8 @@ export interface AnswerTask {
   ownerId: string;
   question: string;
 }
-export type DegradationReason = "no-evidence" | "citation-invalid" | "model-failed";
+export type DegradationReason =
+  "no-evidence" | "citation-invalid" | "model-failed" | "prompt-too-large";
 export interface UsageReconciliation {
   overrun: boolean;
   deltaInput: number;

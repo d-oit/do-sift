@@ -58,6 +58,8 @@ export type DraftAnswer = z.infer<typeof DraftAnswer>;
 export interface ModelProvider {
   readonly name: string;
   readonly modelId: string;
+  /** Conservative estimate of the input tokens for the provider's rendered request. */
+  estimateInputTokens(request: SynthesisRequest): number;
   complete(request: SynthesisRequest, signal?: AbortSignal): Promise<DraftAnswer>;
 }
 

@@ -19,6 +19,7 @@ import {
   DEFAULT_MAX_OUTPUT_TOKENS,
   MAX_OUTPUT_TOKENS_CEILING,
   buildChatBody,
+  estimateChatBodyInputTokens,
   nonNegativeInt,
 } from "./chat-body.js";
 import { parseBaseURL } from "./base-url.js";
@@ -41,6 +42,7 @@ export interface OpenAICompatModelInstance extends PluginInstance {
   readonly name: string;
   complete(request: SynthesisRequestT, signal?: AbortSignal): Promise<DraftAnswerT>;
   readonly modelId: string;
+  estimateInputTokens(request: SynthesisRequestT): number;
 }
 
 export function createOpenAICompatModel(
@@ -55,12 +57,19 @@ export function createOpenAICompatModel(
   let schemaName = "grounded_answer";
   let maxOutputTokens = DEFAULT_MAX_OUTPUT_TOKENS;
   let activated = false;
+  const estimateRequestInputTokens = (request: SynthesisRequestT): number => {
+    const req = SynthesisRequest.parse(request);
+    return estimateChatBodyInputTokens(
+      buildChatBody(req, { model: modelId, schemaName, mode, maxOutputTokens }),
+    );
+  };
 
   return {
     name: "openai-compat",
     get modelId() {
       return modelId;
     },
+    estimateInputTokens: estimateRequestInputTokens,
 
     async activate(context) {
       const cfg = context.config as OpenAICompatModelConfig;
@@ -237,9 +246,7 @@ export function createOpenAICompatModel(
       const usage =
         promptTokens === undefined || completionTokens === undefined
           ? {
-              inputTokens: estimateTokens(
-                [req.question, ...req.passages.map((p) => p.text), ...req.followUps].join(" "),
-              ),
+              inputTokens: estimateRequestInputTokens(req),
               outputTokens: estimateTokens(content),
               model: modelId,
               estimated: true,

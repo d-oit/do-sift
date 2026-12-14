@@ -348,6 +348,7 @@ export const TENANT_SCOPE_MANIFEST: TenantScopeManifest = {
         "storage.loadMigrations",
         "storage.rrfFuse",
         "storage.synthesisCostMicroUsd",
+        "storage.parseIsoTimestamp",
         "storage.validateCutoffIso",
         "storage.validateMemberChangeRetentionDays",
         "storage.validateVector",

@@ -71,6 +71,7 @@ function jobFromRow(row: Row): JobRecord {
 }
 
 const iso = (ms: number): string => new Date(ms).toISOString();
+const LEASE_EXPIRY_REASON = "lease expired at max attempts";
 
 export class JobQueue {
   private get maxAttempts(): number {
@@ -108,33 +109,41 @@ export class JobQueue {
 
   /**
    * Claim the oldest runnable job for this owner: 'queued', or 'leased'
-   * whose lease has expired (crash recovery). Runs claim + bookkeeping in
-   * one write transaction; concurrent claimants can never both win.
+   * whose lease has expired. Jobs at the attempt cap are dead-lettered before
+   * selecting the next eligible job. Expiration is inclusive at lease_until.
+   * The write transaction keeps expiry bookkeeping and claiming atomic.
    */
   async leaseNext(ownerId: string, nowMs: number): Promise<JobRecord | undefined> {
     const tx = await this.client.transaction("write");
     try {
       const now = iso(nowMs);
+      await tx.execute({
+        sql: `UPDATE jobs SET status = 'dead', lease_until = NULL, last_error = ?, updated_at = ?
+              WHERE tenant_id = ? AND owner_id = ? AND status = 'leased'
+                AND lease_until IS NOT NULL AND lease_until <= ? AND attempts >= ?`,
+        args: [LEASE_EXPIRY_REASON, now, this.tenantId, ownerId, now, this.maxAttempts],
+      });
       const candidate = await tx.execute({
         sql: `SELECT id FROM jobs
-              WHERE tenant_id = ? AND owner_id = ?
+              WHERE tenant_id = ? AND owner_id = ? AND attempts < ?
                 AND (status = 'queued'
-                  OR (status = 'leased' AND lease_until IS NOT NULL AND lease_until < ?))
+                  OR (status = 'leased' AND lease_until IS NOT NULL AND lease_until <= ?))
               ORDER BY created_at
               LIMIT 1`,
-        args: [this.tenantId, ownerId, now],
+        args: [this.tenantId, ownerId, this.maxAttempts, now],
       });
       const id = candidate.rows[0] ? String(candidate.rows[0].id) : undefined;
       if (id === undefined) {
         await tx.commit();
         return undefined;
       }
+      const leaseUntil = iso(nowMs + this.leaseMs);
       const claimed = await tx.execute({
         sql: `UPDATE jobs SET status = 'leased', attempts = attempts + 1, lease_until = ?, updated_at = ?
-              WHERE id = ? AND owner_id = ? AND tenant_id = ?
+              WHERE id = ? AND owner_id = ? AND tenant_id = ? AND attempts < ?
                 AND (status = 'queued'
-                  OR (status = 'leased' AND lease_until IS NOT NULL AND lease_until < ?))`,
-        args: [iso(nowMs + this.leaseMs), now, id, ownerId, this.tenantId, now],
+                  OR (status = 'leased' AND lease_until IS NOT NULL AND lease_until <= ?))`,
+        args: [leaseUntil, now, id, ownerId, this.tenantId, this.maxAttempts, now],
       });
       if (claimed.rowsAffected === 0) {
         await tx.commit();
@@ -153,12 +162,14 @@ export class JobQueue {
     }
   }
 
-  /** Mark a leased (or queued) job done. Refuses unknown/foreign jobs. */
-  async complete(ownerId: string, id: string, nowMs: number): Promise<void> {
+  /** Complete only the active, unexpired lease identified by its attempt. */
+  async complete(ownerId: string, id: string, attempt: number, nowMs: number): Promise<void> {
+    const now = iso(nowMs);
     const res = await this.client.execute({
       sql: `UPDATE jobs SET status = 'done', lease_until = NULL, updated_at = ?
-            WHERE id = ? AND owner_id = ? AND tenant_id = ? AND status IN ('queued', 'leased')`,
-      args: [iso(nowMs), id, ownerId, this.tenantId],
+            WHERE id = ? AND owner_id = ? AND tenant_id = ? AND status = 'leased'
+              AND attempts = ? AND lease_until IS NOT NULL AND lease_until > ?`,
+      args: [now, id, ownerId, this.tenantId, attempt, now],
     });
     if (res.rowsAffected === 0) {
       throw new JobQueueError(`job ${id} is not completable for owner ${ownerId}`);
@@ -166,40 +177,28 @@ export class JobQueue {
   }
 
   /**
-   * Report a failed attempt. Requeues with the error recorded while
-   * attempts remain; dead-letters otherwise. Returns the outcome.
+   * Fail the active, unexpired lease identified by its attempt. Requeues while
+   * attempts remain; the attempt at maxAttempts is dead-lettered.
    */
   async fail(
     ownerId: string,
     id: string,
+    attempt: number,
     errorMessage: string,
     nowMs: number,
   ): Promise<"requeued" | "dead"> {
-    const tx = await this.client.transaction("write");
-    try {
-      const current = await tx.execute({
-        sql: "SELECT status, attempts FROM jobs WHERE id = ? AND owner_id = ? AND tenant_id = ?",
-        args: [id, ownerId, this.tenantId],
-      });
-      const row = current.rows[0];
-      if (!row) throw new JobQueueError(`unknown job ${id} for owner ${ownerId}`);
-      const status = String(row.status);
-      if (status !== "queued" && status !== "leased") {
-        throw new JobQueueError(`job ${id} is ${status}; only queued/leased jobs can fail`);
-      }
-      const attempts = Number(row.attempts);
-      const dead = attempts >= this.maxAttempts;
-      await tx.execute({
-        sql: `UPDATE jobs SET status = ?, lease_until = NULL, last_error = ?, updated_at = ?
-              WHERE id = ? AND owner_id = ? AND tenant_id = ?`,
-        args: [dead ? "dead" : "queued", errorMessage, iso(nowMs), id, ownerId, this.tenantId],
-      });
-      await tx.commit();
-      return dead ? "dead" : "requeued";
-    } catch (e) {
-      await tx.rollback().catch(() => {});
-      throw e;
+    const now = iso(nowMs);
+    const dead = attempt >= this.maxAttempts;
+    const res = await this.client.execute({
+      sql: `UPDATE jobs SET status = ?, lease_until = NULL, last_error = ?, updated_at = ?
+            WHERE id = ? AND owner_id = ? AND tenant_id = ? AND status = 'leased'
+              AND attempts = ? AND lease_until IS NOT NULL AND lease_until > ?`,
+      args: [dead ? "dead" : "queued", errorMessage, now, id, ownerId, this.tenantId, attempt, now],
+    });
+    if (res.rowsAffected === 0) {
+      throw new JobQueueError(`job ${id} is not completable for owner ${ownerId}`);
     }
+    return dead ? "dead" : "requeued";
   }
 
   async get(ownerId: string, id: string): Promise<JobRecord | undefined> {

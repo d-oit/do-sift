@@ -134,6 +134,12 @@ export class FakeModelProvider implements ModelProvider {
 
   private readonly usageOverride: { inputTokens: number; outputTokens: number } | undefined;
 
+  estimateInputTokens(request: SynthesisRequest): number {
+    return estimateTokens(
+      [request.question, ...request.passages.map((p) => p.text), ...request.followUps].join(" "),
+    );
+  }
+
   async complete(request: SynthesisRequest, signal?: AbortSignal): Promise<DraftAnswer> {
     assertNotAborted(signal);
     // A failing provider attempt is still an attempt: record it before the
@@ -172,11 +178,7 @@ export class FakeModelProvider implements ModelProvider {
       usage: this.usageOverride
         ? { ...this.usageOverride, model: this.modelId, estimated: false }
         : {
-            inputTokens: estimateTokens(
-              [request.question, ...request.passages.map((p) => p.text), ...request.followUps].join(
-                " ",
-              ),
-            ),
+            inputTokens: this.estimateInputTokens(request),
             outputTokens: estimateTokens(text),
             model: this.modelId,
             estimated: true,

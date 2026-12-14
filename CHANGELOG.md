@@ -8,12 +8,39 @@ with an explicit 0.x compatibility policy (minor = breaking, patch = safe).
 
 ### Added
 
+- Job lease retry and acknowledgement safety (issue #269, plan 098): expired
+  jobs at `maxAttempts` are dead-lettered before another eligible job is
+  claimed; `complete` and `fail` now require the claimed attempt and atomically
+  reject stale, expired, repeated, or cross-owner acknowledgements. The API
+  migration and inclusive lease-deadline semantics are documented in
+  `docs/architecture/README.md`.
+
+- Verification timing reliability (plan 099): check-runner durations now use
+  monotonic high-resolution time, avoiding negative values after wall-clock
+  corrections. Invariant probes keep 30-second child-process limits with a
+  60-second outer test budget.
+
+- CLI timestamp validation (issue #268, plan 097): research bounds and
+  retention cutoffs now strictly validate calendar dates and offsets, normalize
+  to UTC instants, reject timezone-less date-times and reversed ranges, and
+  preserve inclusive UTC date-only bounds. Invalid confirmed cutoffs stop
+  before database queries or mutations.
+
+- Rendered-prompt budget enforcement (issue #267, plan 094): answer packing
+  and reservation now use the same provider-rendered input estimate as dispatch,
+  including message framing and schema overhead. If no passage fits, the answer
+  returns the highest-ranked stored evidence without a synthesis call,
+  reservation, cache entry, or false synthesis receipt. Missing provider usage
+  uses the same rendered estimate; actual provider usage remains authoritative.
+
 - CI failure triage (issues #181/#183, plan 075): an advisory six-category
   failure classifier (`scripts/ci-diagnostics.ts`) plus a triage policy in
   `docs/ci-failure-triage.md` — deterministic test failures are never retried
   into a pass, and every other class names its next action — and a
   `deps`-sensor regression guard that fails any Dockerfile stage running
-  `npm ci`/`npm install` without the canonical `.npmrc` in that stage.- Analytics benchmark closeout (issue #154, plan 057): the offline analytics
+  `npm ci`/`npm install` without the canonical `.npmrc` in that stage.
+
+- Analytics benchmark closeout (issue #154, plan 057): the offline analytics
   benchmark harness now reports cold and warm query timing with p50/p95 and
   run-to-run variance (`--runs`), on-disk storage size (`--disk`/`--disk-only`),
   and full environment metadata (CPU model, total RAM, libSQL version), and

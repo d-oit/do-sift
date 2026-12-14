@@ -137,6 +137,13 @@ describe("calculateStartOfTodayUtc and calculateSafeCutoff", () => {
     );
     // Malformed date
     expect(() => validateCutoffIso("invalid-date", FIXED_NOW)).toThrow(/not a valid ISO timestamp/);
+    expect(validateCutoffIso("2026-06-30T02:00:00+02:00", FIXED_NOW)).toBe(
+      "2026-06-30T00:00:00.000Z",
+    );
+    expect(() => validateCutoffIso("2026-02-31", FIXED_NOW)).toThrow(/not a valid ISO timestamp/);
+    expect(() => validateCutoffIso("2026-06-30T00:00:00", FIXED_NOW)).toThrow(
+      /not a valid ISO timestamp/,
+    );
   });
 });
 

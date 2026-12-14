@@ -58,6 +58,12 @@ describe("routing", () => {
     expect(router.selectedProvider).toBe("fixture-free");
     expect(draft.blocks[0]?.citations).toEqual(["ev-1"]); // grounded by the fake
   });
+  it("uses the selected provider's input estimate", () => {
+    const provider = new FakeModelProvider();
+    provider.estimateInputTokens = () => 137;
+    const router = activatedRouter({}, [{ name: "fixture-free", provider }]);
+    expect(router.estimateInputTokens(REQUEST)).toBe(137);
+  });
 
   it("refuses to run before activation and refuses an unconfigured default", async () => {
     await expect(createModelRouter({ providers: providers() }).complete(REQUEST)).rejects.toThrow(

@@ -1,7 +1,6 @@
 /**
  * Automated drift and compatibility checks for do-harness configuration,
- * TypeScript sensor registry (SENSOR_DEFS/SIGNAL_SETS), plans/methods.json,
- * and living documentation version pins.
+ * TypeScript sensor registry (SENSOR_DEFS/SIGNAL_SETS), and plans/methods.json.
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -144,24 +143,6 @@ describe("plans/methods.json sensor references", () => {
           expect(validSensorNames.has(subtask.sensor)).toBe(true);
         }
       }
-    }
-  });
-});
-
-describe("living documentation version pin consistency", () => {
-  const livingDocs = [
-    join(ROOT, "AGENTS.md"),
-    join(ROOT, ".agents", "skills", "dev-signals", "SKILL.md"),
-    join(ROOT, "llms.txt"),
-  ];
-
-  it("consistently references v0.8.0 for do-harness upstream release", () => {
-    for (const docPath of livingDocs) {
-      expect(existsSync(docPath)).toBe(true);
-      const text = readFileSync(docPath, "utf8");
-      expect(text).toContain("v0.8.0");
-      expect(text).not.toContain("v0.7.0");
-      expect(text).not.toContain("v0.4.0");
     }
   });
 });

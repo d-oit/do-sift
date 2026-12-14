@@ -33,6 +33,11 @@ status, not unverified memory.
 3. Understand strikes: a sensor that fails or errors on 3 consecutive runs is
    halted — on later runs it is skipped and reported failed until its strikes
    are cleared. A passing run resets the streak.
+   When a `tests` sensor times out, inspect the named test and any nested
+   child-process deadline separately from the harness run. If a test
+   intentionally runs several bounded subprocesses, adjust only its finite
+   outer test budget; preserve subprocess timeouts and assertions. Record a
+   trace when the timeout recurs.
 4. Cite receipts: `.do-harness/events.jsonl` is the append-only, hash-chained
    event log; `.do-harness/evidence.<set>.json` is the per-run receipt
    (per-sensor status, exit code, duration, output hash/tail, workspace

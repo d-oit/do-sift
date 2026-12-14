@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Repositories, applyMigrations, loadMigrations } from "@do-sift/storage";
 import { runCli } from "../src/cli.js";
 
@@ -298,6 +298,26 @@ describe("do-sift CLI (#67)", () => {
       ).toBe(1);
       expect(stderr.join("\n")).toContain("cannot cross into current UTC day");
     });
+    it("rejects invalid confirmed cutoffs before querying or changing retention rows", async () => {
+      const beforeJobs = await client.execute("SELECT id FROM jobs ORDER BY id");
+      const beforeUsage = await client.execute("SELECT id FROM usage_ledger ORDER BY id");
+      const executeSpy = vi.spyOn(client, "execute");
+      executeSpy.mockClear();
+
+      expect(
+        await runCli(
+          ["retention", "prune", "--owner", "alice", "--cutoff", "2026-02-31", "--confirm"],
+          deps({ now: fixedNow }),
+        ),
+      ).toBe(2);
+      expect(executeSpy).not.toHaveBeenCalled();
+      expect((await client.execute("SELECT id FROM jobs ORDER BY id")).rows).toEqual(
+        beforeJobs.rows,
+      );
+      expect((await client.execute("SELECT id FROM usage_ledger ORDER BY id")).rows).toEqual(
+        beforeUsage.rows,
+      );
+    });
   });
 
   describe("retention prune-changes", () => {
@@ -392,6 +412,20 @@ describe("do-sift CLI (#67)", () => {
       expect(await remaining()).toEqual(["old", "new", "old-other"]);
     });
 
+    it("rejects invalid confirmed cutoffs before querying or changing membership history", async () => {
+      const before = await remaining();
+      const executeSpy = vi.spyOn(client, "execute");
+      executeSpy.mockClear();
+
+      expect(
+        await runCli(
+          ["retention", "prune-changes", "--tenant", "acme", "--cutoff", "2026-02-31", "--confirm"],
+          deps({ now: fixedNow }),
+        ),
+      ).toBe(2);
+      expect(executeSpy).not.toHaveBeenCalled();
+      expect(await remaining()).toEqual(before);
+    });
     it("exports the prune receipt with --out", async () => {
       const dir = await mkdtemp(join(tmpdir(), "do-sift-changes-"));
       const outPath = join(dir, "receipt.json");
@@ -1065,6 +1099,147 @@ describe("do-sift CLI (#67)", () => {
           deps(),
         ),
       ).toBe(2);
+    });
+
+    it("rejects impossible dates, unzoned times, and reversed ranges before querying", async () => {
+      for (const invalid of [
+        "2026-02-29",
+        "2026-02-31",
+        "2026-13-01",
+        "2026-10-02T10:00:00",
+        "2026-10-02T10:00:00+24:00",
+        "2026-10-02T10:00:00+00:60",
+        "2026-10-02T24:00:00Z",
+        "2026-10-02T10:00:00.1234Z",
+      ]) {
+        expect(
+          await runCli(["research", "list", "--owner", "alice", "--since", invalid], deps()),
+          invalid,
+        ).toBe(2);
+      }
+
+      expect(
+        await runCli(
+          [
+            "research",
+            "list",
+            "--owner",
+            "alice",
+            "--since",
+            "2028-02-29",
+            "--until",
+            "2028-02-29",
+          ],
+          deps(),
+        ),
+      ).toBe(0);
+
+      const executeSpy = vi.spyOn(client, "execute");
+      executeSpy.mockClear();
+      expect(
+        await runCli(
+          [
+            "research",
+            "list",
+            "--owner",
+            "alice",
+            "--since",
+            "2026-10-04",
+            "--until",
+            "2026-10-03",
+          ],
+          deps(),
+        ),
+      ).toBe(2);
+      expect(executeSpy).not.toHaveBeenCalled();
+    });
+
+    it("compares offset bounds by instant and includes legacy second-precision rows at equal instants", async () => {
+      for (const [id, at] of [
+        ["req-zero", "2026-10-02T10:00:00.000Z"],
+        ["req-next-ms", "2026-10-02T10:00:00.001Z"],
+        ["req-midnight", "2026-10-05T00:00:00.000Z"],
+        ["req-last-ms", "2026-10-05T23:59:59.999Z"],
+      ] as const) {
+        await client.execute({
+          sql: `INSERT INTO requests (id, owner_id, mode, question, status, created_at, completed_at)
+                VALUES (?, 'alice', 'search', 'q', 'completed', ?, ?)`,
+          args: [id, at, at],
+        });
+      }
+
+      expect(
+        await runCli(
+          [
+            "research",
+            "list",
+            "--owner",
+            "alice",
+            "--since",
+            "2026-10-02T12:00:00+02:00",
+            "--until",
+            "2026-10-02T12:00:00+02:00",
+          ],
+          deps(),
+        ),
+      ).toBe(0);
+      let text = stdout.join("\n");
+      expect(text).toContain("req1");
+      expect(text).toContain("req-zero");
+      expect(text).not.toContain("req-next-ms");
+
+      stdout = [];
+      expect(
+        await runCli(
+          ["research", "list", "--owner", "alice", "--until", "2026-10-02T12:00:00+02:00"],
+          deps(),
+        ),
+      ).toBe(0);
+      text = stdout.join("\n");
+      expect(text).toContain("req1");
+      expect(text).toContain("req-zero");
+      expect(text).not.toContain("req-next-ms");
+
+      stdout = [];
+      expect(
+        await runCli(
+          [
+            "research",
+            "list",
+            "--owner",
+            "alice",
+            "--since",
+            "2026-10-02T10:00:00.001Z",
+            "--until",
+            "2026-10-02T10:00:00.001Z",
+          ],
+          deps(),
+        ),
+      ).toBe(0);
+      text = stdout.join("\n");
+      expect(text).toContain("req-next-ms");
+      expect(text).not.toContain("req1");
+      expect(text).not.toContain("req-zero");
+
+      stdout = [];
+      expect(
+        await runCli(
+          [
+            "research",
+            "list",
+            "--owner",
+            "alice",
+            "--since",
+            "2026-10-05",
+            "--until",
+            "2026-10-05",
+          ],
+          deps(),
+        ),
+      ).toBe(0);
+      text = stdout.join("\n");
+      expect(text).toContain("req-midnight");
+      expect(text).toContain("req-last-ms");
     });
 
     it("filters research runs by status and time range", async () => {

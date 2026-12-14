@@ -1,10 +1,10 @@
 /** Pure answer-evidence helpers: passage packing, suspect detection, and the evidence-only fallback. */
 import {
-  estimateTokens,
   suspectEvidenceMarkers,
   type Answer,
   type AnswerBlock,
   type EvidenceMarker,
+  type ModelProvider,
 } from "@do-sift/contracts";
 import type { SuspectReceipt } from "./answer-contracts.js";
 export function packPassages(
@@ -12,11 +12,19 @@ export function packPassages(
   passages: Array<{ id: string; text: string }>,
   maxInputTokens: number,
   maxOutputTokens: number,
+  model: Pick<ModelProvider, "estimateInputTokens">,
 ): Array<{ id: string; text: string }> {
   const packed = [...passages];
   while (
-    packed.length > 1 &&
-    estimateTokens([question, ...packed.map((p) => p.text)].join(" ")) + maxOutputTokens >
+    packed.length > 0 &&
+    model.estimateInputTokens({
+      question,
+      passages: packed,
+      followUps: [],
+      maxInputTokens,
+      maxOutputTokens,
+    }) +
+      maxOutputTokens >
       maxInputTokens
   ) {
     packed.pop();

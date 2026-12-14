@@ -32,12 +32,16 @@ feedforward guides steer work before it starts; computational sensors judge
 it after. LLM self-assessment never substitutes for a sensor exit code.
 
 1. **Feedforward.** Before coding, read the task's plan row, the invariants
-   it names, `plans/methods.json` when using the upstream task workflow, and
-   any skill covering the work. Decompose into ordered subtasks with
-   preconditions (`htn-planner` skill); decide at planning time whether an
-   uncertain third-party/API/performance question needs a spike first
-   (`spike-runner` skill — throwaway scratch in the gitignored `.spikes/`
-   directory, never production code).
+   it names, and `plans/methods.json` when using upstream tasks. For every
+   request, identify applicable skills: run the metadata-only
+   `do-harness skills suggest --query "<task>" --limit 5` when available;
+   inspect candidate metadata, then read and follow each relevant `SKILL.md`
+   before acting. If no skill matches, do not force an unrelated one.
+   Decompose compound work into ordered subtasks with preconditions
+   (`htn-planner`); decide at planning time whether an uncertain
+   third-party/API/performance question needs a spike first (`spike-runner`
+   skill — throwaway scratch in the gitignored `.spikes/` directory, never
+   production code).
 2. **Red before green.** Define "done" with a failing test before or with
    the implementation; implement the smallest slice (`implement-slice`).
 3. **Feedback.** A subtask is complete only when verified by automated exit
@@ -75,32 +79,44 @@ npm run policy        # repo policy checks alone
 npx vitest run <file> # single test file
 npm run signals -- verify --set feedback  # dev-signal feedback loop before handoff
 npm run signals -- status                 # dev-signal receipt state
-do-harness verify --set feedback  # upstream Rust CLI, same sensors (v0.8.0, ADR 0008)
+do-harness verify --set feedback  # upstream Rust CLI (v0.11.0 verified 2026-12-13; ADR 0008)
 do-harness verify --record --set verification --task <ID>  # task-scoped receipt
 do-harness status --set verification  # upstream freshness (needs green --record)
 do-harness task add <title> --method <method>  # after the plan row exists
 do-harness task advance <ID>  # advance only after the configured sensor gate passes
 do-harness trace add --session <session> --task <ID> --command <command> --error-diff <diff> --resolution-steps <steps>
 do-harness compliance  # read-only posture mapping (OWASP/NIST/EU AI Act)
-do-harness loc         # advisory 500-line budget report (v0.8.0; no enforced invariant)
+do-harness loc         # advisory 500-line budget report (v0.11.0; no enforced invariant)
+do-harness version     # installed binary identity
+do-harness skills suggest --query "<task>" --limit 5  # metadata-only skill discovery
 ```
 
 Dev signals are computational receipts for the development loop (plan 008,
 ADR 0007; CLI home `scripts/dev-harness/` since plan 009 — workflow tooling,
 not a package): run the feedback set before claiming a task done. The
 upstream Rust `do-harness` CLI (ADR 0008, configured in `do-harness.toml`)
-drives the same sensors natively on Windows and in WSL (always use the
-latest upstream release: check `gh api repos/d-o-hub/do-harness/releases/latest`
-and install that version via `cargo install do-harness --version <latest> --locked`
-(needs a working toolchain, e.g. `RUSTUP_TOOLCHAIN=1.99.0-x86_64-unknown-linux-gnu`;
-the `stable` toolchain's rustc is broken) or prebuilt binary verified with exact
-release checksum against `checksums.txt`; install the binary to `~/.local/bin`
-so it shadows older copies on PATH. Verbatim `v0.8.0` below is the version
-current as of 2026-12-07, not a standing pin — prefer newer when available;
-since v0.1.2 the Windows PATH lookup finds `do-harness.exe`, so the
-`DO_HARNESS_BIN` workaround is obsolete and can be removed);
-`npm run signals` stays the enforced first-party TypeScript signal runner and
-hook/CI path.
+drives the same sensors natively on Windows and in WSL. Use its skills
+discovery before acting and scope task records to the numeric ID returned by
+`do-harness task add`; upstream verification artifacts belong outside
+`.do-harness/` because their schema differs from first-party receipts.
+Always check the official latest release first with
+`gh api repos/d-o-hub/do-harness/releases/latest`. Install that version via
+`cargo install do-harness --version <latest> --locked` (needs a working
+toolchain, e.g. `RUSTUP_TOOLCHAIN=1.99.0-x86_64-unknown-linux-gnu`; the
+`stable` toolchain's rustc is broken), or verify a prebuilt release before
+installing: `gh release download <tag> --repo d-o-hub/do-harness`,
+`sha256sum -c checksums.txt`, `gh release verify <tag> --repo
+d-o-hub/do-harness`, `gh release verify-asset <tag> <asset> --repo
+d-o-hub/do-harness`, and `gh attestation verify <asset> --repo
+d-o-hub/do-harness`. Install the binary to `~/.local/bin` so it shadows older
+copies on PATH. The latest checked release is
+[v0.11.0](https://github.com/d-o-hub/do-harness/releases/tag/v0.11.0)
+(2026-12-13), not a standing pin; refresh it from the official release
+endpoint before use. The [v0.11.0 CLI reference](https://github.com/d-o-hub/do-harness/blob/v0.11.0/docs/cli.md)
+documents skill discovery and task-scoped verification. Since v0.1.2 the
+Windows PATH lookup finds `do-harness.exe`, so the `DO_HARNESS_BIN`
+workaround is obsolete and can be removed. `npm run signals` remains the
+enforced first-party TypeScript sensor runner for hooks and CI.
 
 **Which runner to use:**
 

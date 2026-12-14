@@ -65,6 +65,8 @@ export type {
   RetentionReceipt,
   RetentionResult,
 } from "./retention.js";
+export { parseIsoTimestamp } from "./timestamps.js";
+export type { DateOnlyEdge, ParsedTimestamp } from "./timestamps.js";
 export { JobQueue, JobQueueError } from "./jobs.js";
 export type { JobQueueOptions, JobRecord, JobStatus } from "./jobs.js";
 export { buildMatchQuery, extractQueryTokens, searchPassages } from "./retrieval.js";

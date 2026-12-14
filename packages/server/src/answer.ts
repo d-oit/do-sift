@@ -2,7 +2,6 @@
 import {
   buildCacheKey,
   CitationError,
-  estimateTokens,
   normalizeQuestion,
   validateCitations,
   type Answer,
@@ -246,13 +245,14 @@ export function createAnswerService(deps: AnswerServiceDeps, options: AnswerServ
           };
         }
 
+        const candidates = retrieved.map((p) => ({ id: p.passageId, text: p.excerpt }));
         const packed = packPassages(
           task.question,
-          retrieved.map((p) => ({ id: p.passageId, text: p.excerpt })),
+          candidates,
           maxInputTokens,
           maxOutputTokens,
+          deps.model,
         );
-        const suspect = detectSuspects(packed);
         const request: SynthesisRequest = {
           question: task.question,
           passages: packed,
@@ -260,7 +260,34 @@ export function createAnswerService(deps: AnswerServiceDeps, options: AnswerServ
           maxInputTokens,
           maxOutputTokens,
         };
+        const estimatedInputTokens = deps.model.estimateInputTokens(request);
+        if (packed.length === 0 || estimatedInputTokens + maxOutputTokens > maxInputTokens) {
+          const receipts = candidates.slice(0, 1);
+          const answer = evidenceOnlyAnswer(task.ownerId, task.question, receipts);
+          const answerId = await deps.repositories.answers.insert({
+            ownerId: task.ownerId,
+            requestId,
+            blocks: answer.blocks,
+            evidenceOnly: true,
+            evidenceFromRun: basis,
+            promptRevision: revisions.promptRevision,
+            policyRevision: revisions.policyRevision,
+            modelRevision: revisions.modelRevision,
+          });
+          await deps.repositories.requests.complete(task.ownerId, requestId);
+          return {
+            requestId,
+            answerId,
+            cached: false,
+            degraded: true,
+            evidenceOnly: true,
+            degradationReason: "prompt-too-large",
+            evidenceFromRun: basis,
+            suspectEvidence: detectSuspects(receipts),
+          };
+        }
 
+        const suspect = detectSuspects(packed);
         if (deps.budget !== undefined) {
           const { id } = await deps.budget.reserve({
             ownerId: task.ownerId,
@@ -272,9 +299,7 @@ export function createAnswerService(deps: AnswerServiceDeps, options: AnswerServ
               maxFetches: 0,
               deadlineMs: 30_000,
             },
-            estimatedInputTokens: estimateTokens(
-              [task.question, ...packed.map((p) => p.text)].join(" "),
-            ),
+            estimatedInputTokens,
             nowMs: Date.now(),
           });
           reservationId = id;
