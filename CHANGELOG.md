@@ -8,6 +8,14 @@ with an explicit 0.x compatibility policy (minor = breaking, patch = safe).
 
 ### Added
 
+- Exact-cache invalidation on model/evidence change (issue #266, plan 100):
+  the key digest now carries ordered packed-evidence fingerprints
+  (`contentHash:passageId`, order preserved), the synthesis output cap, and a
+  model revision derived from the composed model identity; the key prefix
+  bumps to `ans:v2:` so legacy entries miss safely. A cache hit serves its
+  receipt only after every stored citation still resolves in tenant/owner
+  scope; unresolved citations degrade to evidence-only with zero model calls.
+
 - Job lease retry and acknowledgement safety (issue #269, plan 098): expired
   jobs at `maxAttempts` are dead-lettered before another eligible job is
   claimed; `complete` and `fail` now require the claimed attempt and atomically

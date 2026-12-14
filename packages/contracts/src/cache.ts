@@ -12,11 +12,26 @@ export const CacheKeyInput = z.object({
   mode: z.enum(["search", "answer"]),
   language: z.string().min(2).max(8).default("en"),
   sourceVersions: z.array(z.string().min(8).max(128)).default([]),
+  /**
+   * Ordered packed-evidence fingerprints (issue #266): one
+   * `${contentHash}:${passageId}` per packed passage, in pack order. Unlike
+   * `sourceVersions` these are NOT sorted — packing order is part of the
+   * effective evidence — and passage identity survives dedup, so growing or
+   * reordering the pack over one document still invalidates.
+   */
+  evidenceFingerprints: z.array(z.string().min(1).max(200)).default([]),
+  /**
+   * Synthesis output cap (issue #266): it feeds packing and the answer
+   * envelope, so two runs differing only in the cap are different answers.
+   */
+  outputCap: z.number().int().positive().max(1_000_000).default(700),
   policyRevision: z.string().min(1),
   promptRevision: z.string().min(1),
   modelRevision: z.string().min(1),
 });
 export type CacheKeyInput = z.infer<typeof CacheKeyInput>;
+/** What callers may pass: defaults for fingerprints/outputCap are applied by parse. */
+export type CacheKeyParams = z.input<typeof CacheKeyInput>;
 
 /**
  * Normalize a question for exact-cache lookups: collapse whitespace, trim,
@@ -39,16 +54,24 @@ function fnv1a64(input: string): string {
   return hash.toString(16).padStart(16, "0");
 }
 
-export function buildCacheKey(input: CacheKeyInput): string {
+export function buildCacheKey(input: CacheKeyParams): string {
+  // parse applies the fingerprint/outputCap defaults and validates bounds
+  const key = CacheKeyInput.parse(input);
   const canonical = JSON.stringify({
-    o: input.ownerId,
-    q: normalizeQuestion(input.question),
-    m: input.mode,
-    l: input.language,
-    s: [...input.sourceVersions].sort(),
-    p: input.policyRevision,
-    pr: input.promptRevision,
-    mr: input.modelRevision,
+    o: key.ownerId,
+    q: normalizeQuestion(key.question),
+    m: key.mode,
+    l: key.language,
+    s: [...key.sourceVersions].sort(),
+    // fingerprints stay in pack order: reordering the pack is a new answer
+    e: key.evidenceFingerprints,
+    oc: key.outputCap,
+    p: key.policyRevision,
+    pr: key.promptRevision,
+    mr: key.modelRevision,
   });
-  return `ans:v1:${fnv1a64(canonical)}`;
+  // v2 (issue #266): v1 digested only sorted sourceVersions and a static
+  // model revision, so model swaps and same-document pack changes hit. The
+  // prefix bump makes every v1 entry miss safely; no data migration.
+  return `ans:v2:${fnv1a64(canonical)}`;
 }

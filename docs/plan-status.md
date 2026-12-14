@@ -6,6 +6,7 @@ Every numbered plan with the status line it declares. Newest first.
 
 | Plan                                                       | Status                                         | Title                                                                                            |
 | ---------------------------------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| [100](../plans/100-exact-cache-key-266.md)                 | CACHE-01 in-progress. Owner: maintainer        | Plan 100 — Exact-cache invalidation on model/evidence change (#266)                              |
 | [099](../plans/099-check-timing-reliability.md)            | SIG-01 done                                    | Plan 099 — Check timing and verification reliability                                             |
 | [098](../plans/098-job-lease-ack-safety-269.md)            | JOB-01 done                                    | Plan 098 — Job lease expiry and stale acknowledgement safety (#269)                              |
 | [097](../plans/097-cli-timestamp-validation-268.md)        | CLI-01 done. Owner: maintainer                 | Plan 097 — CLI timestamp validation and instant comparisons (#268)                               |
