@@ -8,6 +8,16 @@ with an explicit 0.x compatibility policy (minor = breaking, patch = safe).
 
 ### Added
 
+- Offline research run diff (issue #271, plan 101): `research diff --owner
+<id> --from <request-id> --to <request-id>` compares two stored search
+  runs by canonical URL and distinct content-hash sets, grouping sources
+  into added, absent-from-second-run, changed, unchanged, and unknown
+  (missing or ambiguous hashes) with counts, document ids, and hashes; run
+  status is reported separately and incomplete runs are flagged. JSON output
+  is deterministic (schema version, fixed key order, URL-sorted groups);
+  questions are never emitted; `--out` refuses to overwrite. `research show`
+  now also exposes the stored content hash per document.
+
 - Exact-cache invalidation on model/evidence change (issue #266, plan 100):
   the key digest now carries ordered packed-evidence fingerprints
   (`contentHash:passageId`, order preserved), the synthesis output cap, and a

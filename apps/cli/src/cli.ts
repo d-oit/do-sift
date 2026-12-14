@@ -49,6 +49,7 @@ const USAGE = `usage: do-sift-cli <command> [options]
   evidence export --owner <id> --out <new-file.json> [--tenant <id>]
   research list --owner <id> [--limit <n>] [--since <YYYY-MM-DD|ISO>] [--until <YYYY-MM-DD|ISO>] [--status <completed|failed|pending|degraded>] [--show-question] [--tenant <id>]
   research show --owner <id> --request <id> [--show-question] [--out <new-file.json>] [--tenant <id>]
+  research diff --owner <id> --from <request-id> --to <request-id> [--format <table|json>] [--out <new-file.json>] [--tenant <id>]
   analytics summarize --in <eval-results.json> [--format <table|json>] [--out <new-file.json>]
   report answer --owner <id> --answer <id> [--format <json|markdown|html|bibtex>] [--include-question] [--out <new-file>] [--checksum] [--manifest] [--tenant <id>]
   report collection --owner <id> --collection <id> [--format <json|markdown|html|bibtex>] [--include-annotations] [--out <new-file>] [--checksum] [--manifest] [--tenant <id>]
@@ -67,6 +68,15 @@ date-times are rejected. Fractional seconds are limited to milliseconds.
 Date-time form: YYYY-MM-DDTHH:mm:ss[.S|.SS|.SSS]Z or
 YYYY-MM-DDTHH:mm:ss[.S|.SS|.SSS]±HH:MM.
 Seconds must be 00–59; leap-second timestamps are rejected.
+
+research diff compares two stored search runs offline (zero network, zero
+model calls, no storage mutation) by canonical URL and distinct content-hash
+sets, grouping sources as added, absent-from-second-run (never "deleted"),
+changed, unchanged, and unknown (missing or ambiguous hashes — never
+guessed). Run status is reported separately and incomplete runs are flagged,
+so an empty group cannot imply a source was deleted. JSON output carries a
+schema version, fixed key order, and URL-sorted groups: identical inputs
+always produce identical bytes. Questions are never emitted.
 `;
 
 const BOOLEAN_FLAGS = new Set([
@@ -538,11 +548,13 @@ export async function runCli(argv: string[], deps: CliDeps): Promise<number> {
           return {
             id: String(d.id),
             canonical_url: String(d.canonical_url),
+            content_hash: String(d.content_hash),
             original_url: String(d.original_url),
             title: d.title ? String(d.title) : null,
             fetched_at: String(d.fetched_at),
             relevance_score: score,
             canonicalUrl: String(d.canonical_url),
+            contentHash: String(d.content_hash),
             originalUrl: String(d.original_url),
             fetchedAt: String(d.fetched_at),
             relevanceScore: score,
@@ -578,12 +590,114 @@ export async function runCli(argv: string[], deps: CliDeps): Promise<number> {
         emitTable(deps.out, receipt.documents as unknown as Array<Record<string, unknown>>, [
           "id",
           "canonical_url",
+          "content_hash",
           "title",
           "fetched_at",
           "relevance_score",
         ]);
       }
 
+      return 0;
+    }
+    if (group === "research" && action === "diff") {
+      const owner = requireOwner(flags);
+      const tenant = tenantScope(flags);
+      const fromId = flags.get("from");
+      const toId = flags.get("to");
+      if (fromId === undefined || fromId === "") throw new CliUsageError("--from is required");
+      if (toId === undefined || toId === "") throw new CliUsageError("--to is required");
+      const format = flags.get("format") ?? "table";
+      if (format !== "table" && format !== "json") {
+        throw new CliUsageError("--format must be table or json");
+      }
+      const out = flags.get("out");
+
+      // both runs resolved under the same owner+tenant; a non-search or
+      // unknown id is indistinguishable from a foreign one here (issue #271)
+      const loadRun = async (requestId: string) => {
+        const reqRes = await deps.client.execute({
+          sql: "SELECT id, owner_id, mode, question, status, created_at, completed_at FROM requests WHERE owner_id = ? AND tenant_id = ? AND id = ? AND mode = 'search'",
+          args: [owner, tenant, requestId],
+        });
+        const reqRow = reqRes.rows[0];
+        if (!reqRow) {
+          deps.err(
+            `error: research request ${requestId} not found for owner ${owner} in tenant ${tenant}`,
+          );
+          return undefined;
+        }
+        const docsRes = await deps.client.execute({
+          sql: "SELECT id, canonical_url, content_hash FROM documents WHERE owner_id = ? AND tenant_id = ? AND request_id = ?",
+          args: [owner, tenant, requestId],
+        });
+        return {
+          request: {
+            id: String(reqRow.id),
+            status: String(reqRow.status),
+            createdAt: String(reqRow.created_at),
+            completedAt:
+              reqRow.completed_at !== null && reqRow.completed_at !== undefined
+                ? String(reqRow.completed_at)
+                : null,
+          },
+          documents: docsRes.rows.map((d) => ({
+            id: String(d.id),
+            canonicalUrl: String(d.canonical_url),
+            contentHash:
+              d.content_hash === null || d.content_hash === undefined
+                ? null
+                : String(d.content_hash),
+          })),
+        };
+      };
+
+      const from = await loadRun(fromId);
+      if (from === undefined) return 1;
+      const to = await loadRun(toId);
+      if (to === undefined) return 1;
+
+      const { diffResearchRuns } = await import("@do-sift/server");
+      const diff = diffResearchRuns(from, to);
+
+      if (format === "json") {
+        // deterministic output: key order is fixed by construction and every
+        // group is URL-sorted (schema version 1)
+        const body = `${JSON.stringify(diff, null, 2)}\n`;
+        if (out !== undefined && out !== "") {
+          const write = deps.writeNewFile ?? ((p, c) => writeFile(p, c, { flag: "wx" }));
+          await write(out, body);
+          deps.out(`exported research diff for ${fromId} -> ${toId} to ${out}`);
+          return 0;
+        }
+        for (const line of body.trimEnd().split("\n")) deps.out(line);
+        return 0;
+      }
+
+      deps.out(`research diff schema=${diff.schemaVersion}`);
+      deps.out(`from\t${diff.from.requestId}\t${diff.from.status}\tcomplete=${diff.from.complete}`);
+      deps.out(`to\t${diff.to.requestId}\t${diff.to.status}\tcomplete=${diff.to.complete}`);
+      for (const summary of [diff.from, diff.to]) {
+        if (!summary.complete) {
+          deps.out(
+            `warning: run ${summary.requestId} is not complete (${summary.status}); empty groups cannot imply a source was deleted`,
+          );
+        }
+      }
+      const groups = [
+        ["added", diff.added],
+        ["absent-from-second-run", diff.absentFromSecondRun],
+        ["changed", diff.changed],
+        ["unchanged", diff.unchanged],
+        ["unknown", diff.unknown],
+      ] as const;
+      for (const [name, entries] of groups) {
+        deps.out(`${name}\t${entries.length}`);
+        for (const e of entries) {
+          const hashes = (refs: { documentId: string; contentHash: string | null }[]) =>
+            refs.map((r) => `${r.documentId}:${r.contentHash ?? "-"}`).join(",");
+          deps.out(`${name}\t${e.url}\t${hashes(e.from)}\t${hashes(e.to)}`);
+        }
+      }
       return 0;
     }
     if (group === "analytics" && action === "summarize") {

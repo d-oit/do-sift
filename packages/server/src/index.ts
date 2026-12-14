@@ -72,6 +72,18 @@ export type {
 } from "./compare.js";
 export { assessClaims, summarizeClaims } from "./claims.js";
 export type { ClaimAssessment, ClaimSupport, SummaryCounts } from "./claims.js";
+export {
+  RESEARCH_DIFF_SCHEMA_VERSION,
+  diffResearchRuns,
+  ResearchDiffError,
+} from "./research-diff.js";
+export type {
+  ResearchDiffDocRef,
+  ResearchDiffEntry,
+  ResearchDiffResult,
+  ResearchDiffRunInput,
+  ResearchDiffRunSummary,
+} from "./research-diff.js";
 export { createRuntime } from "./runtime.js";
 export type { Runtime, RuntimeOptions } from "./runtime.js";
 export {

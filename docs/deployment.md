@@ -159,6 +159,7 @@ npx tsx apps/cli/src/index.ts evidence list --owner <id> [--limit 50] --db file:
 npx tsx apps/cli/src/index.ts evidence export --owner <id> --out evidence.json --db file:do-sift.db
 npx tsx apps/cli/src/index.ts research list --owner <id> [--limit 50] [--since YYYY-MM-DD|ISO] [--until YYYY-MM-DD|ISO] [--status completed|failed|pending|degraded] [--show-question] --db file:do-sift.db
 npx tsx apps/cli/src/index.ts research show --owner <id> --request <id> [--show-question] [--out receipt.json] --db file:do-sift.db
+npx tsx apps/cli/src/index.ts research diff --owner <id> --from <request-id> --to <request-id> [--format table|json] [--out diff.json] --db file:do-sift.db
 npx tsx apps/cli/src/index.ts report answer --owner <id> --answer <id> [--format json|markdown|html|bibtex] [--include-question] [--out report.md] [--checksum] [--manifest] --db file:do-sift.db
 npx tsx apps/cli/src/index.ts report collection --owner <id> --collection <id> [--format json|markdown|html|bibtex] [--include-annotations] [--out report.md] [--checksum] [--manifest] --db file:do-sift.db
 npx tsx apps/cli/src/index.ts report verify --in report.md [--sidecar report.md.sha256] [--manifest] [--manifest-file manifest.json]
@@ -176,10 +177,18 @@ milliseconds; calendar dates and offsets are validated before queries or
 mutations.
 Seconds must be 00–59; leap-second timestamps are rejected.
 
-Every data command requires an explicit `--owner`. `evidence export`, `research show --out`, and
+Every data command requires an explicit `--owner`. `evidence export`, `research show --out`,
+`research diff --out`, and
 `report answer --out` write a new file and fail if the path already exists. Sensitive question text
 is redacted as `[REDACTED]` by default unless `--show-question` is provided (or `--include-question`
 for `report answer`), and raw page contents (`documents.raw_text`) or passages are never exposed.
+`research diff` compares two stored search runs fully offline (zero network and zero model calls):
+it groups canonical URLs by their distinct stored content hashes into `added`,
+`absent-from-second-run` (never called "deleted"), `changed`, `unchanged`, and `unknown` (missing
+or ambiguous hashes — never guessed) groups, reports run status separately and warns when a run is
+incomplete, so an empty group cannot imply a source was deleted. Its JSON output has a schema
+version, fixed key order, and URL-sorted groups, so identical inputs always produce identical
+bytes.
 `report collection` renders the collection title/description, every attached
 reference (not only the first 100 shown in the workspace view) up to the
 10,000-attachment safety ceiling, and only snapshotted evidence; above the

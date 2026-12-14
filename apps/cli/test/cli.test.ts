@@ -1348,7 +1348,13 @@ describe("do-sift CLI (#67)", () => {
       const json = JSON.parse(content) as {
         request: { id: string; ownerId: string; status: string; question: string };
         counters: { documentsStored: number; passagesStored: number; embeddedPassages: number };
-        documents: Array<{ id: string; canonicalUrl: string; relevanceScore: number }>;
+        documents: Array<{
+          id: string;
+          canonicalUrl: string;
+          contentHash?: string;
+          content_hash?: string;
+          relevanceScore: number;
+        }>;
       };
 
       expect(json.request.id).toBe("req1");
@@ -1360,6 +1366,9 @@ describe("do-sift CLI (#67)", () => {
       expect(json.counters.embeddedPassages).toBe(1);
       expect(json.documents[0]?.canonicalUrl).toBe("https://a.test/x");
       expect(json.documents[0]?.relevanceScore).toBe(0.85);
+      // issue #271: the stored content hash is part of the exported mapping
+      expect(json.documents[0]?.contentHash).toBe("h1");
+      expect(json.documents[0]?.content_hash).toBe("h1");
 
       // Verify raw text and excerpts are not present in exported JSON
       expect(content).not.toContain("Secret raw text content");
@@ -1372,6 +1381,232 @@ describe("do-sift CLI (#67)", () => {
           deps(),
         ),
       ).toBe(1);
+    });
+  });
+
+  describe("research diff (issue #271)", () => {
+    async function seedDocs(
+      requestId: string,
+      rows: Array<[id: string, url: string, hash: string]>,
+    ): Promise<void> {
+      for (const [id, url, hash] of rows) {
+        await client.execute({
+          sql: "INSERT INTO documents (id, owner_id, canonical_url, original_url, content_hash, fetched_at, title, raw_text, request_id, relevance_score, created_at) VALUES (?, 'alice', ?, ?, ?, '2026-10-06T10:00:01Z', NULL, 'raw text', ?, 0.5, '2026-10-06T10:00:01Z')",
+          args: [id, url, url, hash, requestId],
+        });
+      }
+    }
+
+    it("groups changed, unchanged, unique, and added URLs with counts", async () => {
+      await client.execute(
+        "INSERT INTO requests (id, owner_id, mode, question, status, created_at, completed_at) VALUES ('reqA','alice','search','Compare question?','completed','2026-10-05T10:00:00Z','2026-10-05T10:00:05Z')",
+      );
+      await seedDocs("reqA", [
+        ["dA1", "https://a.test/changed", "h1"],
+        ["dA2", "https://a.test/same", "h2"],
+        ["dA3", "https://a.test/only-a", "h3"],
+      ]);
+      await client.execute(
+        "INSERT INTO requests (id, owner_id, mode, question, status, created_at, completed_at) VALUES ('reqB','alice','search','Compare question?','completed','2026-10-06T10:00:00Z','2026-10-06T10:00:05Z')",
+      );
+      await seedDocs("reqB", [
+        ["dB1", "https://a.test/changed", "h1-v2"],
+        ["dB2", "https://a.test/same", "h2"],
+        ["dB4", "https://b.test/added", "h4"],
+      ]);
+
+      stdout = [];
+      expect(
+        await runCli(
+          ["research", "diff", "--owner", "alice", "--from", "reqA", "--to", "reqB"],
+          deps(),
+        ),
+      ).toBe(0);
+      const text = stdout.join("\n");
+      expect(text).toContain("added\t1");
+      expect(text).toContain("absent-from-second-run\t1");
+      expect(text).toContain("changed\t1");
+      expect(text).toContain("unchanged\t1");
+      expect(text).toContain("added\thttps://b.test/added");
+      expect(text).toContain("changed\thttps://a.test/changed\tdA1:h1\tdB1:h1-v2");
+      expect(text).toContain("absent-from-second-run\thttps://a.test/only-a");
+      // the question text of both runs is never emitted
+      expect(text).not.toContain("Compare question?");
+
+      stdout = [];
+      expect(
+        await runCli(
+          ["research", "diff", "--owner", "alice", "--from", "reqB", "--to", "reqA"],
+          deps(),
+        ),
+      ).toBe(0);
+      const reversed = stdout.join("\n");
+      expect(reversed).toContain("absent-from-second-run\thttps://b.test/added");
+      expect(reversed).toContain("added\thttps://a.test/only-a");
+    });
+
+    it("reports identical runs as all unchanged and flags failed runs", async () => {
+      stdout = [];
+      expect(
+        await runCli(
+          ["research", "diff", "--owner", "alice", "--from", "req1", "--to", "req1"],
+          deps(),
+        ),
+      ).toBe(0);
+      const text = stdout.join("\n");
+      expect(text).toContain("unchanged\t1");
+      expect(text).toContain("added\t0");
+      expect(text).toContain("absent-from-second-run\t0");
+
+      stdout = [];
+      expect(
+        await runCli(
+          ["research", "diff", "--owner", "alice", "--from", "req2", "--to", "req1"],
+          deps(),
+        ),
+      ).toBe(0);
+      const flagged = stdout.join("\n");
+      expect(flagged).toContain("warning: run req2 is not complete (failed)");
+    });
+
+    it("emits stable JSON and refuses to overwrite --out", async () => {
+      await client.execute(
+        "INSERT INTO requests (id, owner_id, mode, question, status, created_at, completed_at) VALUES ('reqC','alice','search','Stable?','completed','2026-10-07T10:00:00Z','2026-10-07T10:00:05Z')",
+      );
+      // shuffled insertion order relative to req1's fixture rows
+      await seedDocs("reqC", [["dC1", "https://z.test/last", "h9"]]);
+
+      stdout = [];
+      expect(
+        await runCli(
+          [
+            "research",
+            "diff",
+            "--owner",
+            "alice",
+            "--from",
+            "req1",
+            "--to",
+            "reqC",
+            "--format",
+            "json",
+          ],
+          deps(),
+        ),
+      ).toBe(0);
+      const first = stdout.join("\n");
+      expect(JSON.parse(first)).toMatchObject({
+        schemaVersion: 1,
+        counts: { added: 1, absentFromSecondRun: 1, changed: 0, unchanged: 0, unknown: 0 },
+      });
+
+      // same rows inserted in a different order produce identical JSON
+      stdout = [];
+      await client.execute("DELETE FROM documents WHERE id = 'dC1'");
+      await seedDocs("reqC", [["dC1", "https://z.test/last", "h9"]]);
+      await runCli(
+        [
+          "research",
+          "diff",
+          "--owner",
+          "alice",
+          "--from",
+          "req1",
+          "--to",
+          "reqC",
+          "--format",
+          "json",
+        ],
+        deps(),
+      );
+      expect(stdout.join("\n")).toBe(first);
+
+      // --out is exclusive creation
+      const dir = await mkdtemp(join(tmpdir(), "do-sift-diff-"));
+      const outPath = join(dir, "diff.json");
+      expect(
+        await runCli(
+          [
+            "research",
+            "diff",
+            "--owner",
+            "alice",
+            "--from",
+            "req1",
+            "--to",
+            "reqC",
+            "--format",
+            "json",
+            "--out",
+            outPath,
+          ],
+          deps(),
+        ),
+      ).toBe(0);
+      expect((await readFile(outPath, "utf8")).length).toBeGreaterThan(0);
+      expect(
+        await runCli(
+          [
+            "research",
+            "diff",
+            "--owner",
+            "alice",
+            "--from",
+            "req1",
+            "--to",
+            "reqC",
+            "--format",
+            "json",
+            "--out",
+            outPath,
+          ],
+          deps(),
+        ),
+      ).toBe(1);
+    });
+
+    it("rejects unknown ids, non-search runs, and bad options before any output", async () => {
+      await client.execute(
+        "INSERT INTO requests (id, owner_id, mode, question, status, created_at, completed_at) VALUES ('reqAns','alice','answer','Answer run?','completed','2026-10-08T10:00:00Z','2026-10-08T10:00:05Z')",
+      );
+      stderr = [];
+      expect(
+        await runCli(
+          ["research", "diff", "--owner", "alice", "--from", "req1", "--to", "missing"],
+          deps(),
+        ),
+      ).toBe(1);
+      expect(stderr.join("\n")).toContain("research request missing not found for owner alice");
+
+      stderr = [];
+      expect(
+        await runCli(
+          ["research", "diff", "--owner", "alice", "--from", "req1", "--to", "reqAns"],
+          deps(),
+        ),
+      ).toBe(1);
+      expect(stderr.join("\n")).toContain("research request reqAns not found for owner alice");
+
+      expect(await runCli(["research", "diff", "--owner", "alice", "--from", "req1"], deps())).toBe(
+        2,
+      );
+      expect(
+        await runCli(
+          [
+            "research",
+            "diff",
+            "--owner",
+            "alice",
+            "--from",
+            "req1",
+            "--to",
+            "req1",
+            "--format",
+            "yaml",
+          ],
+          deps(),
+        ),
+      ).toBe(2);
     });
   });
 });

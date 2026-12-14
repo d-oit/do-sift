@@ -25,6 +25,7 @@ see the [architecture index](../docs/architecture/README.md) and the
 ## Current queue
 
 - `102-collections-paging-270.md` — COLL-01 done (2026-12-14, issue #270): cursor-paged collection index with archived browsing end to end; storage, route, console, and real-Chromium coverage green.
+- `101-research-diff-271.md` — RDIFF-01 done (2026-12-14, issue #271): offline `research diff` grouping by canonical URL and distinct hash sets with unknown/incomplete-run honesty rules; content hash exposed in `research show`.
 - `100-exact-cache-key-266.md` — CACHE-01 done (2026-12-14, issue #266): ordered evidence fingerprints, output cap, and model identity in the exact-cache key (v2); hit-path citation confirmation; answer, kernel, eval, and security suites green.
 - `099-check-timing-reliability.md` — SIG-01 done (2026-12-14): check durations use monotonic timing; invariant-probe outer budget is 60 seconds with child-process limits unchanged; feedback, full check, and upstream verification passed.
 - `098-job-lease-ack-safety-269.md` — JOB-01 done (2026-12-13, issue #269): dead-letter capped expired jobs, require attempt-scoped active-lease acknowledgements, document the breaking API; focused tests, feedback, task-scoped verification, and full check passed.
