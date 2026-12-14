@@ -31,12 +31,16 @@ const TOKENS: Record<string, { ownerId: string; tenantId: string }> = {
   "token-other": { ownerId: "other-acme", tenantId: "acme" },
   "token-viewer": { ownerId: "viewer-acme", tenantId: "acme" },
   "token-stranger": { ownerId: "stranger", tenantId: "acme" },
+  "token-pager": { ownerId: "pager-acme", tenantId: "acme" },
+  "token-archivist": { ownerId: "archivist-acme", tenantId: "acme" },
 };
 
 const ROLES: Record<string, TenantRole> = {
   "acme/member-acme": "member",
   "acme/other-acme": "member",
   "acme/viewer-acme": "viewer",
+  "acme/pager-acme": "member",
+  "acme/archivist-acme": "member",
 };
 
 let client: Client;
@@ -83,6 +87,7 @@ function collectionsFor(principal: {
   const repo = new CollectionsRepository(client, principal.userId, principal.tenantId);
   const handlers: CollectionsHandlers = {
     list: (_ownerId, options) => repo.list(options),
+    page: (_ownerId, options) => repo.page(options),
     create: (_ownerId, input) => repo.create(input.title, input.description),
     get: async (_ownerId, id) => {
       const collection = await repo.get(id);
@@ -193,6 +198,8 @@ beforeAll(async () => {
   await seedOwner("member-acme");
   await seedOwner("other-acme");
   await seedOwner("viewer-acme");
+  await seedOwner("pager-acme");
+  await seedOwner("archivist-acme");
   await seedPassage("member-acme", "alpha", "2024-01-01T00:00:00Z");
   await seedPassage("member-acme", "beta", null);
 
@@ -412,6 +419,98 @@ describe("collections routes (issue #168)", () => {
     expect(
       (await call("GET", "/api/collections", "token-member", undefined, barePort)).status,
     ).toBe(404);
+  });
+});
+
+describe("collection index paging (issue #270)", () => {
+  function cursorFor(createdAt: string, id: string): string {
+    return Buffer.from(JSON.stringify([createdAt, id]), "utf8").toString("base64url");
+  }
+
+  async function indexPage(
+    token: string,
+    query: string,
+  ): Promise<{ collections: CollectionView[]; nextCursor?: string }> {
+    const response = await call("GET", `/api/collections${query}`, token);
+    expect(response.status).toBe(200);
+    return (await response.json()) as { collections: CollectionView[]; nextCursor?: string };
+  }
+
+  it("walks every page and keeps the no-cursor response working", async () => {
+    const repo = new CollectionsRepository(client, "pager-acme", "acme");
+    for (let index = 0; index < 5; index++) await repo.create(`Paged ${String(index)}`);
+    const expected = (await repo.list({ limit: 100 })).map((row) => row.id);
+
+    const pageSizes: number[] = [];
+    const seen: string[] = [];
+    let cursor: string | undefined;
+    for (;;) {
+      const query =
+        cursor === undefined ? "?limit=2" : `?limit=2&cursor=${encodeURIComponent(cursor)}`;
+      const body = await indexPage("token-pager", query);
+      pageSizes.push(body.collections.length);
+      seen.push(...body.collections.map((collection) => collection.id));
+      if (body.nextCursor === undefined) break;
+      // Opaque continuation token, not a bare row id.
+      expect(body.nextCursor).not.toBe(body.collections.at(-1)?.id);
+      cursor = body.nextCursor;
+    }
+    expect(pageSizes).toEqual([2, 2, 1]);
+    expect(seen).toEqual(expected);
+    expect(new Set(seen).size).toBe(5);
+
+    // A client that sends no cursor still gets the documented legacy shape.
+    const legacy = await indexPage("token-viewer", "");
+    expect(legacy.collections).toEqual([]);
+    expect(legacy).not.toHaveProperty("nextCursor");
+  });
+
+  it("rejects cursors it did not issue and bounds the page size", async () => {
+    const malformed = [
+      "not-a-cursor",
+      encodeURIComponent(Buffer.from("null").toString("base64url")),
+      encodeURIComponent(Buffer.from("[]").toString("base64url")),
+      encodeURIComponent(Buffer.from('["only-one"]').toString("base64url")),
+      encodeURIComponent(Buffer.from('["", "coll-1"]').toString("base64url")),
+      encodeURIComponent(Buffer.from('[1, "coll-1"]').toString("base64url")),
+      encodeURIComponent(Buffer.from('["2026-10-01T00:00:00Z", ""]').toString("base64url")),
+      encodeURIComponent(cursorFor("2026-10-01T00:00:00Z", "x".repeat(129))),
+    ];
+    for (const cursor of malformed) {
+      expect((await call("GET", `/api/collections?cursor=${cursor}`, "token-pager")).status).toBe(
+        400,
+      );
+    }
+    expect((await call("GET", "/api/collections?limit=0", "token-pager")).status).toBe(400);
+    expect((await call("GET", "/api/collections?limit=101", "token-pager")).status).toBe(400);
+  });
+
+  it("browses archived rows only when asked", async () => {
+    const active = await createCollection("token-archivist", "Still active");
+    const archived = await createCollection("token-archivist", "Archived one");
+    expect(
+      (await call("DELETE", `/api/collections/${archived.id}`, "token-archivist")).status,
+    ).toBe(200);
+
+    const visible = await indexPage("token-archivist", "?limit=50");
+    expect(visible.collections.map((collection) => collection.id)).toEqual([active.id]);
+
+    const all = await indexPage("token-archivist", "?limit=50&includeArchived=true");
+    expect(all.collections.map((collection) => collection.id)).toEqual([archived.id, active.id]);
+    expect(all.collections[0]?.archivedAt).toEqual(expect.any(String));
+  });
+
+  it("keeps a cursor inside the caller's owner scope", async () => {
+    const repo = new CollectionsRepository(client, "pager-acme", "acme");
+    for (let index = 0; index < 3; index++) await repo.create(`Scoped ${String(index)}`);
+    const paged = await indexPage("token-pager", "?limit=2");
+    const cursor = paged.nextCursor;
+    if (cursor === undefined) throw new Error("expected a continuation cursor");
+
+    const other = await indexPage("token-other", `?limit=2&cursor=${encodeURIComponent(cursor)}`);
+    const pagerIds = new Set((await repo.list({ limit: 100 })).map((row) => row.id));
+    expect(other.collections.some((collection) => pagerIds.has(collection.id))).toBe(false);
+    expect(other.collections).toEqual([]);
   });
 });
 

@@ -296,6 +296,13 @@ export interface CollectionView {
   archivedAt?: string | undefined;
 }
 
+/** One page of the collection index (issue #270). */
+export interface CollectionIndexPageView {
+  collections: CollectionView[];
+  /** True when another page exists after this one. */
+  hasMore: boolean;
+}
+
 export interface CollectionDetailView {
   collection: CollectionView;
   items: CollectionItemView[];
@@ -320,6 +327,18 @@ export interface CollectionsHandlers {
     ownerId: string,
     options: { limit: number; includeArchived: boolean },
   ): Promise<CollectionView[]>;
+  /**
+   * Cursor-paged index (issue #270): `after` is the (createdAt, id) tuple of
+   * the last row of the previous page; omit it for the first page.
+   */
+  page(
+    ownerId: string,
+    options: {
+      limit: number;
+      includeArchived: boolean;
+      after?: { createdAt: string; id: string } | undefined;
+    },
+  ): Promise<CollectionIndexPageView>;
   create(ownerId: string, input: { title: string; description: string }): Promise<CollectionView>;
   get(ownerId: string, id: string): Promise<CollectionDetailView | undefined>;
   items(

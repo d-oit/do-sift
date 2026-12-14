@@ -512,6 +512,7 @@ export async function composeApp(config: AppConfig, deps: ComposeDeps = {}): Pro
     const repo = new CollectionsRepository(client, principal.userId, principal.tenantId);
     return Promise.resolve({
       list: (ownerId, options) => repo.list(options),
+      page: (ownerId, options) => repo.page(options),
       create: (ownerId, input) => repo.create(input.title, input.description),
       get: async (ownerId, id) => {
         const collection = await repo.get(id);
