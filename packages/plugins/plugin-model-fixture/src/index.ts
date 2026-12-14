@@ -64,10 +64,11 @@ export function trimToFit(text: string, budgetTokens: number): string {
 export function createModelFixture(): ModelFixtureInstance {
   let modelId = "fixture-extractive-1";
   let activated = false;
-  const estimateRequestInputTokens = (request: SynthesisRequestT): number =>
-    estimateTokens(
+  function estimateRequestInputTokens(request: SynthesisRequestT): number {
+    return estimateTokens(
       [request.question, ...request.passages.map((p) => p.text), ...request.followUps].join(" "),
     );
+  }
 
   return {
     async activate(context) {

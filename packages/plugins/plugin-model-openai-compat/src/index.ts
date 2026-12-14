@@ -57,12 +57,12 @@ export function createOpenAICompatModel(
   let schemaName = "grounded_answer";
   let maxOutputTokens = DEFAULT_MAX_OUTPUT_TOKENS;
   let activated = false;
-  const estimateRequestInputTokens = (request: SynthesisRequestT): number => {
+  function estimateRequestInputTokens(request: SynthesisRequestT): number {
     const req = SynthesisRequest.parse(request);
     return estimateChatBodyInputTokens(
       buildChatBody(req, { model: modelId, schemaName, mode, maxOutputTokens }),
     );
-  };
+  }
 
   return {
     name: "openai-compat",

@@ -10,8 +10,13 @@ export interface ParsedTimestamp {
 export type DateOnlyEdge = "start" | "end";
 
 const DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/;
-const DATE_TIME =
-  /^(\d{4})-(\d{2})-(\d{2})[Tt](\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?([Zz]|[+-]\d{2}:\d{2})$/;
+// Two shapes instead of one optional fraction group: a quantified group
+// inside an optional group trips bounded-backtracking safety analysis
+// (Codacy detect-unsafe-regex) even though this pattern is linear.
+const DATE_TIME_FRACTION =
+  /^(\d{4})-(\d{2})-(\d{2})[Tt](\d{2}):(\d{2}):(\d{2})\.(\d{1,3})([Zz]|[+-]\d{2}:\d{2})$/;
+const DATE_TIME_WHOLE =
+  /^(\d{4})-(\d{2})-(\d{2})[Tt](\d{2}):(\d{2}):(\d{2})([Zz]|[+-]\d{2}:\d{2})$/;
 
 function isLeapYear(year: number): boolean {
   return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
@@ -90,17 +95,32 @@ export function parseIsoTimestamp(
     );
   }
 
-  const dateTimeMatch = DATE_TIME.exec(value);
-  if (dateTimeMatch === null) throw new RangeError("invalid timestamp syntax");
+  const fractionMatch = DATE_TIME_FRACTION.exec(value);
+  // explicit unions so the guards below are meaningful under every tsconfig
+  // (with or without noUncheckedIndexedAccess)
+  let match: RegExpExecArray;
+  let fraction: string | undefined;
+  let zoneRaw: string | undefined;
+  if (fractionMatch !== null) {
+    match = fractionMatch;
+    fraction = fractionMatch[7];
+    zoneRaw = fractionMatch[8];
+  } else {
+    const wholeMatch = DATE_TIME_WHOLE.exec(value);
+    if (wholeMatch === null) throw new RangeError("invalid timestamp syntax");
+    match = wholeMatch;
+    zoneRaw = wholeMatch[7];
+  }
+  if (zoneRaw === undefined) throw new RangeError("invalid timestamp syntax");
+  const zone = zoneRaw;
+  const millisecond = fraction === undefined ? 0 : Number(fraction.padEnd(3, "0"));
 
-  const year = Number(dateTimeMatch[1]);
-  const month = Number(dateTimeMatch[2]);
-  const day = Number(dateTimeMatch[3]);
-  const hour = Number(dateTimeMatch[4]);
-  const minute = Number(dateTimeMatch[5]);
-  const second = Number(dateTimeMatch[6]);
-  const millisecond = Number((dateTimeMatch[7] ?? "").padEnd(3, "0"));
-  const zone = dateTimeMatch[8]!;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const hour = Number(match[4]);
+  const minute = Number(match[5]);
+  const second = Number(match[6]);
   if (!validDate(year, month, day) || hour > 23 || minute > 59 || second > 59) {
     throw new RangeError("invalid calendar or time component");
   }

@@ -99,10 +99,11 @@ export function nonNegativeInt(value: unknown): number | undefined {
   return typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : undefined;
 }
 export function estimateChatBodyInputTokens(body: Record<string, unknown>): number {
+  // an object literal stringifies to a string, never undefined
   return estimateTokens(
     JSON.stringify({
       messages: body.messages,
       response_format: body.response_format,
-    }) ?? "",
+    }),
   );
 }
