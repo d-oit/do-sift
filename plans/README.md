@@ -24,6 +24,7 @@ see the [architecture index](../docs/architecture/README.md) and the
 
 ## Current queue
 
+- `104-typescript7-node26-250.md` — SPIKE-01 done (2026-12-15, issue #250): TS 7.0.2 is a drop-in here (368 files typecheck, 8 composite projects build); `@types/node` 26 is not (5 errors in the OIDC JWK types), so the upgrades split into TS7-01 and TYPES-01.
 - `103-docs-discoverability-255.md` — DISC-01…05 done (2026-12-15, issue #255): verified local run path, MCP host configuration, repaired routes table, plan 101 status flip.
 - `102-collections-paging-270.md` — COLL-01 done (2026-12-14, issue #270): cursor-paged collection index with archived browsing end to end; storage, route, console, and real-Chromium coverage green.
 - `101-research-diff-271.md` — RDIFF-01 done (2026-12-14, issue #271): offline `research diff` grouping by canonical URL and distinct hash sets with unknown/incomplete-run honesty rules; content hash exposed in `research show`.
