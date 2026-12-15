@@ -15,6 +15,53 @@ async function seedOwner(owner: string, tenant = "default"): Promise<void> {
   });
 }
 
+/** Insert one index row with an explicit id and timestamp (paging is ordered). */
+async function seedCollectionRow(
+  id: string,
+  createdAt: string,
+  options: { owner?: string; tenant?: string; archivedAt?: string } = {},
+): Promise<void> {
+  await client.execute({
+    sql: `INSERT INTO collections (id, tenant_id, owner_id, title, description, created_at, updated_at, archived_at)
+          VALUES (?, ?, ?, ?, '', ?, ?, ?)`,
+    args: [
+      id,
+      options.tenant ?? "default",
+      options.owner ?? "owner-a",
+      `Collection ${id}`,
+      createdAt,
+      createdAt,
+      options.archivedAt ?? null,
+    ],
+  });
+}
+
+/** Walk every page the way a client does, returning the ids in visit order. */
+async function walkCollectionPages(
+  repo: CollectionsRepository,
+  options: { limit: number; includeArchived?: boolean } = { limit: 50 },
+): Promise<{ ids: string[]; pageSizes: number[] }> {
+  const ids: string[] = [];
+  const pageSizes: number[] = [];
+  let after: { createdAt: string; id: string } | undefined;
+  for (;;) {
+    const request: {
+      limit: number;
+      includeArchived?: boolean;
+      after?: { createdAt: string; id: string };
+    } = { limit: options.limit };
+    if (options.includeArchived !== undefined) request.includeArchived = options.includeArchived;
+    if (after !== undefined) request.after = after;
+    const page = await repo.page(request);
+    pageSizes.push(page.collections.length);
+    ids.push(...page.collections.map((row) => row.id));
+    const last = page.collections.at(-1);
+    if (!page.hasMore) return { ids, pageSizes };
+    if (last === undefined) throw new Error("hasMore without a row to continue from");
+    after = { createdAt: last.createdAt, id: last.id };
+  }
+}
+
 beforeEach(async () => {
   client = createClient({ url: ":memory:" });
   await applyMigrations(client, loadMigrations("migrations"));
@@ -37,6 +84,153 @@ describe("collections repository", () => {
     expect((await repo.get(created.id))?.archivedAt).toBeDefined();
     expect(await repo.list()).toEqual([]);
     expect((await repo.list({ includeArchived: true })).length).toBe(1);
+  });
+
+  it("pages 121 rows at 50 per page in strict (created_at, id) order", async () => {
+    const repo = new CollectionsRepository(client, "owner-a");
+    const rows: { id: string; createdAt: string }[] = [];
+    for (let index = 0; index < 121; index++) {
+      // 41 rows share one timestamp, so the id tie-break carries the order.
+      const createdAt =
+        index < 41
+          ? "2026-10-01T00:00:00.000Z"
+          : `2026-10-02T00:00:${String(59 - (index % 60)).padStart(2, "0")}.000Z`;
+      const id = `coll-${String(index).padStart(3, "0")}`;
+      rows.push({ id, createdAt });
+      await seedCollectionRow(id, createdAt);
+    }
+    const expected = [...rows]
+      .sort((left, right) => {
+        if (left.createdAt !== right.createdAt) return left.createdAt < right.createdAt ? 1 : -1;
+        return left.id < right.id ? 1 : -1;
+      })
+      .map((row) => row.id);
+
+    const { ids, pageSizes } = await walkCollectionPages(repo);
+    expect(pageSizes).toEqual([50, 50, 21]);
+    expect(ids).toEqual(expected);
+    expect(new Set(ids).size).toBe(121);
+  });
+
+  it("ends cleanly on an exact multiple of the page size", async () => {
+    const repo = new CollectionsRepository(client, "owner-a");
+    for (let index = 0; index < 100; index++) {
+      await seedCollectionRow(`even-${String(index).padStart(3, "0")}`, "2026-10-05T00:00:00.000Z");
+    }
+    const { ids, pageSizes } = await walkCollectionPages(repo);
+    expect(pageSizes).toEqual([50, 50]);
+    expect(ids).toHaveLength(100);
+    expect(ids.at(0)).toBe("even-099");
+    expect(ids.at(-1)).toBe("even-000");
+  });
+
+  it("hides archived rows unless the caller asks for them", async () => {
+    const repo = new CollectionsRepository(client, "owner-a");
+    for (let index = 0; index < 3; index++) {
+      await seedCollectionRow(`active-${String(index)}`, "2026-10-03T00:00:00.000Z");
+    }
+    for (let index = 0; index < 2; index++) {
+      await seedCollectionRow(`archived-${String(index)}`, "2026-10-04T00:00:00.000Z", {
+        archivedAt: "2026-10-06T00:00:00.000Z",
+      });
+    }
+
+    const active = await walkCollectionPages(repo, { limit: 2 });
+    expect(active.ids).toEqual(["active-2", "active-1", "active-0"]);
+    expect(active.pageSizes).toEqual([2, 1]);
+
+    const all = await walkCollectionPages(repo, { limit: 2, includeArchived: true });
+    expect(all.ids).toEqual(["archived-1", "archived-0", "active-2", "active-1", "active-0"]);
+    expect(all.pageSizes).toEqual([2, 2, 1]);
+  });
+
+  it("keeps every page inside the owner and tenant scope", async () => {
+    const scoped = new CollectionsRepository(client, "owner-a");
+    const otherOwner = new CollectionsRepository(client, "owner-b");
+    const tenantOwner = new CollectionsRepository(client, "tenant-x-owner", "tenant-x");
+    const sameOwnerOtherTenant = new CollectionsRepository(client, "tenant-x-owner", "default");
+    for (let index = 0; index < 5; index++) {
+      await seedCollectionRow(`a-${String(index)}`, "2026-10-07T00:00:00.000Z");
+    }
+    for (let index = 0; index < 3; index++) {
+      await seedCollectionRow(`b-${String(index)}`, "2026-10-08T00:00:00.000Z", {
+        owner: "owner-b",
+      });
+    }
+    await seedCollectionRow("x-0", "2026-10-09T00:00:00.000Z", {
+      owner: "tenant-x-owner",
+      tenant: "tenant-x",
+    });
+
+    expect((await walkCollectionPages(scoped, { limit: 2 })).ids).toEqual([
+      "a-4",
+      "a-3",
+      "a-2",
+      "a-1",
+      "a-0",
+    ]);
+    expect((await walkCollectionPages(otherOwner, { limit: 2 })).ids).toEqual([
+      "b-2",
+      "b-1",
+      "b-0",
+    ]);
+    expect((await walkCollectionPages(tenantOwner, { limit: 2 })).ids).toEqual(["x-0"]);
+    // The same owner id in another tenant owns nothing here, page after page.
+    expect((await walkCollectionPages(sameOwnerOtherTenant, { limit: 2 })).ids).toEqual([]);
+  });
+
+  it("ignores rows inserted ahead of the cursor between pages", async () => {
+    const repo = new CollectionsRepository(client, "owner-a");
+    for (let index = 0; index < 4; index++) {
+      await seedCollectionRow(`old-${String(index)}`, "2026-10-10T00:00:00.000Z");
+    }
+    const first = await repo.page({ limit: 2 });
+    expect(first.collections.map((row) => row.id)).toEqual(["old-3", "old-2"]);
+    const boundary = first.collections.at(-1);
+    if (boundary === undefined) throw new Error("expected a first-page boundary row");
+
+    await seedCollectionRow("new-0", "2026-10-11T00:00:00.000Z");
+    const second = await repo.page({
+      limit: 2,
+      after: { createdAt: boundary.createdAt, id: boundary.id },
+    });
+    expect(second.collections.map((row) => row.id)).toEqual(["old-1", "old-0"]);
+    expect(second.hasMore).toBe(false);
+    // A fresh first page does show the row that sorts ahead of the old cursor.
+    expect((await repo.page({ limit: 2 })).collections.map((row) => row.id)).toEqual([
+      "new-0",
+      "old-3",
+    ]);
+  });
+
+  it("does not skip or duplicate when the boundary row is deleted between pages", async () => {
+    const repo = new CollectionsRepository(client, "owner-a");
+    for (let index = 0; index < 4; index++) {
+      await seedCollectionRow(`gone-${String(index)}`, "2026-10-12T00:00:00.000Z");
+    }
+    const first = await repo.page({ limit: 2 });
+    expect(first.collections.map((row) => row.id)).toEqual(["gone-3", "gone-2"]);
+    const boundary = first.collections.at(-1);
+    if (boundary === undefined) throw new Error("expected a first-page boundary row");
+    await client.execute({ sql: "DELETE FROM collections WHERE id = ?", args: [boundary.id] });
+
+    const second = await repo.page({
+      limit: 2,
+      after: { createdAt: boundary.createdAt, id: boundary.id },
+    });
+    expect(second.collections.map((row) => row.id)).toEqual(["gone-1", "gone-0"]);
+    expect(second.hasMore).toBe(false);
+  });
+
+  it("bounds the index page size instead of clamping", async () => {
+    const repo = new CollectionsRepository(client, "owner-a");
+    await seedCollectionRow("only", "2026-10-13T00:00:00.000Z");
+    await expect(repo.page({ limit: 0 })).rejects.toThrow(/limit/u);
+    await expect(repo.page({ limit: 101 })).rejects.toThrow(/limit/u);
+    await expect(repo.page({ limit: 2.5 })).rejects.toThrow(/limit/u);
+    const single = await repo.page({ limit: 1 });
+    expect(single.collections.map((row) => row.id)).toEqual(["only"]);
+    expect(single.hasMore).toBe(false);
   });
 
   it("does not read or mutate another owner's collection", async () => {

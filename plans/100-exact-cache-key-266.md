@@ -1,6 +1,6 @@
 # Plan 100 — Exact-cache invalidation on model/evidence change (#266)
 
-Status: CACHE-01 in-progress. Owner: maintainer.
+Status: CACHE-01 done (2026-12-14). Owner: maintainer.
 
 ## Context
 
@@ -42,9 +42,9 @@ reported in issue #266:
 
 ## Tasks
 
-| ID       | Task                                                                                        | Method / gate                                                                  | Status      |
-| -------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | ----------- |
-| CACHE-01 | Invalidate the exact cache on model/evidence/output-cap change; confirm citations on a hit. | `vertical-event-slice`; `tests`, `evals`, `skills`, `feedback`, `verification` | in-progress |
+| ID       | Task                                                                                        | Method / gate                                                                  | Status |
+| -------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | ------ |
+| CACHE-01 | Invalidate the exact cache on model/evidence/output-cap change; confirm citations on a hit. | `vertical-event-slice`; `tests`, `evals`, `skills`, `feedback`, `verification` | done   |
 
 ## Ordered subtasks
 

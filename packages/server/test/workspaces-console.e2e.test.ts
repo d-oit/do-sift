@@ -67,6 +67,7 @@ function collectionsFor(principal: {
   const repo = new CollectionsRepository(client, principal.userId, principal.tenantId);
   return Promise.resolve({
     list: (_ownerId, options) => repo.list(options),
+    page: (_ownerId, options) => repo.page(options),
     create: (_ownerId, input) => repo.create(input.title, input.description),
     get: async (_ownerId, id) => {
       const collection = await repo.get(id);
@@ -392,12 +393,84 @@ describe("workspaces console (real browser)", () => {
       .click();
     await waitForText(page, "#collection-detail", "100 of 101 item(s) shown");
     await waitForText(page, "#collection-detail", "Download the collection report");
-    await page.getByRole("button", { name: "Load more" }).click();
+    await page.locator("#collection-detail").getByRole("button", { name: "Load more" }).click();
     await waitForText(page, "#collection-detail", "run-large-100");
     await page.waitForFunction(
       'document.querySelector("#collection-detail .meta")?.textContent?.includes("· 101 item(s)") === true',
     );
-    await page.getByRole("button", { name: "Load more" }).waitFor({ state: "hidden" });
+    await page
+      .locator("#collection-detail")
+      .getByRole("button", { name: "Load more" })
+      .waitFor({ state: "hidden" });
+
+    // The index pages too: 50 rows, then the rest on demand, and archived
+    // rows appear only when the owner ticks the toggle.
+    const indexRepo = new CollectionsRepository(client, "browser-member", "acme");
+    for (let i = 0; i < 60; i++) {
+      const suffix = String(i).padStart(3, "0");
+      await client.execute({
+        sql: `INSERT INTO collections (id, tenant_id, owner_id, title, description, created_at, updated_at, archived_at)
+              VALUES (?, 'acme', 'browser-member', ?, '', ?, ?, NULL)`,
+        args: [
+          `seed-index-${suffix}`,
+          `Seeded ${suffix}`,
+          `2020-09-01T00:00:${String(i % 60).padStart(2, "0")}.000Z`,
+          `2020-09-01T00:00:${String(i % 60).padStart(2, "0")}.000Z`,
+        ],
+      });
+    }
+    await page.locator("#collection-title").fill("Browser newest");
+    await page.getByRole("button", { name: "Create" }).click();
+    await waitForText(page, "#collection-status", "50 collection(s) shown · more available");
+    await page.getByRole("button", { name: "Load more collections" }).click();
+    await waitForText(page, "#collection-status", "63 collection(s)");
+    await waitForText(page, "#collection-list", "Seeded 000");
+    await page.getByRole("button", { name: "Load more collections" }).waitFor({ state: "hidden" });
+
+    await indexRepo.archive("seed-index-000");
+    await page.getByLabel("Include archived").check();
+    await waitForText(
+      page,
+      "#collection-status",
+      "50 collection(s) shown · more available · archived included",
+    );
+    await page.getByRole("button", { name: "Load more collections" }).click();
+    await waitForText(page, "#collection-status", "63 collection(s) · archived included");
+    const archivedCard = page.locator(".card", { hasText: "Seeded 000" });
+    await archivedCard.locator(".tag", { hasText: "archived" }).waitFor();
+
+    // Unticking resets to the first page and hides the archived row again.
+    await page.getByLabel("Include archived").uncheck();
+    await waitForText(page, "#collection-status", "50 collection(s) shown · more available");
+    await page.getByRole("button", { name: "Load more collections" }).click();
+    await waitForText(page, "#collection-status", "62 collection(s)");
+    expect(await archivedCard.count()).toBe(0);
+
+    // A failed page keeps its cursor so the same button retries it.
+    await page.getByLabel("Include archived").check();
+    await waitForText(
+      page,
+      "#collection-status",
+      "50 collection(s) shown · more available · archived included",
+    );
+    let failedOnce = false;
+    await page.route("**/api/collections?*", async (route) => {
+      if (failedOnce) {
+        await route.continue();
+        return;
+      }
+      failedOnce = true;
+      await route.fulfill({
+        status: 500,
+        contentType: "application/json",
+        body: JSON.stringify({ message: "page unavailable" }),
+      });
+    });
+    await page.getByRole("button", { name: "Load more collections" }).click();
+    await waitForText(page, "#collection-status", "page unavailable");
+    await page.getByRole("button", { name: "Load more collections" }).click();
+    await waitForText(page, "#collection-status", "63 collection(s) · archived included");
+    await page.unroute("**/api/collections?*");
 
     expect(errors).toEqual([]);
     await page.close();

@@ -95,7 +95,9 @@ export const WORKSPACES_PAGE = `<!doctype html>
       <button type="submit">Create</button>
     </form>
     <p class="status" id="collection-status"></p>
+    <label class="meta"><input type="checkbox" id="collection-archived"> Include archived</label>
     <div id="collection-list"></div>
+    <button type="button" class="secondary" id="collection-more" hidden>Load more collections</button>
     <div id="collection-detail"></div>
 
     <h2>Answer receipt</h2>
@@ -328,31 +330,85 @@ export const WORKSPACES_PAGE = `<!doctype html>
     }
   });
 
-  async function loadCollections() {
-    const list = $("collection-list");
-    list.replaceChildren();
+  const collectionList = $("collection-list");
+  const collectionMore = $("collection-more");
+  let collectionCursor;
+  let collectionArchived = false;
+  let collectionRequest = 0;
+
+  function collectionCard(collection) {
+    const card = el("div");
+    card.className = "card";
+    card.appendChild(el("h3", collection.title));
+    if (collection.description) card.appendChild(el("div", collection.description));
+    const meta = el("div", "id " + collection.id + " · updated " + collection.updatedAt);
+    meta.className = "meta";
+    card.appendChild(meta);
+    if (collection.archivedAt) card.appendChild(tag("archived", "warn"));
+    const open = el("button", "Open");
+    open.type = "button";
+    open.className = "secondary";
+    open.addEventListener("click", () => openCollection(collection.id));
+    card.appendChild(open);
+    return card;
+  }
+
+  function renderCollectionStatus() {
+    const shown = collectionList.childElementCount;
+    if (shown === 0) {
+      setStatus(
+        "collection-status",
+        collectionArchived ? "No collections yet · archived included" : "No collections yet.",
+      );
+      return;
+    }
+    let text = shown + " collection(s)";
+    if (collectionCursor) text += " shown · more available";
+    if (collectionArchived) text += " · archived included";
+    setStatus("collection-status", text);
+  }
+
+  // One page at a time: reset starts over at the first page, a stale
+  // response (superseded by a filter change) is dropped, and a failed page
+  // keeps its cursor so the same button retries it.
+  async function loadCollections(reset) {
+    const generation = ++collectionRequest;
+    if (reset) {
+      collectionList.replaceChildren();
+      collectionCursor = undefined;
+      setStatus("collection-status", "Loading collections…");
+    }
+    collectionMore.disabled = true;
     try {
-      const data = await api("/api/collections?limit=50");
-      setStatus("collection-status", (data.collections || []).length + " collection(s)");
-      (data.collections || []).forEach((collection) => {
-        const card = el("div");
-        card.className = "card";
-        card.appendChild(el("h3", collection.title));
-        if (collection.description) card.appendChild(el("div", collection.description));
-        const meta = el("div", "id " + collection.id + " · updated " + collection.updatedAt);
-        meta.className = "meta";
-        card.appendChild(meta);
-        const open = el("button", "Open");
-        open.type = "button";
-        open.className = "secondary";
-        open.addEventListener("click", () => openCollection(collection.id));
-        card.appendChild(open);
-        list.appendChild(card);
-      });
+      const params = new URLSearchParams();
+      params.set("limit", "50");
+      if (collectionArchived) params.set("includeArchived", "true");
+      if (collectionCursor) params.set("cursor", collectionCursor);
+      const data = await api("/api/collections?" + params.toString());
+      if (generation !== collectionRequest) return;
+      (data.collections || []).forEach((collection) =>
+        collectionList.appendChild(collectionCard(collection)),
+      );
+      collectionCursor = typeof data.nextCursor === "string" ? data.nextCursor : undefined;
+      renderCollectionStatus();
     } catch (error) {
+      if (generation !== collectionRequest) return;
       setStatus("collection-status", String(error.message), true);
+    } finally {
+      if (generation === collectionRequest) {
+        collectionMore.disabled = false;
+        collectionMore.hidden = !collectionCursor;
+      }
     }
   }
+
+  collectionMore.addEventListener("click", () => {
+    loadCollections(false);
+  });
+  $("collection-archived").addEventListener("change", () => {
+    collectionArchived = $("collection-archived").checked;
+    loadCollections(true);
+  });
 
   $("collection-form").addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -362,7 +418,7 @@ export const WORKSPACES_PAGE = `<!doctype html>
         body: JSON.stringify({ title: $("collection-title").value.trim() }),
       });
       $("collection-title").value = "";
-      await loadCollections();
+      await loadCollections(true);
     } catch (error) {
       setStatus("collection-status", String(error.message), true);
     }
@@ -585,7 +641,7 @@ export const WORKSPACES_PAGE = `<!doctype html>
     }
   });
 
-  loadCollections();
+  loadCollections(true);
 </script>
 </body>
 </html>`;

@@ -174,6 +174,41 @@ function encodeItemCursor(item: { addedAt: string; kind: "run" | "evidence"; id:
   );
 }
 
+/** Opaque index cursor (issue #270): base64url of `[createdAt, id]`. */
+function encodeCollectionCursor(row: { createdAt: string; id: string }): string {
+  return Buffer.from(JSON.stringify([row.createdAt, row.id]), "utf8").toString("base64url");
+}
+
+/** Decode an opaque index cursor; malformed input is a 400, never ignored. */
+function parseCollectionCursor(
+  rawUrl: string | undefined,
+): { createdAt: string; id: string } | undefined {
+  if (rawUrl === undefined) return undefined;
+  const raw = new URL(rawUrl, "http://localhost").searchParams.get("cursor");
+  if (raw === null || raw === "") return undefined;
+  let decoded: unknown;
+  try {
+    decoded = JSON.parse(Buffer.from(raw, "base64url").toString("utf8")) as unknown;
+  } catch {
+    throw new HttpRequestError(400, "cursor is not a value this server issued");
+  }
+  if (!Array.isArray(decoded) || decoded.length !== 2) {
+    throw new HttpRequestError(400, "cursor is not a value this server issued");
+  }
+  const [createdAt, id] = decoded as unknown[];
+  if (
+    typeof createdAt !== "string" ||
+    createdAt === "" ||
+    createdAt.length > 64 ||
+    typeof id !== "string" ||
+    id === "" ||
+    id.length > 128
+  ) {
+    throw new HttpRequestError(400, "cursor is not a value this server issued");
+  }
+  return { createdAt, id };
+}
+
 /** Decode an opaque item cursor; malformed input is a 400, never ignored. */
 function parseItemCursor(
   rawUrl: string | undefined,
@@ -350,10 +385,26 @@ async function handleCollections(
     if (req.method === "GET") {
       if (rejectBodyOnBodylessRoute(req, res, httpRequestId)) return;
       const limit = parseLimit(req.url, 50, 100);
-      const includeArchived =
-        new URL(req.url ?? "/", "http://localhost").searchParams.get("includeArchived") === "true";
-      const rows = await handlers.list(ownerId, { limit, includeArchived });
-      json(res, 200, { collections: rows.map(collectionView) }, httpRequestId);
+      const requestUrl = new URL(req.url ?? "/", "http://localhost");
+      const includeArchived = requestUrl.searchParams.get("includeArchived") === "true";
+      const cursor = parseCollectionCursor(req.url);
+      const page = await handlers.page(ownerId, {
+        limit,
+        includeArchived,
+        ...(cursor === undefined ? {} : { after: cursor }),
+      });
+      const last = page.collections.at(-1);
+      json(
+        res,
+        200,
+        {
+          collections: page.collections.map(collectionView),
+          ...(page.hasMore && last !== undefined
+            ? { nextCursor: encodeCollectionCursor(last) }
+            : {}),
+        },
+        httpRequestId,
+      );
       return;
     }
     if (req.method === "POST") {

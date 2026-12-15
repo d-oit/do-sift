@@ -164,6 +164,47 @@ export class CollectionsRepository {
     return res.rows.map((row) => collectionFromRow(row as unknown as Record<string, unknown>));
   }
 
+  /**
+   * One page of the collection index (issue #270). Reads `limit + 1` rows in
+   * the same descending `(created_at, id)` order as `list` with a strict
+   * continuation predicate on the caller's cursor tuple, so tied timestamps
+   * never duplicate or skip across pages. `hasMore` reports whether another
+   * page exists; the cursor tuple to continue from is the LAST RETURNED row
+   * (the caller encodes it opaquely).
+   */
+  async page(
+    options: {
+      limit?: number;
+      includeArchived?: boolean;
+      after?: { createdAt: string; id: string } | undefined;
+    } = {},
+  ): Promise<{ collections: CollectionRow[]; hasMore: boolean }> {
+    const limit = options.limit ?? COLLECTION_LIST_DEFAULT;
+    if (!Number.isInteger(limit) || limit < 1 || limit > COLLECTION_LIST_MAX) {
+      throw new Error(`limit must be an integer from 1 to ${COLLECTION_LIST_MAX}`);
+    }
+    const archivedClause = options.includeArchived === true ? "" : " AND archived_at IS NULL";
+    const after = options.after;
+    const cursorClause =
+      after === undefined ? "" : " AND (created_at < ? OR (created_at = ? AND id < ?))";
+    const res = await this.client.execute({
+      sql: `SELECT id, title, description, created_at, updated_at, archived_at
+            FROM collections
+            WHERE tenant_id = ? AND owner_id = ?${archivedClause}${cursorClause}
+            ORDER BY created_at DESC, id DESC LIMIT ?`,
+      args: [
+        this.tenantId,
+        this.ownerId,
+        ...(after === undefined ? [] : [after.createdAt, after.createdAt, after.id]),
+        limit + 1,
+      ],
+    });
+    const rows = res.rows.map((row) =>
+      collectionFromRow(row as unknown as Record<string, unknown>),
+    );
+    return { collections: rows.slice(0, limit), hasMore: rows.length > limit };
+  }
+
   async get(id: string): Promise<CollectionRow | undefined> {
     const res = await this.client.execute({
       sql: "SELECT id, title, description, created_at, updated_at, archived_at FROM collections WHERE id = ? AND tenant_id = ? AND owner_id = ?",

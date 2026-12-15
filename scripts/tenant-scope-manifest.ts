@@ -139,6 +139,7 @@ export const TENANT_SCOPE_MANIFEST: TenantScopeManifest = {
         "storage.CollectionsRepository.list",
         "storage.CollectionsRepository.notes",
         "storage.CollectionsRepository.ownerId",
+        "storage.CollectionsRepository.page",
         "storage.CollectionsRepository.removeItem",
         "storage.CollectionsRepository.tenantId",
         "storage.CollectionsRepository.update",
