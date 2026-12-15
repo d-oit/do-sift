@@ -30,6 +30,7 @@ import {
   type ReportFormat,
   type ResearchReport,
 } from "@do-sift/contracts";
+import type { ResearchDiffDocRef, ResearchDiffRunInput } from "@do-sift/server";
 
 export interface CliDeps {
   client: Client;
@@ -262,6 +263,56 @@ function emitTable(
 ): void {
   out(columns.join("\t"));
   for (const row of rows) out(columns.map((c) => String(row[c] ?? "")).join("\t"));
+}
+
+/**
+ * Resolve one stored search run for `research diff`. Both sides are read under
+ * the same owner+tenant, and a non-search or unknown id is indistinguishable
+ * from a foreign one here (issue #271).
+ */
+async function loadResearchDiffRun(
+  deps: CliDeps,
+  scope: { owner: string; tenant: string },
+  requestId: string,
+): Promise<ResearchDiffRunInput | undefined> {
+  const { owner, tenant } = scope;
+  const reqRes = await deps.client.execute({
+    sql: "SELECT id, owner_id, mode, question, status, created_at, completed_at FROM requests WHERE owner_id = ? AND tenant_id = ? AND id = ? AND mode = 'search'",
+    args: [owner, tenant, requestId],
+  });
+  const reqRow = reqRes.rows[0];
+  if (!reqRow) {
+    deps.err(
+      `error: research request ${requestId} not found for owner ${owner} in tenant ${tenant}`,
+    );
+    return undefined;
+  }
+  const docsRes = await deps.client.execute({
+    sql: "SELECT id, canonical_url, content_hash FROM documents WHERE owner_id = ? AND tenant_id = ? AND request_id = ?",
+    args: [owner, tenant, requestId],
+  });
+  return {
+    request: {
+      id: String(reqRow.id),
+      status: String(reqRow.status),
+      createdAt: String(reqRow.created_at),
+      completedAt:
+        reqRow.completed_at !== null && reqRow.completed_at !== undefined
+          ? String(reqRow.completed_at)
+          : null,
+    },
+    documents: docsRes.rows.map((d) => ({
+      id: String(d.id),
+      canonicalUrl: String(d.canonical_url),
+      contentHash:
+        d.content_hash === null || d.content_hash === undefined ? null : String(d.content_hash),
+    })),
+  };
+}
+
+/** `documentId:contentHash` pairs for one diff entry; `-` when a hash is missing. */
+function formatResearchDiffHashes(refs: ReadonlyArray<ResearchDiffDocRef>): string {
+  return refs.map((r) => `${r.documentId}:${r.contentHash ?? "-"}`).join(",");
 }
 
 export async function runCli(argv: string[], deps: CliDeps): Promise<number> {
@@ -612,48 +663,10 @@ export async function runCli(argv: string[], deps: CliDeps): Promise<number> {
       }
       const out = flags.get("out");
 
-      // both runs resolved under the same owner+tenant; a non-search or
-      // unknown id is indistinguishable from a foreign one here (issue #271)
-      async function loadRun(requestId: string) {
-        const reqRes = await deps.client.execute({
-          sql: "SELECT id, owner_id, mode, question, status, created_at, completed_at FROM requests WHERE owner_id = ? AND tenant_id = ? AND id = ? AND mode = 'search'",
-          args: [owner, tenant, requestId],
-        });
-        const reqRow = reqRes.rows[0];
-        if (!reqRow) {
-          deps.err(
-            `error: research request ${requestId} not found for owner ${owner} in tenant ${tenant}`,
-          );
-          return undefined;
-        }
-        const docsRes = await deps.client.execute({
-          sql: "SELECT id, canonical_url, content_hash FROM documents WHERE owner_id = ? AND tenant_id = ? AND request_id = ?",
-          args: [owner, tenant, requestId],
-        });
-        return {
-          request: {
-            id: String(reqRow.id),
-            status: String(reqRow.status),
-            createdAt: String(reqRow.created_at),
-            completedAt:
-              reqRow.completed_at !== null && reqRow.completed_at !== undefined
-                ? String(reqRow.completed_at)
-                : null,
-          },
-          documents: docsRes.rows.map((d) => ({
-            id: String(d.id),
-            canonicalUrl: String(d.canonical_url),
-            contentHash:
-              d.content_hash === null || d.content_hash === undefined
-                ? null
-                : String(d.content_hash),
-          })),
-        };
-      }
-
-      const from = await loadRun(fromId);
+      const scope = { owner, tenant };
+      const from = await loadResearchDiffRun(deps, scope, fromId);
       if (from === undefined) return 1;
-      const to = await loadRun(toId);
+      const to = await loadResearchDiffRun(deps, scope, toId);
       if (to === undefined) return 1;
 
       const { diffResearchRuns } = await import("@do-sift/server");
@@ -690,13 +703,12 @@ export async function runCli(argv: string[], deps: CliDeps): Promise<number> {
         ["unchanged", diff.unchanged],
         ["unknown", diff.unknown],
       ] as const;
-      function hashes(refs: { documentId: string; contentHash: string | null }[]): string {
-        return refs.map((r) => `${r.documentId}:${r.contentHash ?? "-"}`).join(",");
-      }
       for (const [name, entries] of groups) {
         deps.out(`${name}\t${entries.length}`);
         for (const e of entries) {
-          deps.out(`${name}\t${e.url}\t${hashes(e.from)}\t${hashes(e.to)}`);
+          deps.out(
+            `${name}\t${e.url}\t${formatResearchDiffHashes(e.from)}\t${formatResearchDiffHashes(e.to)}`,
+          );
         }
       }
       return 0;
