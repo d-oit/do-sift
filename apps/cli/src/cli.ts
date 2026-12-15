@@ -614,7 +614,7 @@ export async function runCli(argv: string[], deps: CliDeps): Promise<number> {
 
       // both runs resolved under the same owner+tenant; a non-search or
       // unknown id is indistinguishable from a foreign one here (issue #271)
-      const loadRun = async (requestId: string) => {
+      async function loadRun(requestId: string) {
         const reqRes = await deps.client.execute({
           sql: "SELECT id, owner_id, mode, question, status, created_at, completed_at FROM requests WHERE owner_id = ? AND tenant_id = ? AND id = ? AND mode = 'search'",
           args: [owner, tenant, requestId],
@@ -649,7 +649,7 @@ export async function runCli(argv: string[], deps: CliDeps): Promise<number> {
                 : String(d.content_hash),
           })),
         };
-      };
+      }
 
       const from = await loadRun(fromId);
       if (from === undefined) return 1;
@@ -690,11 +690,12 @@ export async function runCli(argv: string[], deps: CliDeps): Promise<number> {
         ["unchanged", diff.unchanged],
         ["unknown", diff.unknown],
       ] as const;
+      function hashes(refs: { documentId: string; contentHash: string | null }[]): string {
+        return refs.map((r) => `${r.documentId}:${r.contentHash ?? "-"}`).join(",");
+      }
       for (const [name, entries] of groups) {
         deps.out(`${name}\t${entries.length}`);
         for (const e of entries) {
-          const hashes = (refs: { documentId: string; contentHash: string | null }[]) =>
-            refs.map((r) => `${r.documentId}:${r.contentHash ?? "-"}`).join(",");
           deps.out(`${name}\t${e.url}\t${hashes(e.from)}\t${hashes(e.to)}`);
         }
       }
