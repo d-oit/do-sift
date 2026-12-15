@@ -1,6 +1,6 @@
 # Plan 101 — Offline research run diff by URL and content hash (#271)
 
-Status: RDIFF-01 in-progress. Owner: maintainer.
+Status: RDIFF-01 done (2026-12-15, PR #278). Owner: maintainer.
 
 ## Context
 
@@ -33,9 +33,9 @@ and comparing two runs manually is the only option today.
 
 ## Tasks
 
-| ID       | Task                                                               | Method / gate                                                                  | Status      |
-| -------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------ | ----------- |
-| RDIFF-01 | Offline run diff grouping by canonical URL and distinct hash sets. | `vertical-event-slice`; `tests`, `evals`, `skills`, `feedback`, `verification` | in-progress |
+| ID       | Task                                                               | Method / gate                                                                  | Status |
+| -------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------ | ------ |
+| RDIFF-01 | Offline run diff grouping by canonical URL and distinct hash sets. | `vertical-event-slice`; `tests`, `evals`, `skills`, `feedback`, `verification` | done   |
 
 ## Ordered subtasks
 

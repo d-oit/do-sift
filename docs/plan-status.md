@@ -6,8 +6,9 @@ Every numbered plan with the status line it declares. Newest first.
 
 | Plan                                                       | Status                                         | Title                                                                                            |
 | ---------------------------------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| [103](../plans/103-docs-discoverability-255.md)            | DISC-01…DISC-05 done                           | Plan 103 — Docs discoverability closeout (#255)                                                  |
 | [102](../plans/102-collections-paging-270.md)              | COLL-01 done                                   | Plan 102 — Page through all collections and browse archived (#270)                               |
-| [101](../plans/101-research-diff-271.md)                   | RDIFF-01 in-progress. Owner: maintainer        | Plan 101 — Offline research run diff by URL and content hash (#271)                              |
+| [101](../plans/101-research-diff-271.md)                   | RDIFF-01 done                                  | Plan 101 — Offline research run diff by URL and content hash (#271)                              |
 | [100](../plans/100-exact-cache-key-266.md)                 | CACHE-01 done                                  | Plan 100 — Exact-cache invalidation on model/evidence change (#266)                              |
 | [099](../plans/099-check-timing-reliability.md)            | SIG-01 done                                    | Plan 099 — Check timing and verification reliability                                             |
 | [098](../plans/098-job-lease-ack-safety-269.md)            | JOB-01 done                                    | Plan 098 — Job lease expiry and stale acknowledgement safety (#269)                              |

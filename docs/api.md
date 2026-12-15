@@ -26,21 +26,24 @@ Failed authentication returns `401` with a JSON error. Owners outside
 
 ## Routes
 
-| Method           | Path                                          | Purpose                                                    |
-| ---------------- | --------------------------------------------- | ---------------------------------------------------------- |
-| GET              | `/`                                           | Source-card web page (HTML)                                |
-| GET              | `/healthz`                                    | Liveness: `{"ok":true}`, no auth, no storage calls         |
-| GET              | `/readyz`                                     | Readiness: `{"ok":true}` or `503 {"ok":false}`             |
-| POST             | `/api/research`                               | Research run, streamed as SSE                              |
-| POST             | `/api/answer`                                 | Grounded answer, JSON                                      |
-| GET              | `/api/evidence`                               | Newest stored sources of the caller's own corpus           |     | GET  | `/api/answers` | Newest stored answers of the caller's own corpus         |
-| GET/POST         | `/api/collections`                            | List or create the caller's collections                    |
-| GET/PATCH/DELETE | `/api/collections/<id>`                       | Read, rename, or archive one collection                    |
-| GET/POST         | `/api/collections/<id>/items`                 | Page or reference collection attachments                   |
-| DELETE           | `/api/collections/<id>/items/<kind>/<itemId>` | Drop a reference                                           |
-| GET/POST         | `/api/collections/<id>/notes`                 | List or add owner-authored notes                           |
-| DELETE           | `/api/collections/<id>/notes/<noteId>`        | Delete a note                                              |     | POST | `/api/compare` | Deterministic side-by-side comparison of stored passages |     | GET | `/workspaces` | Static workspaces console (served only when the workspace routes are configured) |
-| POST             | `/api/reports/export`                         | Stateless report formatting (JSON, Markdown, HTML, BibTeX) |
+| Method           | Path                                          | Purpose                                                                          |
+| ---------------- | --------------------------------------------- | -------------------------------------------------------------------------------- |
+| GET              | `/`                                           | Source-card web page (HTML)                                                      |
+| GET              | `/healthz`                                    | Liveness: `{"ok":true}`, no auth, no storage calls                               |
+| GET              | `/readyz`                                     | Readiness: `{"ok":true}` or `503 {"ok":false}`                                   |
+| POST             | `/api/research`                               | Research run, streamed as SSE                                                    |
+| POST             | `/api/answer`                                 | Grounded answer, JSON                                                            |
+| GET              | `/api/evidence`                               | Newest stored sources of the caller's own corpus                                 |
+| GET              | `/api/answers`                                | Newest stored answers of the caller's own corpus                                 |
+| GET/POST         | `/api/collections`                            | List or create the caller's collections                                          |
+| GET/PATCH/DELETE | `/api/collections/<id>`                       | Read, rename, or archive one collection                                          |
+| GET/POST         | `/api/collections/<id>/items`                 | Page or reference collection attachments                                         |
+| DELETE           | `/api/collections/<id>/items/<kind>/<itemId>` | Drop a reference                                                                 |
+| GET/POST         | `/api/collections/<id>/notes`                 | List or add owner-authored notes                                                 |
+| DELETE           | `/api/collections/<id>/notes/<noteId>`        | Delete a note                                                                    |
+| POST             | `/api/compare`                                | Deterministic side-by-side comparison of stored passages                         |
+| GET              | `/workspaces`                                 | Static workspaces console (served only when the workspace routes are configured) |
+| POST             | `/api/reports/export`                         | Stateless report formatting (JSON, Markdown, HTML, BibTeX)                       |
 
 Other paths return `404`. Wrong methods on the POST routes return `405`.
 
@@ -278,7 +281,35 @@ npx tsx apps/mcp/src/index.ts
 ```
 
 Environment: `DO_SIFT_DB_URL` (default `:memory:`), `DO_SIFT_MCP_OWNER`
-(default `mcp-owner`), `DO_SIFT_MCP_TENANT` (default `default`).
+(default `mcp-owner`), `DO_SIFT_MCP_TENANT` (default `default`). The bridge
+applies `migrations/` itself, so a `file:` URL needs no prior server run and a
+fresh file works on first launch.
+
+A host launches the bridge as a child process and passes that environment. The
+fragment below is the `mcpServers` shape shared by Claude Desktop, Claude Code,
+and Cursor; other hosts take the same command, arguments, and env:
+
+```json
+{
+  "mcpServers": {
+    "do-sift": {
+      "command": "npx",
+      "args": ["tsx", "apps/mcp/src/index.ts"],
+      "env": {
+        "DO_SIFT_DB_URL": "file:do-sift-mcp.db",
+        "DO_SIFT_MCP_OWNER": "mcp-owner",
+        "DO_SIFT_MCP_TENANT": "default"
+      }
+    }
+  }
+}
+```
+
+Because the bridge composes its own fixture-backed host, it is an offline
+protocol surface: it does not read live provider credentials, and its searches
+hit the fixture corpus, not the network. Live providers belong to the HTTP
+composition in `apps/server`, which owns the terms gates and safe-fetch
+pipeline.
 
 Transport: newline-delimited JSON-RPC 2.0 on stdin/stdout, per the MCP
 specification revision `2025-11-25`. stdout carries protocol messages only;
