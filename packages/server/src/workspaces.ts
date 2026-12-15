@@ -393,7 +393,7 @@ async function handleCollections(
         includeArchived,
         ...(cursor === undefined ? {} : { after: cursor }),
       });
-      const last = page.collections[page.collections.length - 1];
+      const last = page.collections.at(-1);
       json(
         res,
         200,
