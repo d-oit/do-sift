@@ -43,7 +43,9 @@ New to the codebase? [docs/README.md](docs/README.md) indexes every guide;
 the [contributor guide](docs/contributing-guide.md) walks through adding a
 plugin end to end, the [architecture index](docs/architecture/README.md)
 explains how the pieces fit, and [docs/decisions/](docs/decisions/README.md)
-records why they are shaped that way.
+records why they are shaped that way. To start the server, stream one search,
+and read the stored run back with the CLI, follow
+[run it locally](docs/contributing-guide.md#run-it-locally).
 
 Requires Node >= 24 (see [docs/upgrading.md](docs/upgrading.md) for version justification, manager setup, and upgrade instructions).
 

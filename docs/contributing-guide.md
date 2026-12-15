@@ -34,6 +34,53 @@ no tracked files.
 If `npm run verify` fails before you changed anything, stop — record the
 failure and ask, rather than working around a red baseline.
 
+### Run it locally
+
+The gate proves the code; these commands prove you can talk to it. Both entry
+points use fixture providers, so nothing leaves the machine and nothing is
+billed.
+
+Start the server. It applies `migrations/` at startup and seeds the owner
+allowlist, so do this once before pointing the CLI at the same file:
+
+```bash
+DO_SIFT_OWNERS=me \
+DO_SIFT_SEARCH_PROVIDER=fixture \
+DO_SIFT_MODEL_PROVIDER=fixture \
+DO_SIFT_DEV_BYPASS=1 DO_SIFT_DEV_OWNER=me \
+npx tsx apps/server/src/index.ts
+# → do-sift listening on http://127.0.0.1:8080
+```
+
+Then, from another shell:
+
+```bash
+curl -s http://127.0.0.1:8080/healthz        # {"ok":true}
+curl -s http://127.0.0.1:8080/readyz         # {"ok":true}
+curl -sN -X POST http://127.0.0.1:8080/api/research \
+  -H 'content-type: application/json' \
+  -d '{"question":"what does the fixture index?"}'
+# → event: source / data: {"url":"https://docs.test/fts5", …} … then summary
+```
+
+The run is now stored in `file:do-sift.db`, which the CLI opens with `--db`
+(or `DO_SIFT_DB_URL`):
+
+```bash
+npx tsx apps/cli/src/index.ts research list --owner me --db file:do-sift.db
+```
+
+The CLI does not apply migrations: pointed at a fresh file it answers
+`error: SQLITE_ERROR: no such table: owners`, which means the server has not
+started against it yet. It also redacts questions by default — add
+`--show-question` to see them. It reads no provider key and no remote-database
+token, so a local run cannot leak a secret.
+
+Where to go next: every route and request shape is in [api.md](api.md), the
+full environment matrix and production recipe are in [deployment.md](deployment.md),
+and the MCP stdio bridge (how to launch this as an agent tool) is documented in
+[api.md](api.md#model-context-protocol-mcp-surface).
+
 ## 1. Build a mock search provider
 
 A search plugin lives at `packages/plugins/plugin-search-<name>/`. The
