@@ -106,6 +106,21 @@ release metadata, the exact asset set, and the checksums for downloaded
 payload assets. Only a passing run writes `release/verified/<tag>` on the
 tagged commit. It never executes code from the tag.
 
+### Verification retries
+
+Verification runs for the same repository and release tag share one
+concurrency group. Different tags run independently. `cancel-in-progress`
+stays false, so an active run is not cancelled; a retry dispatched while a
+run is active waits in the queue and runs after it finishes. Only the newest
+pending dispatch remains queued, so the retry owns the final verdict.
+
+Each run validates the remote identity before writing its pending status, and
+every run writes the same `release/verified/<tag>` context. GitHub returns
+commit statuses newest first, and the resolver reads only the newest status
+for that context; a newer pending or failure status therefore supersedes an
+older success. A failed retry cannot inherit an earlier success; dispatch a
+new verification run to try again.
+
 - `gh attestation verify <asset> --owner d-oit` checks build provenance.
 - The candidate workflow's `release/candidate/<tag>` status is only a
   validation receipt, not evidence of publication.

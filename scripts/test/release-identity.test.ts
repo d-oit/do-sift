@@ -276,6 +276,51 @@ describe("release completion and candidate receipts", () => {
     expect(receipt(REPO, TAG, refs, api)).toBeNull();
   });
 
+  it("lets a newer failure supersede an earlier success", () => {
+    const { refs, api } = fixtures();
+    refs.refs.set(`refs/tags/${TAG}`, MAIN);
+    api.releases.set(TAG, release());
+    api.statusesByRef.set(MAIN, [
+      status(`release/verified/${TAG}`, {
+        state: "failure",
+        targetUrl: `https://github.com/${REPO}/actions/runs/43`,
+      }),
+      status(`release/verified/${TAG}`, {
+        targetUrl: `https://github.com/${REPO}/actions/runs/42`,
+      }),
+    ]);
+    api.runs.set("42", run({ path: VERIFY_WORKFLOW, event: "repository_dispatch" }));
+    expect(receipt(REPO, TAG, refs, api)).toBeNull();
+  });
+
+  it("lets a retry run own the final verdict after a delayed earlier run", () => {
+    const { refs, api } = fixtures();
+    refs.refs.set(`refs/tags/${TAG}`, MAIN);
+    api.releases.set(TAG, release());
+    const firstSuccess = status(`release/verified/${TAG}`, {
+      targetUrl: `https://github.com/${REPO}/actions/runs/42`,
+    });
+    const retryPending = status(`release/verified/${TAG}`, {
+      state: "pending",
+      targetUrl: `https://github.com/${REPO}/actions/runs/43`,
+    });
+    api.runs.set("42", run({ path: VERIFY_WORKFLOW, event: "repository_dispatch" }));
+    api.statusesByRef.set(MAIN, [retryPending, firstSuccess]);
+    expect(receipt(REPO, TAG, refs, api)).toBeNull();
+
+    api.statusesByRef.set(MAIN, [
+      status(`release/verified/${TAG}`, {
+        targetUrl: `https://github.com/${REPO}/actions/runs/43`,
+      }),
+      status(`release/verified/${TAG}`, {
+        state: "failure",
+        targetUrl: `https://github.com/${REPO}/actions/runs/42`,
+      }),
+    ]);
+    api.runs.set("43", run({ path: VERIFY_WORKFLOW, event: "repository_dispatch" }));
+    expect(receipt(REPO, TAG, refs, api)).toBe(TAG);
+  });
+
   it("requires the receipt to come from the bot and exact successful release workflow", () => {
     const { refs, api } = fixtures();
     refs.refs.set(`refs/tags/${TAG}`, MAIN);

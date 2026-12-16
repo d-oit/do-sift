@@ -17,6 +17,24 @@ function jobBlock(source: string, name: string): string {
   return lines.slice(start, next < 0 ? undefined : next).join("\n");
 }
 
+function concurrencyBlock(source: string): string {
+  const lines = source.split(/\r?\n/u);
+  const start = lines.findIndex((line) => line === "concurrency:");
+  if (start < 0) throw new Error("missing concurrency block");
+  let end = lines.findIndex((line, index) => index > start && /^[^\s]/u.test(line));
+  if (end < 0) end = lines.length;
+  return lines.slice(start, end).join("\n");
+}
+
+function resolveConcurrencyGroup(expression: string, values: Record<string, string>): string {
+  return expression.replace(/\$\{\{\s*([^}]+?)\s*\}\}/gu, (_match, raw: string) => {
+    const key = raw.trim();
+    const value = values[key];
+    if (value === undefined) throw new Error(`unknown concurrency expression ${key}`);
+    return value;
+  });
+}
+
 function runBodies(source: string): string[] {
   const lines = source.split(/\r?\n/u);
   const bodies: string[] = [];
@@ -87,6 +105,35 @@ describe("release workflow boundaries", () => {
     expect(shell).toContain('context="release/verified/$RELEASE_TAG"');
     expect(shell).not.toMatch(/\b(?:npm\s+publish|docker\s+push|git\s+tag)\b/iu);
     expect(shell).not.toMatch(/\bgh\s+release\s+(?:create|upload|edit|delete)\b/iu);
+  });
+
+  it("serializes verification by repository and release tag without cancelling active runs", () => {
+    const block = concurrencyBlock(VERIFY_RELEASE);
+    const expression = /^\s{2}group:\s*(.+)$/mu.exec(block)?.[1]?.trim() ?? "";
+    expect(expression).toContain("github.repository");
+    expect(expression).toContain("github.event.client_payload.tag");
+    expect(expression).not.toContain("github.run_id");
+    expect(block).toContain("cancel-in-progress: false");
+    const resolve = (repo: string, tag: string, runId: string): string =>
+      resolveConcurrencyGroup(expression, {
+        "github.repository": repo,
+        "github.event.client_payload.tag": tag,
+        "github.run_id": runId,
+      });
+    const first = resolve("d-oit/do-sift", "v1.2.3", "1001");
+    const retry = resolve("d-oit/do-sift", "v1.2.3", "1002");
+    expect(first).toBe(retry);
+    expect(first).not.toBe(resolve("d-oit/do-sift", "v1.2.4", "1003"));
+    expect(first).not.toBe(resolve("other/repo", "v1.2.3", "1004"));
+  });
+
+  it("validates identity before reserving or recording a verification status", () => {
+    const identity = VERIFY_RELEASE.indexOf("Validate tag, CI, and immutable release identity");
+    const reserve = VERIFY_RELEASE.indexOf("Reserve verification receipt");
+    const record = VERIFY_RELEASE.indexOf("Record verification result");
+    expect(identity).toBeGreaterThanOrEqual(0);
+    expect(reserve).toBeGreaterThan(identity);
+    expect(record).toBeGreaterThan(reserve);
   });
 
   it("uses the trusted workflow commit for candidate validation and skips verified recovery", () => {
