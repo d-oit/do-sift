@@ -50,7 +50,7 @@ Files changed: `scripts/retrieval/{dataset,compare,baseline,run}.ts`,
 `scripts/retrieval-baseline.ts`, `scripts/eval.ts`,
 `evals/datasets/retrieval.json`, `evals/baselines/retrieval-baseline.json`,
 `scripts/test/retrieval-eval.test.ts`, `packages/storage/src/embeddings.ts`,
-`packages/storage/src/index.ts`, `scripts/tenant-scope-manifest.ts`, `package.json`, `docs/quality-gate.md`,
+`packages/storage/src/index.ts`, `scripts/tenant-scope-manifest.ts`, `package.json`, `eslint.config.mjs`, `docs/quality-gate.md`,
 `.agents/skills/evaluate-retrieval/SKILL.md`, `plans/README.md`,
 `plans/107-retrieval-regression-gate-287.md`, `docs/plan-status.md`.
 
@@ -79,6 +79,10 @@ Files changed: `scripts/retrieval/{dataset,compare,baseline,run}.ts`,
   tests, evals, build).
 - `npm run plan:status -- --check` → PASS.
 - `npm run signals -- verify --set feedback` → verdict green.
+- Codacy follow-up (2026-12-16): hoisted local helper arrows to module scope,
+  removed dynamic object indexing, added documented lint scope for the fixed
+  retrieval dataset/baseline file reads, and used catch-based async cleanup;
+  focused tests, eslint, and `npm run check` re-ran 14/14 PASS.
 - No live search, LLM call, baseline auto-write, workflow/policy/invariants
   edit, or dependency on #221.
 

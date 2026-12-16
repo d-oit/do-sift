@@ -40,6 +40,10 @@ export type BaselineValidation =
 const METRIC_EPSILON = 1e-9;
 const DIGEST_PATTERN = /^[0-9a-f]{64}$/;
 
+function isDigest(value: unknown): value is string {
+  return typeof value === "string" && DIGEST_PATTERN.test(value);
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
@@ -188,11 +192,11 @@ export function validateBaseline(value: unknown): BaselineValidation {
   if (!isRecord(value.evaluatorDigests)) {
     errors.push("evaluatorDigests must be an object");
   } else {
-    for (const path of ["bm25", "hybrid"] as const) {
-      const digest = value.evaluatorDigests[path];
-      if (typeof digest !== "string" || !DIGEST_PATTERN.test(digest)) {
-        errors.push(`evaluatorDigests.${path} must be a 64-character lowercase hex digest`);
-      }
+    if (!isDigest(value.evaluatorDigests.bm25)) {
+      errors.push("evaluatorDigests.bm25 must be a 64-character lowercase hex digest");
+    }
+    if (!isDigest(value.evaluatorDigests.hybrid)) {
+      errors.push("evaluatorDigests.hybrid must be a 64-character lowercase hex digest");
     }
   }
   if (typeof value.recordedAtUtc !== "string" || value.recordedAtUtc.trim() === "") {
@@ -204,12 +208,12 @@ export function validateBaseline(value: unknown): BaselineValidation {
   if (typeof value.note !== "string" || value.note.trim() === "") {
     errors.push("note must be a non-empty string");
   }
-  if (!isRecord(value.metrics)) {
+  const metricsRecord = isRecord(value.metrics) ? value.metrics : null;
+  if (metricsRecord === null) {
     errors.push("metrics must be an object");
   } else {
-    for (const path of ["bm25", "hybrid"] as const) {
-      if (!isMetricBlock(value.metrics[path])) errors.push(`metrics.${path} is malformed`);
-    }
+    if (!isMetricBlock(metricsRecord.bm25)) errors.push("metrics.bm25 is malformed");
+    if (!isMetricBlock(metricsRecord.hybrid)) errors.push("metrics.hybrid is malformed");
   }
   const queriesRecord = isRecord(value.queries) ? value.queries : null;
   if (queriesRecord === null) errors.push("queries must be an object with bm25 and hybrid arrays");
@@ -224,16 +228,26 @@ export function validateBaseline(value: unknown): BaselineValidation {
     if (bm25Ids.join("\n") !== hybridIds.join("\n")) {
       errors.push("queries.bm25 and queries.hybrid must cover the same query ids");
     }
-    if (isRecord(value.metrics)) {
-      for (const path of ["bm25", "hybrid"] as const) {
-        const metrics = value.metrics[path];
-        if (!isMetricBlock(metrics)) continue;
-        const entries = path === "bm25" ? bm25Queries : hybridQueries;
-        if (entries.length > 0 && !metricsEqual(aggregateMetrics(entries), metrics)) {
-          errors.push(
-            `metrics.${path} does not reproduce the aggregate of queries.${path}; regenerate the reviewed baseline`,
-          );
-        }
+    if (metricsRecord !== null) {
+      const bm25Metrics = metricsRecord.bm25;
+      const hybridMetrics = metricsRecord.hybrid;
+      if (
+        isMetricBlock(bm25Metrics) &&
+        bm25Queries.length > 0 &&
+        !metricsEqual(aggregateMetrics(bm25Queries), bm25Metrics)
+      ) {
+        errors.push(
+          "metrics.bm25 does not reproduce the aggregate of queries.bm25; regenerate the reviewed baseline",
+        );
+      }
+      if (
+        isMetricBlock(hybridMetrics) &&
+        hybridQueries.length > 0 &&
+        !metricsEqual(aggregateMetrics(hybridQueries), hybridMetrics)
+      ) {
+        errors.push(
+          "metrics.hybrid does not reproduce the aggregate of queries.hybrid; regenerate the reviewed baseline",
+        );
       }
     }
   }
@@ -242,6 +256,19 @@ export function validateBaseline(value: unknown): BaselineValidation {
     return { ok: false, kind: "invalid", errors, migrationPath: BASELINE_MIGRATION_PATH };
   }
   return { ok: true, baseline: value as unknown as RetrievalBaseline };
+}
+
+function evaluatorIdentityMismatch(
+  path: RetrievalPath,
+  baselineDigest: string,
+  actualDigest: string,
+): string | null {
+  if (baselineDigest === actualDigest) return null;
+  const extra =
+    path === "hybrid"
+      ? "embedding model identity or RRF/ranking configuration changed"
+      : "bm25 ranking or evaluator configuration changed";
+  return `${path} evaluator digest baseline=${baselineDigest} actual=${actualDigest} (${extra}); ${BASELINE_MIGRATION_PATH}`;
 }
 
 /** Compare dataset identity and per-path evaluator identity against a baseline. */
@@ -267,15 +294,14 @@ export function identityMismatches(
     const reason = `${common.join("; ")}; ${BASELINE_MIGRATION_PATH}`;
     return { bm25: reason, hybrid: reason };
   }
-  const pathMismatch = (path: RetrievalPath): string | null => {
-    if (baseline.evaluatorDigests[path] === evaluatorDigests[path]) return null;
-    const extra =
-      path === "hybrid"
-        ? "embedding model identity or RRF/ranking configuration changed"
-        : "bm25 ranking or evaluator configuration changed";
-    return `${path} evaluator digest baseline=${baseline.evaluatorDigests[path]} actual=${evaluatorDigests[path]} (${extra}); ${BASELINE_MIGRATION_PATH}`;
+  return {
+    bm25: evaluatorIdentityMismatch("bm25", baseline.evaluatorDigests.bm25, evaluatorDigests.bm25),
+    hybrid: evaluatorIdentityMismatch(
+      "hybrid",
+      baseline.evaluatorDigests.hybrid,
+      evaluatorDigests.hybrid,
+    ),
   };
-  return { bm25: pathMismatch("bm25"), hybrid: pathMismatch("hybrid") };
 }
 
 export interface CandidateBaselineInput {
@@ -295,12 +321,14 @@ const DEFAULT_RETRIEVAL_DESCRIPTION =
 const DEFAULT_NOTE =
   "Retrieval regression baseline (issue #287): dataset schema/revision/content digest and per-path evaluator identity gate comparison; per-query hit, recall@k, reciprocal rank, and ranked evidence IDs are retained. Authorial labels over a synthetic corpus measure retrieval behavior only — NOT factual answer quality (evaluate-retrieval skill). Candidate outputs are never accepted automatically; update only by a reviewed change from a trusted reference revision, keeping the prior baseline in git history.";
 
+function sortMeasurementsById(entries: readonly QueryMeasurement[]): QueryMeasurement[] {
+  return [...entries].sort((a, b) => compareIds(a.queryId, b.queryId));
+}
+
 /** Build a candidate baseline object; never writes and never auto-accepts it. */
 export function buildCandidateBaseline(input: CandidateBaselineInput): RetrievalBaseline {
-  const sortById = (entries: readonly QueryMeasurement[]): QueryMeasurement[] =>
-    [...entries].sort((a, b) => compareIds(a.queryId, b.queryId));
-  const bm25 = sortById(input.bm25);
-  const hybrid = sortById(input.hybrid);
+  const bm25 = sortMeasurementsById(input.bm25);
+  const hybrid = sortMeasurementsById(input.hybrid);
   return {
     schemaVersion: RETRIEVAL_BASELINE_SCHEMA_VERSION,
     baselineVersion: input.baselineVersion ?? RETRIEVAL_BASELINE_VERSION,

@@ -19,12 +19,14 @@ const ROOT = process.cwd();
 const DATASET_PATH = join(ROOT, "evals", "datasets", "retrieval.json");
 
 async function main(): Promise<number> {
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- fixed repository-relative dataset path under process.cwd()
   if (!existsSync(DATASET_PATH)) {
     console.error(`retrieval baseline candidate: dataset missing: ${DATASET_PATH}`);
     return 1;
   }
   let parsed: unknown;
   try {
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- fixed repository-relative dataset path under process.cwd()
     parsed = JSON.parse(readFileSync(DATASET_PATH, "utf8")) as unknown;
   } catch (error) {
     console.error(

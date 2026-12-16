@@ -69,11 +69,8 @@ export function compareIds(left: string, right: string): number {
 export function canonicalize(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(canonicalize);
   if (isRecord(value)) {
-    const sorted: Record<string, unknown> = {};
-    for (const key of Object.keys(value).sort(compareIds)) {
-      sorted[key] = canonicalize(value[key]);
-    }
-    return sorted;
+    const entries = Object.entries(value).sort(([left], [right]) => compareIds(left, right));
+    return Object.fromEntries(entries.map(([key, entry]) => [key, canonicalize(entry)]));
   }
   return value;
 }

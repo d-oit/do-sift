@@ -152,7 +152,7 @@ export async function measureRetrievalDataset(
         "default",
       ),
     );
-    return {
+    const measurements: RetrievalMeasurements = {
       bm25,
       hybrid,
       evaluator: {
@@ -160,13 +160,17 @@ export async function measureRetrievalDataset(
         hybrid: hybridEvaluatorIdentity(embedder.modelId, RRF_K),
       },
     };
-  } finally {
     await client.close();
+    return measurements;
+  } catch (error) {
+    await client.close();
+    throw error;
   }
 }
 
 function readJson(path: string): { ok: true; value: unknown } | { ok: false; error: string } {
   try {
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- caller passes only fixed eval dataset/baseline paths under the chosen repository root
     return { ok: true, value: JSON.parse(readFileSync(path, "utf8")) as unknown };
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : String(error) };
@@ -207,6 +211,7 @@ export async function runRetrievalEvaluation(
 ): Promise<RetrievalRunResult> {
   const datasetPath = join(root, DATASET_RELATIVE);
   const baselinePath = join(root, BASELINE_RELATIVE);
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- fixed repository-relative eval dataset path
   if (!existsSync(datasetPath)) {
     return { checks: [{ name: "dataset exists", ok: false, detail: datasetPath }], evidence: null };
   }
@@ -238,6 +243,7 @@ export async function runRetrievalEvaluation(
   };
   const measure = options.measure ?? measureRetrievalDataset;
 
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- fixed repository-relative baseline path
   if (!existsSync(baselinePath)) {
     const measured = await measure(dataset, root);
     console.error(
