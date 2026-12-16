@@ -21,7 +21,7 @@ concurrency:
 
 jobs:
   sbom:
-    name: generate sbom (node 24)
+    name: generate sbom (node 26)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
