@@ -27,7 +27,7 @@ concurrency:
 
 jobs:
   scan:
-    name: audit triage (node 24)
+    name: audit triage (node 26)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
