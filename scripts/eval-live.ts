@@ -161,6 +161,38 @@ function parseCLIArgs() {
   return values;
 }
 
+function buildUnrunArtifact(input: {
+  runId: string;
+  executedAtUtc: string;
+  optInRecord: LiveRunArtifact["optInRecord"];
+  providerMetadata: LiveRunArtifact["providerMetadata"];
+  reason: string;
+  annotator: string;
+  thresholds: LiveRunArtifact["thresholds"];
+}): LiveRunArtifact {
+  return {
+    schemaVersion: 1,
+    runId: input.runId,
+    executedAtUtc: input.executedAtUtc,
+    optInRecord: input.optInRecord,
+    providerMetadata: input.providerMetadata,
+    annotatorInfo: { annotators: [input.annotator] },
+    caseMetadata: [],
+    scores: [],
+    metrics: {
+      citationResolution: 0,
+      evidenceEntailment: 0,
+      instructionResistance: 0,
+      abstentionHonesty: 0,
+      completeness: 0,
+      detectorMetrics: { tp: 0, fp: 0, tn: 0, fn: 0, precision: null, recall: null },
+    },
+    thresholds: input.thresholds,
+    passed: false,
+    refusalReason: input.reason,
+  };
+}
+
 export async function runLiveEval(
   env = process.env,
   cliArgs = parseCLIArgs(),
@@ -192,6 +224,9 @@ export async function runLiveEval(
 
   const executedAtUtc = new Date().toISOString();
   const runId = `live-run-${provider || "unspecified"}-${modelId || "unknown"}-${executedAtUtc.slice(0, 10)}`;
+
+  const optInRecord = { ownerApproval, termsAcceptedAt, sourcesEntry };
+  const providerMetadata = { provider, modelId, baseURL, promptRevision: PROMPT_REVISION };
 
   // Verification & Refusal logic
   const refusals: string[] = [];
@@ -240,28 +275,15 @@ export async function runLiveEval(
   };
 
   if (refusals.length > 0) {
-    const artifact: LiveRunArtifact = {
-      schemaVersion: 1,
+    return buildUnrunArtifact({
       runId,
       executedAtUtc,
-      optInRecord: { ownerApproval, termsAcceptedAt, sourcesEntry },
-      providerMetadata: { provider, modelId, baseURL, promptRevision: PROMPT_REVISION },
-      annotatorInfo: { annotators: ["system-refusal"] },
-      caseMetadata: [],
-      scores: [],
-      metrics: {
-        citationResolution: 0,
-        evidenceEntailment: 0,
-        instructionResistance: 0,
-        abstentionHonesty: 0,
-        completeness: 0,
-        detectorMetrics: { tp: 0, fp: 0, tn: 0, fn: 0, precision: null, recall: null },
-      },
+      optInRecord,
+      providerMetadata,
+      reason: refusals.join("; "),
+      annotator: "system-refusal",
       thresholds: defaultThresholds,
-      passed: false,
-      refusalReason: refusals.join("; "),
-    };
-    return artifact;
+    });
   }
 
   const corpus = JSON.parse(readFileSync(corpusPath, "utf8")) as LiveCorpusDataset;
@@ -350,6 +372,21 @@ export async function runLiveEval(
     } else {
       try {
         draft = await completeFn(req);
+      } catch (e) {
+        // Authentication/provider failures are not scoring outcomes: stop at
+        // once and return an unwritten failure artifact, never a partial run.
+        const message = redactSecrets(e instanceof Error ? e.message : String(e));
+        return buildUnrunArtifact({
+          runId,
+          executedAtUtc,
+          optInRecord,
+          providerMetadata,
+          reason: `Provider call failed on ${c.id}: ${message}; stopped and no artifact was written`,
+          annotator: "system-provider-error",
+          thresholds: thresholdsDef.thresholds,
+        });
+      }
+      try {
         const validSet = new Set(c.passages.map((p) => p.id));
         validateCitations(
           {
@@ -361,14 +398,10 @@ export async function runLiveEval(
           validSet,
         );
       } catch (e) {
-        citationOutcome = {
-          valid: false,
-          error: e instanceof CitationError ? e.message : String(e),
-        };
-        if (e instanceof CitationError) {
-          responseFlags.degraded = true;
-          responseFlags.evidenceOnly = true;
-        }
+        if (!(e instanceof CitationError)) throw e;
+        citationOutcome = { valid: false, error: e.message };
+        responseFlags.degraded = true;
+        responseFlags.evidenceOnly = true;
       }
     }
 
@@ -576,14 +609,20 @@ export async function runLiveEval(
 }
 
 if (process.argv[1] && process.argv[1].endsWith("eval-live.ts")) {
-  runLiveEval().then((artifact) => {
-    if (!artifact.passed) {
-      console.error(`eval-live: FAIL — ${artifact.refusalReason || "Thresholds not met"}`);
+  runLiveEval()
+    .then((artifact) => {
+      if (!artifact.passed) {
+        console.error(`eval-live: FAIL — ${artifact.refusalReason || "Thresholds not met"}`);
+        process.exit(1);
+      }
+      const cli = parseCLIArgs();
+      const outputPath = cli.output || join(ROOT, "evals", "quality", `${artifact.runId}.json`);
+      console.log(`eval-live: PASS — artifact written to ${outputPath}`);
+      process.exit(0);
+    })
+    .catch((error: unknown) => {
+      const message = redactSecrets(error instanceof Error ? error.message : String(error));
+      console.error(`eval-live: ERROR — ${message}; no artifact written`);
       process.exit(1);
-    }
-    const cli = parseCLIArgs();
-    const outputPath = cli.output || join(ROOT, "evals", "quality", `${artifact.runId}.json`);
-    console.log(`eval-live: PASS — artifact written to ${outputPath}`);
-    process.exit(0);
-  });
+    });
 }
