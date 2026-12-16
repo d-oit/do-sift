@@ -19,7 +19,7 @@ Every numbered plan with the status line it declares. Newest first.
 | [094](../plans/094-rendered-prompt-budget-267.md)          | BUD-01 done                                    | Plan 094 — Rendered prompt budget enforcement (issue #267)                                       |
 | [093](../plans/093-skill-catalog-253.md)                   | done                                           | Plan 093 — Skill catalog improvements (issue #253)                                               |
 | [092](../plans/092-eslint-security-rule-parity.md)         | done                                           | Plan 092 — Local ESLint security rule parity (PR #263 follow-up)                                 |
-| [091](../plans/091-plan-status-index.md)                   | in progress                                    | Plan 091 — generated plan status index (issue #255)                                              |
+| [091](../plans/091-plan-status-index.md)                   | done                                           | Plan 091 — generated plan status index (issue #255)                                              |
 | [090](../plans/090-release-control-plane.md)               | done                                           | Plan 090 — Release control-plane parity (upstream do-harness)                                    |
 | [090](../plans/090-sensor-implementations.md)              | done                                           | Plan 090 — Implement lockfile-installed mismatch and CUDA-skip verification sensors (issue #251) |
 | [089](../plans/089-policy-enforcement-254.md)              | PEF-01–04 done                                 | Plan 089 — Policy enforcement hardening (issue #254)                                             |
