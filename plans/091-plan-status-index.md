@@ -1,6 +1,6 @@
 # Plan 091 — generated plan status index (issue #255)
 
-Status: in progress (2026-12-05). Owner: agent.
+Status: done (2026-12-16; DOC-01…DOC-05 complete, issue #255 closed by plan 103). Owner: agent.
 
 ## Context
 
@@ -78,6 +78,22 @@ status-line regex and captured row formatter. Both findings were fixed in
 `a2ccfcd`. On `a2ccfcd`, all 14 GitHub checks passed, including Codacy, CodeQL,
 `verify-gate`, platform/analytics jobs, and SBOM. PR #258 remains open,
 mergeable, and `CLEAN`; it was not merged.
+
+### Closeout — 2026-12-16
+
+DOC-01…DOC-05 were already `done`, and issue #255 closed through plan 103
+(DISC-01…DISC-05); only this plan's status line still read `in progress`.
+Status flipped to `done` and the generated index was refreshed.
+
+Files: `plans/091-plan-status-index.md`, `docs/plan-status.md`.
+
+Commands:
+
+- `npm run plan:status` → wrote `docs/plan-status.md` (103 plans).
+- `npm run plan:status -- --check` → PASS (`docs/plan-status.md` is current).
+- `npx vitest run scripts/test/plan-status.test.ts` → PASS (12 tests).
+
+Risks/open questions: none; docs-only status bookkeeping, no behavior change.
 
 ## Risks / open questions
 
