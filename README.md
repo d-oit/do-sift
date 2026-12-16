@@ -47,7 +47,7 @@ records why they are shaped that way. To start the server, stream one search,
 and read the stored run back with the CLI, follow
 [run it locally](docs/contributing-guide.md#run-it-locally).
 
-Requires Node >= 24 (see [docs/upgrading.md](docs/upgrading.md) for version justification, manager setup, and upgrade instructions).
+Requires Node >= 26 (see [docs/upgrading.md](docs/upgrading.md) for version justification, manager setup, and upgrade instructions).
 
 ### Dev signal harness
 

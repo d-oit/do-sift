@@ -6,7 +6,7 @@
   "license": "MIT",
   "type": "module",
   "engines": {
-    "node": ">=24"
+    "node": ">=26"
   },
   "workspaces": [
     "packages/*",
@@ -42,10 +42,10 @@
     "test:coverage": "vitest run --coverage && vitest run -c vitest.unit.config.ts"
   },
   "volta": {
-    "node": "24.22.3"
+    "node": "26.15.0"
   },
   "devDependencies": {
-    "@types/node": "^24.19.2",
+    "@types/node": "^26.6.12",
     "@vitest/coverage-v8": "5.1.2",
     "eslint": "^10.16.0",
     "eslint-plugin-security": "^4.2.1",

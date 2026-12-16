@@ -1,7 +1,8 @@
 ﻿# 0012 — Ship and type on Node 24 LTS
 
 Status: accepted (2026-11-09; supersedes the Node floor in
-[`0008`](0008-node-only-no-python.md) and `plans/adr/0001-typescript-node.md`)
+[`0008`](0008-node-only-no-python.md) and `plans/adr/0001-typescript-node.md`);
+the floor clause is superseded by [`0016`](0016-node-26-floor.md) (2026-12-15)
 
 ## Context
 

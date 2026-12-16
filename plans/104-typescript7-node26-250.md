@@ -1,6 +1,6 @@
 # Plan 104 — TypeScript 7 + @types/node 26 spike (#250)
 
-Status: SPIKE-01 and TYPES-01 done, TS7-01 blocked, TYPES-02 blocked on the floor decision (2026-12-15). Owner: maintainer.
+Status: SPIKE-01, TYPES-01, TYPES-02 done (2026-12-15; TYPES-02 PR #284); TS7-01 blocked upstream. Owner: maintainer.
 
 ## Context
 
@@ -30,12 +30,12 @@ spike ran on the official `node-v24.24.0-linux-x64` tarball unpacked in `/tmp`
 
 ## Tasks
 
-| ID       | Task                                                                                                                         | Method / gate                   | Status  |
-| -------- | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------- | ------- |
-| SPIKE-01 | TS 7.0.2 + `@types/node` 26 compatibility spike, decided by exit codes.                                                      | `spike-and-resolve`; `tests`    | done    |
-| TS7-01   | Upgrade `typescript` to 7.0.2. Attempted and blocked: no compiler API in the package, and `typescript-eslint` refuses TS 7.  | `vertical-event-slice`; `tests` | blocked |
-| TYPES-01 | Move the OIDC JWK base type to `webcrypto.JsonWebKey` so the tree typechecks under `@types/node` 24 and 26.                  | `vertical-event-slice`; `tests` | done    |
-| TYPES-02 | Bump `@types/node` to 26.x. Waits on the runtime-floor decision (24 vs 26): the types describe Node 26 APIs our floor lacks. | `vertical-event-slice`; `tests` | blocked |
+| ID       | Task                                                                                                                                                                                                   | Method / gate                   | Status  |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------- | ------- |
+| SPIKE-01 | TS 7.0.2 + `@types/node` 26 compatibility spike, decided by exit codes.                                                                                                                                | `spike-and-resolve`; `tests`    | done    |
+| TS7-01   | Upgrade `typescript` to 7.0.2. Attempted and blocked: no compiler API in the package, and `typescript-eslint` refuses TS 7.                                                                            | `vertical-event-slice`; `tests` | blocked |
+| TYPES-01 | Move the OIDC JWK base type to `webcrypto.JsonWebKey` so the tree typechecks under `@types/node` 24 and 26.                                                                                            | `vertical-event-slice`; `tests` | done    |
+| TYPES-02 | Bump `@types/node` to 26.x and raise the Node floor to 26 (maintainer decision 2026-12-15; ADR 0016). Waits on the runtime-floor decision (24 vs 26): the types describe Node 26 APIs our floor lacks. | `vertical-event-slice`; `tests` | done    |
 
 ## Evidence
 
@@ -135,4 +135,51 @@ Risks/open questions: the single cast becomes unnecessary once 26 is adopted
 remains blocked on the runtime-floor decision; adopting 26 types while the
 floor stays 24 would let code compile against APIs Node 24 lacks.
 
-Status: done (spike, TYPES-01), TS7-01 blocked, TYPES-02 blocked on the floor decision.
+### TYPES-02 evidence (2026-12-15)
+
+Files: `package.json`, `package-lock.json`, `.nvmrc`, `README.md`,
+`docs/upgrading.md`, `docs/decisions/0016-node-26-floor.md`,
+`docs/decisions/0012-node-24-floor.md`, `docs/decisions/README.md`,
+`plans/adr/0015-node-26-floor.md`, `packages/auth/src/oidc.ts`,
+`scripts/test/version-policy.test.ts`, `tests/unit/upgrading-docs.test.ts`,
+`.github/workflows/{ci,auto-release,dependency-scan,nightly-live,release,sbom,verify-release}.yml`.
+
+- **Floor decision (maintainer, 2026-12-15):** raise the floor to 26 rather
+  than adopt Node 26 types over a Node 24 floor. Recorded as ADR 0016
+  (condensed `docs/decisions/0016-node-26-floor.md`, long-form
+  `plans/adr/0015-node-26-floor.md`); ADR 0012's floor clause is marked
+  superseded.
+- Pins moved together: `engines.node` `>=24`→`>=26`, Volta `24.22.3`→`26.15.0`
+  (newest 26.x security patch, 2026-12-07; Node 26 = active LTS "Lithium",
+  EOL 2029-04-30), `.nvmrc` `24`→`26`, `@types/node` `^24.19.2`→`^26.6.12`
+  (npm latest; locked 26.6.12). Docker was already `node:26-slim` (ADR 0011).
+- CI (authorized by the maintainer in-session, 2026-12-15): check matrix
+  `[26, 24]`→`[26]` — the version-policy sensor fails on any matrix leg below
+  the floor; analytics legs → Linux 26 + Windows 26; all `node-version: 24`
+  step pins in the other six workflows → 26.
+- `packages/auth/src/oidc.ts`: the TYPES-01 cast and its two-major comment
+  removed; with 26 adopted, `Jwk` (extends `webcrypto.JsonWebKey`) is exactly
+  `JsonWebKeyInput["key"]`, so the `JsonWebKeyInput` import is gone too.
+- Red→green: `scripts/test/version-policy.test.ts` expectations flipped to
+  `floor 26` / `ciNodes [26]` and failed against the pre-bump tree (1 failed |
+  3 passed); `tests/unit/upgrading-docs.test.ts` (which asserts the live
+  floor in .nvmrc/engines/README/CI) failed 4 tests mid-bump until its
+  expectations moved to 26 — both green after.
+- Verification: `npx tsx scripts/version-policy.ts` → PASS (floor >=26;
+  CI 26); `npx vitest run scripts/test/version-policy.test.ts
+packages/auth/test` → 42 passed; `npm run check:fast` → 11/11 PASS;
+  `npm run signals -- verify --set feedback` → verdict green;
+  `npm run check` → 14/14 PASS (incl. tests, evals, build). Under a real
+  Node v26.15.0 runtime (official tarball, the exact Volta pin):
+  version-policy PASS and the same 42 tests passed.
+- Upstream receipts: `do-harness verify --record --set verification --task 23`
+  → all sensors passed; `do-harness task advance 23` → subtask_index=1;
+  `do-harness status --set verification` → green.
+
+Risks/open questions: the host still runs Node 22 (below both floors, as
+before); the floor is confirmed locally via the official 26.15.0 tarball and
+in CI's Node 26 leg. TS7-01 stays blocked: typescript-eslint still requires
+the TypeScript 6 API (verified 2026-12-15; upstream tracks it in
+typescript-eslint#10940, waiting on the TS 7.1 API).
+
+Status: done (spike, TYPES-01, TYPES-02), TS7-01 blocked upstream.

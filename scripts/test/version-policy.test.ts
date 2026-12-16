@@ -37,8 +37,8 @@ describe("version policy", () => {
   it("agrees across engines, Volta, .nvmrc, CI, Docker, and docs", () => {
     const result = checkVersionPolicy(repoInputs());
     expect(result.findings).toEqual([]);
-    expect(result.floor).toBe(24);
-    expect(result.ciNodes).toEqual([24, 26]);
+    expect(result.floor).toBe(26);
+    expect(result.ciNodes).toEqual([26]);
   });
 
   it("reports drift instead of guessing", () => {

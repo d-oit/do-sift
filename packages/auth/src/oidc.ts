@@ -9,7 +9,7 @@
  * Fail closed: any malformed token, unknown key, bad signature, or failed
  * claim check throws; the AuthService maps that to `invalid-token`.
  */
-import { createPublicKey, createVerify, type JsonWebKeyInput, type webcrypto } from "node:crypto";
+import { createPublicKey, createVerify, type webcrypto } from "node:crypto";
 import type { OidcVerifier, VerifiedIdentity } from "./auth.js";
 
 export interface JwksOidcVerifierOptions {
@@ -131,11 +131,7 @@ export class JwksOidcVerifier implements OidcVerifier {
     const verifier = createVerify(spec.digest);
     verifier.update(`${headerSeg}.${payloadSeg}`);
     verifier.end();
-    // `JsonWebKeyInput["key"]` is the version-correct input shape: @types/node
-    // 24 accepts only the root `JsonWebKey` (which carries an index signature),
-    // 26 accepts only `webcrypto.JsonWebKey`. The parsed entry is the same
-    // object for both, so cast at this one boundary (plan 104).
-    const publicKey = createPublicKey({ key: key as JsonWebKeyInput["key"], format: "jwk" });
+    const publicKey = createPublicKey({ key, format: "jwk" });
     const ok = verifier.verify(
       spec.dsaEncoding === undefined
         ? publicKey
