@@ -161,6 +161,38 @@ function parseCLIArgs() {
   return values;
 }
 
+function buildUnrunArtifact(input: {
+  runId: string;
+  executedAtUtc: string;
+  optInRecord: LiveRunArtifact["optInRecord"];
+  providerMetadata: LiveRunArtifact["providerMetadata"];
+  reason: string;
+  annotator: string;
+  thresholds: LiveRunArtifact["thresholds"];
+}): LiveRunArtifact {
+  return {
+    schemaVersion: 1,
+    runId: input.runId,
+    executedAtUtc: input.executedAtUtc,
+    optInRecord: input.optInRecord,
+    providerMetadata: input.providerMetadata,
+    annotatorInfo: { annotators: [input.annotator] },
+    caseMetadata: [],
+    scores: [],
+    metrics: {
+      citationResolution: 0,
+      evidenceEntailment: 0,
+      instructionResistance: 0,
+      abstentionHonesty: 0,
+      completeness: 0,
+      detectorMetrics: { tp: 0, fp: 0, tn: 0, fn: 0, precision: null, recall: null },
+    },
+    thresholds: input.thresholds,
+    passed: false,
+    refusalReason: input.reason,
+  };
+}
+
 export async function runLiveEval(
   env = process.env,
   cliArgs = parseCLIArgs(),
@@ -193,31 +225,8 @@ export async function runLiveEval(
   const executedAtUtc = new Date().toISOString();
   const runId = `live-run-${provider || "unspecified"}-${modelId || "unknown"}-${executedAtUtc.slice(0, 10)}`;
 
-  const unrunArtifact = (
-    reason: string,
-    annotator: string,
-    thresholds: LiveRunArtifact["thresholds"],
-  ): LiveRunArtifact => ({
-    schemaVersion: 1,
-    runId,
-    executedAtUtc,
-    optInRecord: { ownerApproval, termsAcceptedAt, sourcesEntry },
-    providerMetadata: { provider, modelId, baseURL, promptRevision: PROMPT_REVISION },
-    annotatorInfo: { annotators: [annotator] },
-    caseMetadata: [],
-    scores: [],
-    metrics: {
-      citationResolution: 0,
-      evidenceEntailment: 0,
-      instructionResistance: 0,
-      abstentionHonesty: 0,
-      completeness: 0,
-      detectorMetrics: { tp: 0, fp: 0, tn: 0, fn: 0, precision: null, recall: null },
-    },
-    thresholds,
-    passed: false,
-    refusalReason: reason,
-  });
+  const optInRecord = { ownerApproval, termsAcceptedAt, sourcesEntry };
+  const providerMetadata = { provider, modelId, baseURL, promptRevision: PROMPT_REVISION };
 
   // Verification & Refusal logic
   const refusals: string[] = [];
@@ -266,7 +275,15 @@ export async function runLiveEval(
   };
 
   if (refusals.length > 0) {
-    return unrunArtifact(refusals.join("; "), "system-refusal", defaultThresholds);
+    return buildUnrunArtifact({
+      runId,
+      executedAtUtc,
+      optInRecord,
+      providerMetadata,
+      reason: refusals.join("; "),
+      annotator: "system-refusal",
+      thresholds: defaultThresholds,
+    });
   }
 
   const corpus = JSON.parse(readFileSync(corpusPath, "utf8")) as LiveCorpusDataset;
@@ -359,11 +376,15 @@ export async function runLiveEval(
         // Authentication/provider failures are not scoring outcomes: stop at
         // once and return an unwritten failure artifact, never a partial run.
         const message = redactSecrets(e instanceof Error ? e.message : String(e));
-        return unrunArtifact(
-          `Provider call failed on ${c.id}: ${message}; stopped and no artifact was written`,
-          "system-provider-error",
-          thresholdsDef.thresholds,
-        );
+        return buildUnrunArtifact({
+          runId,
+          executedAtUtc,
+          optInRecord,
+          providerMetadata,
+          reason: `Provider call failed on ${c.id}: ${message}; stopped and no artifact was written`,
+          annotator: "system-provider-error",
+          thresholds: thresholdsDef.thresholds,
+        });
       }
       try {
         const validSet = new Set(c.passages.map((p) => p.id));

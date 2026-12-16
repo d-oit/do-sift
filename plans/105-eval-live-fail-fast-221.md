@@ -61,6 +61,10 @@ Commands:
   green (13 sensors: includes tests, evals, and build).
 - `npm run plan:status` → wrote `docs/plan-status.md` (104 plans);
   `npm run plan:status -- --check` → PASS.
+- CI fix: hoisted the unrun-artifact builder to module-scope `buildUnrunArtifact`
+  (Codacy Biome `useQwikValidLexicalScope` false positive on a `const` arrow);
+  `npx vitest run scripts/test/eval-live-fail-fast.test.ts scripts/test/eval-live-observations.test.ts`
+  → PASS (7 tests); `npm run check:fast` → PASS 11/11.
 
 Risks/open questions: none for the fail-fast change. Provider errors now
 return an in-memory failure with empty scores and no file; the CLI prints the
