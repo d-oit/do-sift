@@ -9,7 +9,7 @@
  * Fail closed: any malformed token, unknown key, bad signature, or failed
  * claim check throws; the AuthService maps that to `invalid-token`.
  */
-import { createPublicKey, createVerify, type JsonWebKey } from "node:crypto";
+import { createPublicKey, createVerify, type JsonWebKeyInput, type webcrypto } from "node:crypto";
 import type { OidcVerifier, VerifiedIdentity } from "./auth.js";
 
 export interface JwksOidcVerifierOptions {
@@ -35,7 +35,13 @@ const JWKS_TIMEOUT_MS = 5000;
 /** Minimum gap between JWKS refreshes triggered by an unknown `kid`. */
 const KID_REFRESH_MIN_MS = 30_000;
 
-interface Jwk extends JsonWebKey {
+/**
+ * A JWKS entry. The base shape comes from the `webcrypto` namespace because
+ * `@types/node` 26 drops the root `JsonWebKey` export; both 24 and 26 declare
+ * the same optional-field interface there (plan 104). A JWKS `kid` is not part
+ * of that interface, so it is added here.
+ */
+interface Jwk extends webcrypto.JsonWebKey {
   kid?: string;
   alg?: string;
   use?: string;
@@ -125,7 +131,11 @@ export class JwksOidcVerifier implements OidcVerifier {
     const verifier = createVerify(spec.digest);
     verifier.update(`${headerSeg}.${payloadSeg}`);
     verifier.end();
-    const publicKey = createPublicKey({ key, format: "jwk" });
+    // `JsonWebKeyInput["key"]` is the version-correct input shape: @types/node
+    // 24 accepts only the root `JsonWebKey` (which carries an index signature),
+    // 26 accepts only `webcrypto.JsonWebKey`. The parsed entry is the same
+    // object for both, so cast at this one boundary (plan 104).
+    const publicKey = createPublicKey({ key: key as JsonWebKeyInput["key"], format: "jwk" });
     const ok = verifier.verify(
       spec.dsaEncoding === undefined
         ? publicKey

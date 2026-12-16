@@ -1,6 +1,6 @@
 # Plan 104 — TypeScript 7 + @types/node 26 spike (#250)
 
-Status: SPIKE-01 done, TS7-01 blocked (2026-12-15). Owner: maintainer.
+Status: SPIKE-01 and TYPES-01 done, TS7-01 blocked, TYPES-02 blocked on the floor decision (2026-12-15). Owner: maintainer.
 
 ## Context
 
@@ -30,11 +30,12 @@ spike ran on the official `node-v24.24.0-linux-x64` tarball unpacked in `/tmp`
 
 ## Tasks
 
-| ID       | Task                                                                                                                        | Method / gate                   | Status   |
-| -------- | --------------------------------------------------------------------------------------------------------------------------- | ------------------------------- | -------- |
-| SPIKE-01 | TS 7.0.2 + `@types/node` 26 compatibility spike, decided by exit codes.                                                     | `spike-and-resolve`; `tests`    | done     |
-| TS7-01   | Upgrade `typescript` to 7.0.2. Attempted and blocked: no compiler API in the package, and `typescript-eslint` refuses TS 7. | `vertical-event-slice`; `tests` | blocked  |
-| TYPES-01 | `@types/node` 26 slice: move the OIDC JWK type to `webcrypto.JsonWebKey`, decide the floor.                                 | `vertical-event-slice`; `tests` | proposed |
+| ID       | Task                                                                                                                         | Method / gate                   | Status  |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------- | ------- |
+| SPIKE-01 | TS 7.0.2 + `@types/node` 26 compatibility spike, decided by exit codes.                                                      | `spike-and-resolve`; `tests`    | done    |
+| TS7-01   | Upgrade `typescript` to 7.0.2. Attempted and blocked: no compiler API in the package, and `typescript-eslint` refuses TS 7.  | `vertical-event-slice`; `tests` | blocked |
+| TYPES-01 | Move the OIDC JWK base type to `webcrypto.JsonWebKey` so the tree typechecks under `@types/node` 24 and 26.                  | `vertical-event-slice`; `tests` | done    |
+| TYPES-02 | Bump `@types/node` to 26.x. Waits on the runtime-floor decision (24 vs 26): the types describe Node 26 APIs our floor lacks. | `vertical-event-slice`; `tests` | blocked |
 
 ## Evidence
 
@@ -70,11 +71,15 @@ spike ran on the official `node-v24.24.0-linux-x64` tarball unpacked in `/tmp`
   composite build. The first attempt to actually bump the dependency (below)
   proved the package ships no compiler API and that `typescript-eslint` refuses
   it, so TS7-01 is blocked rather than ready.
-- **`@types/node` 26 is not drop-in.** It needs the OIDC JWK type change, and
-  the new `webcrypto.JsonWebKey` is a union, so reading `.crv` may need
-  narrowing — budget more than a one-line import. It also describes Node 26
-  APIs, which our Node 24 floor does not have; adopting it without raising the
-  floor could admit APIs that fail at runtime on 24.
+- **`@types/node` 26 was not drop-in, and the reason is narrower than first
+  recorded.** 26.6.12 declares the same optional-field `webcrypto.JsonWebKey`
+  interface as 24; the break was the removed root export plus a changed
+  _input_ type (`createPublicKey` takes `JsonWebKeyInput["key"]`, which is the
+  root `JsonWebKey` with an index signature on 24 and `webcrypto.JsonWebKey` on
+  26). TYPES-01 moved the base type and cast once at that call boundary, so the
+  tree now typechecks on both versions. TYPES-02 still describes Node 26 APIs
+  our Node 24 floor does not have; adopting it without raising the floor could
+  admit APIs that fail at runtime on 24.
 
 ### TS7-01 attempt — blocked (2026-12-15)
 
@@ -108,9 +113,26 @@ TS 7, and an API strategy for `scripts/tenant-scope.ts` (and any other script
 importing the compiler API) — either keep a 6.x package aliased for build-time
 tooling or rewrite those scripts against a supported API surface.
 
-Risks/open questions: the host Node (22.23.2) is below `engines >=24`, so the
-upgrade slice must run its gates on Node 24 (CI already does). Whether the
-project wants to raise the runtime floor to 26 is an owner decision, and
-TYPES-01 should not merge before it is answered.
+### TYPES-01 evidence (2026-12-15)
 
-Status: done (spike), TS7-01 blocked, TYPES-01 proposed.
+Files: `packages/auth/src/oidc.ts`, `plans/104-typescript7-node26-250.md`.
+
+- `interface Jwk` now extends `webcrypto.JsonWebKey` (base shape reachable on
+  both type majors); `kid` stays a local addition because a JWKS key id is not
+  part of the interface. `createPublicKey({ key, format: "jwk" })` gained one
+  explicit cast to `JsonWebKeyInput["key"]`, the version-correct input type,
+  with a comment naming the two majors — the parsed entry is the same object
+  either way.
+- `tsc -p tsconfig.json --noEmit` with the installed `@types/node` 24 → exit 0.
+- `tsc -p tsconfig.json --noEmit --typeRoots /tmp/ts26/node_modules/@types`
+  (`@types/node` 26.6.12) → exit 0, i.e. the whole tree, not just `auth`, now
+  accepts both majors. Before this change the same command failed with the
+  five `JsonWebKey`/`kty`/`crv` errors recorded above.
+- `npx vitest run packages/auth/test` → 38 passed (12 auth, 26 OIDC).
+
+Risks/open questions: the single cast becomes unnecessary once 26 is adopted
+(TS may then flag it as redundant, so TYPES-02 should remove it). TYPES-02
+remains blocked on the runtime-floor decision; adopting 26 types while the
+floor stays 24 would let code compile against APIs Node 24 lacks.
+
+Status: done (spike, TYPES-01), TS7-01 blocked, TYPES-02 blocked on the floor decision.
