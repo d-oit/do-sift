@@ -34,6 +34,12 @@ uncertainty before committing to a vertical slice (plan 009, ADR 0008).
 ## Rules
 
 - A spike is never a partial implementation.
+- A probe must reproduce the resolution the slice will have. Running a newer
+  tool's binary while the old package still satisfies `import` proves the CLI,
+  not the dependency: check whether the project imports the package's API, and
+  install the version for real before calling it a drop-in (plan 104: TS 7's
+  binary compiled the tree, but the package exports no compiler API and
+  `typescript-eslint` refuses it).
 - Fail-fast: after 3 consecutive failed attempts on the same question, halt,
   record the error signature, and report instead of guessing (AGENTS.md stop
   conditions).

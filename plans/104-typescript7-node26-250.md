@@ -1,6 +1,6 @@
 # Plan 104 — TypeScript 7 + @types/node 26 spike (#250)
 
-Status: SPIKE-01 done (2026-12-15, deferred upgrade slices). Owner: maintainer.
+Status: SPIKE-01 done, TS7-01 blocked (2026-12-15). Owner: maintainer.
 
 ## Context
 
@@ -30,11 +30,11 @@ spike ran on the official `node-v24.24.0-linux-x64` tarball unpacked in `/tmp`
 
 ## Tasks
 
-| ID       | Task                                                                                        | Method / gate                   | Status   |
-| -------- | ------------------------------------------------------------------------------------------- | ------------------------------- | -------- |
-| SPIKE-01 | TS 7.0.2 + `@types/node` 26 compatibility spike, decided by exit codes.                     | `spike-and-resolve`; `tests`    | done     |
-| TS7-01   | Upgrade slice in its own PR: `typescript` 7.0.2 with the current `@types/node` 24.x.        | `vertical-event-slice`; `tests` | proposed |
-| TYPES-01 | `@types/node` 26 slice: move the OIDC JWK type to `webcrypto.JsonWebKey`, decide the floor. | `vertical-event-slice`; `tests` | proposed |
+| ID       | Task                                                                                                                        | Method / gate                   | Status   |
+| -------- | --------------------------------------------------------------------------------------------------------------------------- | ------------------------------- | -------- |
+| SPIKE-01 | TS 7.0.2 + `@types/node` 26 compatibility spike, decided by exit codes.                                                     | `spike-and-resolve`; `tests`    | done     |
+| TS7-01   | Upgrade `typescript` to 7.0.2. Attempted and blocked: no compiler API in the package, and `typescript-eslint` refuses TS 7. | `vertical-event-slice`; `tests` | blocked  |
+| TYPES-01 | `@types/node` 26 slice: move the OIDC JWK type to `webcrypto.JsonWebKey`, decide the floor.                                 | `vertical-event-slice`; `tests` | proposed |
 
 ## Evidence
 
@@ -65,18 +65,52 @@ spike ran on the official `node-v24.24.0-linux-x64` tarball unpacked in `/tmp`
 
 ## Verdict
 
-- **TS 7.0.2 is a drop-in here.** No source edits were needed for either the
-  whole-tree typecheck or the full composite build. The upgrade is a version
-  bump in its own PR, gated on `check:fast`/`verify` running on Node 24.
+- **TS 7.0.2 is a drop-in for the compiler binary, not for the npm package.**
+  The binary needs no source edits for the whole-tree typecheck or the full
+  composite build. The first attempt to actually bump the dependency (below)
+  proved the package ships no compiler API and that `typescript-eslint` refuses
+  it, so TS7-01 is blocked rather than ready.
 - **`@types/node` 26 is not drop-in.** It needs the OIDC JWK type change, and
   the new `webcrypto.JsonWebKey` is a union, so reading `.crv` may need
   narrowing — budget more than a one-line import. It also describes Node 26
   APIs, which our Node 24 floor does not have; adopting it without raising the
   floor could admit APIs that fail at runtime on 24.
 
+### TS7-01 attempt — blocked (2026-12-15)
+
+The bump was tried for real, not just with the compiler binary:
+
+- `npm install --save-dev typescript@7.0.2` on Node 24.24.0 → lockfile churn of
+  717 lines, almost all of it the new `@typescript/typescript-<platform>`
+  optional packages.
+- `eslint` → immediate failure: `Error: typescript-eslint does not support TS
+7.0.` (`typescript-eslint` 8.75.0, `dist/index.js:52`). The lint sensor
+  cannot run at all on TS 7.
+- `tsc -p tsconfig.json --noEmit` → 15+ errors in `scripts/tenant-scope.ts`
+  (`Property 'createProgram' does not exist on type 'typeof import(…/typescript/lib/version)'`,
+  same for `readConfigFile`, `forEachChild`, `parseJsonConfigFileContent`,
+  `sys`, `flattenDiagnosticMessageText`). `require("typescript")` in 7.0.2
+  exports exactly two keys — `version` and `versionMajorMinor` — and the
+  package `lib/` holds only `getExePath`, `tsc`, and `version`; the compiler
+  API our scripts import is gone. `policy` and `tenant-scope` sensors fail as
+  a consequence.
+- Reverted with `git checkout -- package.json package-lock.json` plus
+  `npm install --no-save typescript@6.0.3`; `tsc --version` reads 6.0.3 and the
+  tree is clean.
+
+**Why the first probe missed it:** the spike ran TS 7's compiler binary while
+`node_modules/typescript` still resolved to 6.0.3, so API imports in
+`scripts/**` typechecked against 6.0.3. A compiler-binary probe cannot answer
+"is the package drop-in".
+
+**Blockers to clear before TS7-01:** upstream `typescript-eslint` support for
+TS 7, and an API strategy for `scripts/tenant-scope.ts` (and any other script
+importing the compiler API) — either keep a 6.x package aliased for build-time
+tooling or rewrite those scripts against a supported API surface.
+
 Risks/open questions: the host Node (22.23.2) is below `engines >=24`, so the
 upgrade slice must run its gates on Node 24 (CI already does). Whether the
 project wants to raise the runtime floor to 26 is an owner decision, and
 TYPES-01 should not merge before it is answered.
 
-Status: done.
+Status: done (spike), TS7-01 blocked, TYPES-01 proposed.
