@@ -6,7 +6,7 @@ Every numbered plan with the status line it declares. Newest first.
 
 | Plan                                                       | Status                                           | Title                                                                                            |
 | ---------------------------------------------------------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------ |
-| [104](../plans/104-typescript7-node26-250.md)              | SPIKE-01 and TYPES-01 done, TS7-01 blocked, TYP… | Plan 104 — TypeScript 7 + @types/node 26 spike (#250)                                            |
+| [104](../plans/104-typescript7-node26-250.md)              | SPIKE-01, TYPES-01, TYPES-02 done; TS7-01 block… | Plan 104 — TypeScript 7 + @types/node 26 spike (#250)                                            |
 | [103](../plans/103-docs-discoverability-255.md)            | DISC-01…DISC-05 done                             | Plan 103 — Docs discoverability closeout (#255)                                                  |
 | [102](../plans/102-collections-paging-270.md)              | COLL-01 done                                     | Plan 102 — Page through all collections and browse archived (#270)                               |
 | [101](../plans/101-research-diff-271.md)                   | RDIFF-01 done                                    | Plan 101 — Offline research run diff by URL and content hash (#271)                              |

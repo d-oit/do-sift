@@ -23,12 +23,12 @@ describe("Node.js minimum version and upgrade path documentation", () => {
     expect(content).toContain("Node 24");
   });
 
-  it(".nvmrc exists and specifies Node 24", () => {
+  it(".nvmrc exists and specifies Node 26", () => {
     const nvmrcPath = join(ROOT, ".nvmrc");
     expect(existsSync(nvmrcPath)).toBe(true);
 
     const version = readFileSync(nvmrcPath, "utf8").trim();
-    expect(version).toMatch(/^24(\.\d+\.\d+)?$/);
+    expect(version).toMatch(/^26(\.\d+\.\d+)?$/);
   });
 
   it("package.json pins Node in engines and volta configuration", () => {
@@ -38,28 +38,27 @@ describe("Node.js minimum version and upgrade path documentation", () => {
       volta?: { node?: string };
     };
 
-    expect(pkg.engines?.node).toBe(">=24");
+    expect(pkg.engines?.node).toBe(">=26");
     expect(pkg.volta?.node).toBeDefined();
-    expect(pkg.volta?.node).toMatch(/^24\./);
+    expect(pkg.volta?.node).toMatch(/^26\./);
   });
 
   it("README.md links to docs/upgrading.md for the Node version requirement", () => {
     const readmePath = join(ROOT, "README.md");
     const readme = readFileSync(readmePath, "utf8");
 
-    expect(readme).toMatch(/Requires Node >= 24/);
+    expect(readme).toMatch(/Requires Node >= 26/);
     expect(readme).toContain("docs/upgrading.md");
   });
 
-  it("CI workflow tests the minimum Node 24 floor", () => {
+  it("CI workflow tests the minimum Node 26 floor", () => {
     const ciPath = join(ROOT, ".github", "workflows", "ci.yml");
     expect(existsSync(ciPath)).toBe(true);
 
     const ciContent = readFileSync(ciPath, "utf8");
     expect(ciContent).toContain("matrix:");
-    // The floor recorded in plans/adr/0011-node-24-floor.md must be a tested
+    // The floor recorded in plans/adr/0015-node-26-floor.md must be a tested
     // matrix entry; the other entry may move as the LTS line advances.
-    expect(ciContent).toMatch(/node-version:\s*\[[^\]]*\b24\b[^\]]*\]/);
     expect(ciContent).toMatch(/node-version:\s*\[[^\]]*\b26\b[^\]]*\]/);
     expect(ciContent).toContain("node-version: ${{ matrix.node-version }}");
   });
