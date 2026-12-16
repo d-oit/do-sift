@@ -581,7 +581,9 @@ if (process.argv[1] && process.argv[1].endsWith("eval-live.ts")) {
       console.error(`eval-live: FAIL — ${artifact.refusalReason || "Thresholds not met"}`);
       process.exit(1);
     }
-    console.log(`eval-live: PASS — artifact written to evals/quality/${artifact.runId}.json`);
+    const cli = parseCLIArgs();
+    const outputPath = cli.output || join(ROOT, "evals", "quality", `${artifact.runId}.json`);
+    console.log(`eval-live: PASS — artifact written to ${outputPath}`);
     process.exit(0);
   });
 }

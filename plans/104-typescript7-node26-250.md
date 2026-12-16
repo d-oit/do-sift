@@ -1,6 +1,6 @@
 # Plan 104 — TypeScript 7 + @types/node 26 spike (#250)
 
-Status: SPIKE-01, TYPES-01, TYPES-02 done (2026-12-15; TYPES-02 PR #284); TS7-01 blocked upstream. Owner: maintainer.
+Status: SPIKE-01, TYPES-01, TYPES-02 done (2026-12-15; TYPES-02 PR #284 merged as 6058b17); TS7-01 blocked upstream. Owner: maintainer.
 
 ## Context
 
