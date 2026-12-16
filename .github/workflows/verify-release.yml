@@ -10,7 +10,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: verify-release-${{ github.repository }}-${{ github.run_id }}
+  # Serialize verification per repository and release tag. A retry queues behind
+  # an active run; cancel-in-progress stays false so a slow run is not cancelled.
+  group: verify-release-${{ github.repository }}-${{ github.event.client_payload.tag }}
   cancel-in-progress: false
 
 jobs:

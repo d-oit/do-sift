@@ -24,6 +24,7 @@ see the [architecture index](../docs/architecture/README.md) and the
 
 ## Current queue
 
+- `106-release-verification-retry-290.md` — RVR-01 done (2026-12-16, issue #290): verify-release serializes runs per repository and tag without cancelling active runs; retry receipt ordering tests and runbook retry notes added.
 - `105-eval-live-fail-fast-221.md` — ELF-01 done (2026-12-16, issue #221): `eval:live` stops at the first authentication or provider error and writes no artifact when calls fail; offline tests cover the stop and no-file behavior.
 - `104-typescript7-node26-250.md` — SPIKE-01 done (2026-12-15, issue #250): TS 7.0.2 is a drop-in here (368 files typecheck, 8 composite projects build); `@types/node` 26 is not (5 errors in the OIDC JWK types), so the upgrades split into TS7-01 and TYPES-01.
 - `103-docs-discoverability-255.md` — DISC-01…05 done (2026-12-15, issue #255): verified local run path, MCP host configuration, repaired routes table, plan 101 status flip.
