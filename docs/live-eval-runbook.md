@@ -41,6 +41,10 @@ npm run eval:live -- \
   --sources-entry "Model providers"
 ```
 
+### Fail-Fast on Provider Errors
+
+If any model call fails (authentication or other HTTP error, rate limit, timeout, or transport failure), `eval:live` stops at the first failure and writes no output file. Earlier scored cases are discarded with the run. Fix the credential or endpoint and rerun; a failed call never leaves a scored artifact.
+
 ## 3. Evaluation Corpus & Metrics
 
 The live evaluation executes the versioned corpus defined in `evals/datasets/live-model-corpus.json`. The corpus covers:

@@ -6,6 +6,7 @@ Every numbered plan with the status line it declares. Newest first.
 
 | Plan                                                       | Status                                         | Title                                                                                            |
 | ---------------------------------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| [105](../plans/105-eval-live-fail-fast-221.md)             | done                                           | Plan 105 — eval:live fail-fast on provider errors (#221)                                         |
 | [104](../plans/104-typescript7-node26-250.md)              | SPIKE-01, TYPES-01, TYPES-02 done              | Plan 104 — TypeScript 7 + @types/node 26 spike (#250)                                            |
 | [103](../plans/103-docs-discoverability-255.md)            | DISC-01…DISC-05 done                           | Plan 103 — Docs discoverability closeout (#255)                                                  |
 | [102](../plans/102-collections-paging-270.md)              | COLL-01 done                                   | Plan 102 — Page through all collections and browse archived (#270)                               |
