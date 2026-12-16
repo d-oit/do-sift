@@ -1,11 +1,17 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
+  "baselineVersion": 3,
   "dataset": "retrieval.json",
-  "datasetVersion": 1,
-  "baselineVersion": 2,
-  "recordedAtUtc": "2026-09-13T20:55:00Z",
+  "datasetSchemaVersion": 2,
+  "datasetRevision": 2,
+  "datasetDigest": "edf0243ee1941e7c656eaacf95602ebafdc2c99d1bbcc2c327bf7346a0a4fdd6",
+  "evaluatorDigests": {
+    "bm25": "f3aeb487d8d366676be5230a8c2fe50be2cd00b4a3dd37be77318c1b36af81b4",
+    "hybrid": "15b7fd2fea8ce701671b757256249dfacfd7dc32985f22d278ed41d2d799885e"
+  },
+  "recordedAtUtc": "2026-12-16T20:10:53.587Z",
   "retrieval": "bm25 = FTS5/bm25 (packages/storage/src/retrieval.ts); hybrid = bm25 + fastembed bge-small-en-v1.5 cosine ranks fused by RRF (packages/storage/src/embeddings.ts), both over in-memory libSQL",
-  "note": "RET-02 promotion (plans/011, ADR 0009 accepted): hybrid fusion beats the bm25 v1 baseline on all three metrics. Authorial labels over a synthetic corpus measure lexical/semantic retrieval behavior only — NOT factual answer quality (evaluate-retrieval skill). Regression gate: the evals sensor fails when actual metrics drop below either block; improvements are promoted by a reviewed baseline update that preserves this version in git history. v1 (bm25-only) remains in git history.",
+  "note": "Retrieval regression baseline (issue #287): dataset schema/revision/content digest and per-path evaluator identity gate comparison; per-query hit, recall@k, reciprocal rank, and ranked evidence IDs are retained. Authorial labels over a synthetic corpus measure retrieval behavior only — NOT factual answer quality (evaluate-retrieval skill). Candidate outputs are never accepted automatically; update only by a reviewed change from a trusted reference revision, keeping the prior baseline in git history.",
   "metrics": {
     "bm25": {
       "meanRecallAtK": 0.75,
@@ -17,5 +23,267 @@
       "meanMRR": 0.8333333333333333,
       "meanHitRate": 0.9285714285714286
     }
+  },
+  "queries": {
+    "bm25": [
+      {
+        "queryId": "ambiguous-ranking",
+        "k": 5,
+        "required": false,
+        "hit": true,
+        "recallAtK": 0.5,
+        "reciprocalRank": 1,
+        "rankedEvidenceIds": ["p01", "p02", "p05"]
+      },
+      {
+        "queryId": "bm25-scoring",
+        "k": 5,
+        "required": true,
+        "hit": true,
+        "recallAtK": 1,
+        "reciprocalRank": 1,
+        "rankedEvidenceIds": ["p01", "p02", "p03", "p22", "p05"]
+      },
+      {
+        "queryId": "budget-reservation",
+        "k": 5,
+        "required": true,
+        "hit": true,
+        "recallAtK": 0.5,
+        "reciprocalRank": 1,
+        "rankedEvidenceIds": ["p23", "p13", "p26", "p34", "p24"]
+      },
+      {
+        "queryId": "cache-key-contents",
+        "k": 5,
+        "required": true,
+        "hit": true,
+        "recallAtK": 1,
+        "reciprocalRank": 1,
+        "rankedEvidenceIds": ["p19", "p21", "p22", "p34", "p33"]
+      },
+      {
+        "queryId": "citation-failure-degradation",
+        "k": 5,
+        "required": true,
+        "hit": true,
+        "recallAtK": 1,
+        "reciprocalRank": 0.25,
+        "rankedEvidenceIds": ["p17", "p15", "p18", "p16", "p13"]
+      },
+      {
+        "queryId": "citation-validation",
+        "k": 5,
+        "required": true,
+        "hit": true,
+        "recallAtK": 1,
+        "reciprocalRank": 1,
+        "rankedEvidenceIds": ["p15", "p22", "p17", "p31", "p16"]
+      },
+      {
+        "queryId": "fts5-module",
+        "k": 5,
+        "required": true,
+        "hit": true,
+        "recallAtK": 0.5,
+        "reciprocalRank": 1,
+        "rankedEvidenceIds": ["p03", "p04", "p22", "p02", "p14"]
+      },
+      {
+        "queryId": "kernel-grant-gate",
+        "k": 5,
+        "required": true,
+        "hit": true,
+        "recallAtK": 1,
+        "reciprocalRank": 1,
+        "rankedEvidenceIds": ["p32", "p33", "p31", "p18", "p02"]
+      },
+      {
+        "queryId": "owner-scoped-retrieval",
+        "k": 5,
+        "required": true,
+        "hit": true,
+        "recallAtK": 1,
+        "reciprocalRank": 1,
+        "rankedEvidenceIds": ["p04", "p02", "p22", "p19", "p08"]
+      },
+      {
+        "queryId": "paraphrase-internal-addresses",
+        "k": 5,
+        "required": false,
+        "hit": true,
+        "recallAtK": 1,
+        "reciprocalRank": 1,
+        "rankedEvidenceIds": ["p30", "p07", "p29", "p33", "p34"],
+        "paraphraseOf": "ssrf-refusal"
+      },
+      {
+        "queryId": "paraphrase-wrong-citation-blame",
+        "k": 5,
+        "required": false,
+        "hit": false,
+        "recallAtK": 0,
+        "reciprocalRank": 0,
+        "rankedEvidenceIds": ["p15", "p16", "p30", "p05", "p26"],
+        "paraphraseOf": "citation-validation"
+      },
+      {
+        "queryId": "ssrf-refusal",
+        "k": 5,
+        "required": true,
+        "hit": true,
+        "recallAtK": 1,
+        "reciprocalRank": 1,
+        "rankedEvidenceIds": ["p30", "p29", "p22", "p02", "p16"]
+      },
+      {
+        "queryId": "tokenless-question",
+        "k": 5,
+        "required": false,
+        "hit": false,
+        "recallAtK": 0,
+        "reciprocalRank": 0,
+        "rankedEvidenceIds": []
+      },
+      {
+        "queryId": "turso-free-tier",
+        "k": 5,
+        "required": true,
+        "hit": true,
+        "recallAtK": 1,
+        "reciprocalRank": 1,
+        "rankedEvidenceIds": ["p11", "p14"]
+      }
+    ],
+    "hybrid": [
+      {
+        "queryId": "ambiguous-ranking",
+        "k": 5,
+        "required": false,
+        "hit": true,
+        "recallAtK": 1,
+        "reciprocalRank": 1,
+        "rankedEvidenceIds": ["p01", "p02", "p05", "p03", "p21"]
+      },
+      {
+        "queryId": "bm25-scoring",
+        "k": 5,
+        "required": true,
+        "hit": true,
+        "recallAtK": 1,
+        "reciprocalRank": 1,
+        "rankedEvidenceIds": ["p01", "p02", "p03", "p05", "p22"]
+      },
+      {
+        "queryId": "budget-reservation",
+        "k": 5,
+        "required": true,
+        "hit": true,
+        "recallAtK": 0.5,
+        "reciprocalRank": 1,
+        "rankedEvidenceIds": ["p23", "p13", "p26", "p34", "p29"]
+      },
+      {
+        "queryId": "cache-key-contents",
+        "k": 5,
+        "required": true,
+        "hit": true,
+        "recallAtK": 1,
+        "reciprocalRank": 1,
+        "rankedEvidenceIds": ["p19", "p21", "p22", "p20", "p34"]
+      },
+      {
+        "queryId": "citation-failure-degradation",
+        "k": 5,
+        "required": true,
+        "hit": true,
+        "recallAtK": 1,
+        "reciprocalRank": 0.3333333333333333,
+        "rankedEvidenceIds": ["p17", "p15", "p16", "p18", "p20"]
+      },
+      {
+        "queryId": "citation-validation",
+        "k": 5,
+        "required": true,
+        "hit": true,
+        "recallAtK": 1,
+        "reciprocalRank": 1,
+        "rankedEvidenceIds": ["p15", "p17", "p16", "p31", "p22"]
+      },
+      {
+        "queryId": "fts5-module",
+        "k": 5,
+        "required": true,
+        "hit": true,
+        "recallAtK": 0.5,
+        "reciprocalRank": 1,
+        "rankedEvidenceIds": ["p03", "p04", "p22", "p07", "p02"]
+      },
+      {
+        "queryId": "kernel-grant-gate",
+        "k": 5,
+        "required": true,
+        "hit": true,
+        "recallAtK": 1,
+        "reciprocalRank": 1,
+        "rankedEvidenceIds": ["p32", "p31", "p33", "p18", "p10"]
+      },
+      {
+        "queryId": "owner-scoped-retrieval",
+        "k": 5,
+        "required": true,
+        "hit": true,
+        "recallAtK": 1,
+        "reciprocalRank": 1,
+        "rankedEvidenceIds": ["p04", "p02", "p16", "p22", "p06"]
+      },
+      {
+        "queryId": "paraphrase-internal-addresses",
+        "k": 5,
+        "required": false,
+        "hit": true,
+        "recallAtK": 1,
+        "reciprocalRank": 1,
+        "rankedEvidenceIds": ["p30", "p29", "p07", "p27", "p33"],
+        "paraphraseOf": "ssrf-refusal"
+      },
+      {
+        "queryId": "paraphrase-wrong-citation-blame",
+        "k": 5,
+        "required": false,
+        "hit": true,
+        "recallAtK": 0.5,
+        "reciprocalRank": 0.3333333333333333,
+        "rankedEvidenceIds": ["p15", "p16", "p17", "p30", "p05"],
+        "paraphraseOf": "citation-validation"
+      },
+      {
+        "queryId": "ssrf-refusal",
+        "k": 5,
+        "required": true,
+        "hit": true,
+        "recallAtK": 1,
+        "reciprocalRank": 1,
+        "rankedEvidenceIds": ["p30", "p29", "p22", "p27", "p02"]
+      },
+      {
+        "queryId": "tokenless-question",
+        "k": 5,
+        "required": false,
+        "hit": false,
+        "recallAtK": 0,
+        "reciprocalRank": 0,
+        "rankedEvidenceIds": ["p03", "p04", "p17", "p16", "p15"]
+      },
+      {
+        "queryId": "turso-free-tier",
+        "k": 5,
+        "required": true,
+        "hit": true,
+        "recallAtK": 1,
+        "reciprocalRank": 1,
+        "rankedEvidenceIds": ["p11", "p14", "p03", "p30", "p06"]
+      }
+    ]
   }
 }

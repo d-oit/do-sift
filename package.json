@@ -23,6 +23,7 @@
     "plan:status": "tsx scripts/plan-status.ts",
     "skills:check": "tsx scripts/skills-check.ts",
     "eval:offline": "tsx scripts/eval.ts",
+    "eval:retrieval-baseline": "tsx scripts/retrieval-baseline.ts",
     "eval:live": "tsx scripts/eval-live.ts",
     "eval:e2e": "tsx scripts/eval-e2e.ts",
     "evals:degradation": "tsx scripts/evals-degradation.ts",

@@ -347,6 +347,7 @@ export const TENANT_SCOPE_MANIFEST: TenantScopeManifest = {
         "storage.extractQueryTokens",
         "storage.hashMigrationSql",
         "storage.loadMigrations",
+        "storage.RRF_K",
         "storage.rrfFuse",
         "storage.synthesisCostMicroUsd",
         "storage.parseIsoTimestamp",

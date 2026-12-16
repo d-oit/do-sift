@@ -25,4 +25,25 @@ description: Run and interpret do-sift's fixed evaluation datasets for retrieval
 
 - A change is promoted only if it beats the baseline on the held-out set
   without regressing critical metrics; otherwise revert.
-- Clicks/feedback are interest signals, not correctness labels.
+- Required queries (`required: true` in the dataset) must keep their hit and
+  must not drop recall@k or reciprocal rank; a required loss fails even when
+  another query recovers the aggregate mean. Non-required losses are reported
+  separately and still count against aggregate floors.
+- Paraphrase variants use `paraphraseOf` to group under their source query and
+  are reported separately (`grouped.primary` vs `grouped.paraphrases`) so they
+  cannot inflate the primary sample count.
+- Baseline identity covers dataset schema version, dataset revision, canonical
+  content digest (corpus text, questions, judgments, k, required/group
+  policy), and per-path evaluator digest (hybrid includes embedding model
+  identity and RRF k). Changed labels, corpus text, k, question wording, or a
+  model change fail closed with a migration message.
+- Never edit `evals/baselines/retrieval-baseline.json` by hand or let CI
+  auto-write it. Generate a candidate from a trusted reference revision with
+  `npm run eval:retrieval-baseline > /tmp/candidate.json`, review its aggregate
+  metrics and per-query records, then commit the replacement as its own
+  reviewed change. Legacy v2 baselines fail closed until migrated; the prior
+  version stays in git history.
+- `npm run eval:offline` prints a machine-readable `retrieval-evidence: <json>`
+  line. An optional paired-revision evaluation pilot can consume these frozen
+  fixtures and evidence with no required harness installation; it stays outside
+  CI verification and is not coupled to the live-model measurement in #221.
