@@ -26,6 +26,7 @@ export interface QueryMeasurement {
   recallAtK: number;
   reciprocalRank: number;
   rankedEvidenceIds: string[];
+  unmappedHits: number;
 }
 
 export interface RetrievalCheck {
@@ -83,14 +84,15 @@ export interface PathEvaluation {
 /** Run one search path over every labeled query, retaining per-query evidence. */
 export async function measureQueries(
   dataset: RetrievalDataset,
-  excerptToCorpusId: ReadonlyMap<string, string>,
+  passageToCorpusId: ReadonlyMap<string, string>,
   search: (question: string, k: number) => Promise<Array<{ passageId: string; excerpt: string }>>,
 ): Promise<QueryMeasurement[]> {
   const measurements: QueryMeasurement[] = [];
   for (const query of dataset.queries) {
     const hits = await search(query.question, query.k);
-    const mappedHits = hits.map((hit) => excerptToCorpusId.get(hit.excerpt));
+    const mappedHits = hits.map((hit) => passageToCorpusId.get(hit.passageId));
     const rankedEvidenceIds = mappedHits.filter((id): id is string => id !== undefined);
+    const unmappedHits = mappedHits.filter((id) => id === undefined).length;
     const relevant = new Set(query.relevant);
     const found = new Set(rankedEvidenceIds.filter((id) => relevant.has(id))).size;
     const firstRank = mappedHits.findIndex((id) => id !== undefined && relevant.has(id));
@@ -102,6 +104,7 @@ export async function measureQueries(
       recallAtK: query.relevant.length === 0 ? 0 : found / query.relevant.length,
       reciprocalRank: firstRank === -1 ? 0 : 1 / (firstRank + 1),
       rankedEvidenceIds,
+      unmappedHits,
     };
     if (query.paraphraseOf !== undefined) measurement.paraphraseOf = query.paraphraseOf;
     measurements.push(measurement);

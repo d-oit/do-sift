@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "baselineVersion": 3,
+  "baselineVersion": 4,
   "dataset": "retrieval.json",
   "datasetSchemaVersion": 2,
   "datasetRevision": 2,
@@ -9,9 +9,9 @@
     "bm25": "f3aeb487d8d366676be5230a8c2fe50be2cd00b4a3dd37be77318c1b36af81b4",
     "hybrid": "15b7fd2fea8ce701671b757256249dfacfd7dc32985f22d278ed41d2d799885e"
   },
-  "recordedAtUtc": "2026-12-16T20:10:53.587Z",
+  "recordedAtUtc": "2026-12-17T18:30:10.983Z",
   "retrieval": "bm25 = FTS5/bm25 (packages/storage/src/retrieval.ts); hybrid = bm25 + fastembed bge-small-en-v1.5 cosine ranks fused by RRF (packages/storage/src/embeddings.ts), both over in-memory libSQL",
-  "note": "Retrieval regression baseline (issue #287): dataset schema/revision/content digest and per-path evaluator identity gate comparison; per-query hit, recall@k, reciprocal rank, and ranked evidence IDs are retained. Authorial labels over a synthetic corpus measure retrieval behavior only — NOT factual answer quality (evaluate-retrieval skill). Candidate outputs are never accepted automatically; update only by a reviewed change from a trusted reference revision, keeping the prior baseline in git history.",
+  "note": "Retrieval regression baseline (issue #287): dataset schema/revision/content digest and per-path evaluator identity gate comparison; per-query hit, recall@k, reciprocal rank, ranked evidence IDs, and unmapped hit counts are retained. Authorial labels over a synthetic corpus measure retrieval behavior only — NOT factual answer quality (evaluate-retrieval skill). Candidate outputs are never accepted automatically; update only by a reviewed change from a trusted reference revision, keeping the prior baseline in git history.",
   "metrics": {
     "bm25": {
       "meanRecallAtK": 0.75,
@@ -33,7 +33,8 @@
         "hit": true,
         "recallAtK": 0.5,
         "reciprocalRank": 1,
-        "rankedEvidenceIds": ["p01", "p02", "p05"]
+        "rankedEvidenceIds": ["p01", "p02", "p05"],
+        "unmappedHits": 0
       },
       {
         "queryId": "bm25-scoring",
@@ -42,7 +43,8 @@
         "hit": true,
         "recallAtK": 1,
         "reciprocalRank": 1,
-        "rankedEvidenceIds": ["p01", "p02", "p03", "p22", "p05"]
+        "rankedEvidenceIds": ["p01", "p02", "p03", "p22", "p05"],
+        "unmappedHits": 0
       },
       {
         "queryId": "budget-reservation",
@@ -51,7 +53,8 @@
         "hit": true,
         "recallAtK": 0.5,
         "reciprocalRank": 1,
-        "rankedEvidenceIds": ["p23", "p13", "p26", "p34", "p24"]
+        "rankedEvidenceIds": ["p23", "p13", "p26", "p34", "p24"],
+        "unmappedHits": 0
       },
       {
         "queryId": "cache-key-contents",
@@ -60,7 +63,8 @@
         "hit": true,
         "recallAtK": 1,
         "reciprocalRank": 1,
-        "rankedEvidenceIds": ["p19", "p21", "p22", "p34", "p33"]
+        "rankedEvidenceIds": ["p19", "p21", "p22", "p34", "p33"],
+        "unmappedHits": 0
       },
       {
         "queryId": "citation-failure-degradation",
@@ -69,7 +73,8 @@
         "hit": true,
         "recallAtK": 1,
         "reciprocalRank": 0.25,
-        "rankedEvidenceIds": ["p17", "p15", "p18", "p16", "p13"]
+        "rankedEvidenceIds": ["p17", "p15", "p18", "p16", "p13"],
+        "unmappedHits": 0
       },
       {
         "queryId": "citation-validation",
@@ -78,7 +83,8 @@
         "hit": true,
         "recallAtK": 1,
         "reciprocalRank": 1,
-        "rankedEvidenceIds": ["p15", "p22", "p17", "p31", "p16"]
+        "rankedEvidenceIds": ["p15", "p22", "p17", "p31", "p16"],
+        "unmappedHits": 0
       },
       {
         "queryId": "fts5-module",
@@ -87,7 +93,8 @@
         "hit": true,
         "recallAtK": 0.5,
         "reciprocalRank": 1,
-        "rankedEvidenceIds": ["p03", "p04", "p22", "p02", "p14"]
+        "rankedEvidenceIds": ["p03", "p04", "p22", "p02", "p14"],
+        "unmappedHits": 0
       },
       {
         "queryId": "kernel-grant-gate",
@@ -96,7 +103,8 @@
         "hit": true,
         "recallAtK": 1,
         "reciprocalRank": 1,
-        "rankedEvidenceIds": ["p32", "p33", "p31", "p18", "p02"]
+        "rankedEvidenceIds": ["p32", "p33", "p31", "p18", "p02"],
+        "unmappedHits": 0
       },
       {
         "queryId": "owner-scoped-retrieval",
@@ -105,7 +113,8 @@
         "hit": true,
         "recallAtK": 1,
         "reciprocalRank": 1,
-        "rankedEvidenceIds": ["p04", "p02", "p22", "p19", "p08"]
+        "rankedEvidenceIds": ["p04", "p02", "p22", "p19", "p08"],
+        "unmappedHits": 0
       },
       {
         "queryId": "paraphrase-internal-addresses",
@@ -115,6 +124,7 @@
         "recallAtK": 1,
         "reciprocalRank": 1,
         "rankedEvidenceIds": ["p30", "p07", "p29", "p33", "p34"],
+        "unmappedHits": 0,
         "paraphraseOf": "ssrf-refusal"
       },
       {
@@ -125,6 +135,7 @@
         "recallAtK": 0,
         "reciprocalRank": 0,
         "rankedEvidenceIds": ["p15", "p16", "p30", "p05", "p26"],
+        "unmappedHits": 0,
         "paraphraseOf": "citation-validation"
       },
       {
@@ -134,7 +145,8 @@
         "hit": true,
         "recallAtK": 1,
         "reciprocalRank": 1,
-        "rankedEvidenceIds": ["p30", "p29", "p22", "p02", "p16"]
+        "rankedEvidenceIds": ["p30", "p29", "p22", "p02", "p16"],
+        "unmappedHits": 0
       },
       {
         "queryId": "tokenless-question",
@@ -143,7 +155,8 @@
         "hit": false,
         "recallAtK": 0,
         "reciprocalRank": 0,
-        "rankedEvidenceIds": []
+        "rankedEvidenceIds": [],
+        "unmappedHits": 0
       },
       {
         "queryId": "turso-free-tier",
@@ -152,7 +165,8 @@
         "hit": true,
         "recallAtK": 1,
         "reciprocalRank": 1,
-        "rankedEvidenceIds": ["p11", "p14"]
+        "rankedEvidenceIds": ["p11", "p14"],
+        "unmappedHits": 0
       }
     ],
     "hybrid": [
@@ -163,7 +177,8 @@
         "hit": true,
         "recallAtK": 1,
         "reciprocalRank": 1,
-        "rankedEvidenceIds": ["p01", "p02", "p05", "p03", "p21"]
+        "rankedEvidenceIds": ["p01", "p02", "p05", "p03", "p21"],
+        "unmappedHits": 0
       },
       {
         "queryId": "bm25-scoring",
@@ -172,7 +187,8 @@
         "hit": true,
         "recallAtK": 1,
         "reciprocalRank": 1,
-        "rankedEvidenceIds": ["p01", "p02", "p03", "p05", "p22"]
+        "rankedEvidenceIds": ["p01", "p02", "p03", "p05", "p22"],
+        "unmappedHits": 0
       },
       {
         "queryId": "budget-reservation",
@@ -181,7 +197,8 @@
         "hit": true,
         "recallAtK": 0.5,
         "reciprocalRank": 1,
-        "rankedEvidenceIds": ["p23", "p13", "p26", "p34", "p29"]
+        "rankedEvidenceIds": ["p23", "p13", "p26", "p34", "p29"],
+        "unmappedHits": 0
       },
       {
         "queryId": "cache-key-contents",
@@ -190,7 +207,8 @@
         "hit": true,
         "recallAtK": 1,
         "reciprocalRank": 1,
-        "rankedEvidenceIds": ["p19", "p21", "p22", "p20", "p34"]
+        "rankedEvidenceIds": ["p19", "p21", "p22", "p20", "p34"],
+        "unmappedHits": 0
       },
       {
         "queryId": "citation-failure-degradation",
@@ -199,7 +217,8 @@
         "hit": true,
         "recallAtK": 1,
         "reciprocalRank": 0.3333333333333333,
-        "rankedEvidenceIds": ["p17", "p15", "p16", "p18", "p20"]
+        "rankedEvidenceIds": ["p17", "p15", "p16", "p18", "p20"],
+        "unmappedHits": 0
       },
       {
         "queryId": "citation-validation",
@@ -208,7 +227,8 @@
         "hit": true,
         "recallAtK": 1,
         "reciprocalRank": 1,
-        "rankedEvidenceIds": ["p15", "p17", "p16", "p31", "p22"]
+        "rankedEvidenceIds": ["p15", "p17", "p16", "p31", "p22"],
+        "unmappedHits": 0
       },
       {
         "queryId": "fts5-module",
@@ -217,7 +237,8 @@
         "hit": true,
         "recallAtK": 0.5,
         "reciprocalRank": 1,
-        "rankedEvidenceIds": ["p03", "p04", "p22", "p07", "p02"]
+        "rankedEvidenceIds": ["p03", "p04", "p22", "p07", "p02"],
+        "unmappedHits": 0
       },
       {
         "queryId": "kernel-grant-gate",
@@ -226,7 +247,8 @@
         "hit": true,
         "recallAtK": 1,
         "reciprocalRank": 1,
-        "rankedEvidenceIds": ["p32", "p31", "p33", "p18", "p10"]
+        "rankedEvidenceIds": ["p32", "p31", "p33", "p18", "p10"],
+        "unmappedHits": 0
       },
       {
         "queryId": "owner-scoped-retrieval",
@@ -235,7 +257,8 @@
         "hit": true,
         "recallAtK": 1,
         "reciprocalRank": 1,
-        "rankedEvidenceIds": ["p04", "p02", "p16", "p22", "p06"]
+        "rankedEvidenceIds": ["p04", "p02", "p16", "p22", "p06"],
+        "unmappedHits": 0
       },
       {
         "queryId": "paraphrase-internal-addresses",
@@ -245,6 +268,7 @@
         "recallAtK": 1,
         "reciprocalRank": 1,
         "rankedEvidenceIds": ["p30", "p29", "p07", "p27", "p33"],
+        "unmappedHits": 0,
         "paraphraseOf": "ssrf-refusal"
       },
       {
@@ -255,6 +279,7 @@
         "recallAtK": 0.5,
         "reciprocalRank": 0.3333333333333333,
         "rankedEvidenceIds": ["p15", "p16", "p17", "p30", "p05"],
+        "unmappedHits": 0,
         "paraphraseOf": "citation-validation"
       },
       {
@@ -264,7 +289,8 @@
         "hit": true,
         "recallAtK": 1,
         "reciprocalRank": 1,
-        "rankedEvidenceIds": ["p30", "p29", "p22", "p27", "p02"]
+        "rankedEvidenceIds": ["p30", "p29", "p22", "p27", "p02"],
+        "unmappedHits": 0
       },
       {
         "queryId": "tokenless-question",
@@ -273,7 +299,8 @@
         "hit": false,
         "recallAtK": 0,
         "reciprocalRank": 0,
-        "rankedEvidenceIds": ["p03", "p04", "p17", "p16", "p15"]
+        "rankedEvidenceIds": ["p03", "p04", "p17", "p16", "p15"],
+        "unmappedHits": 0
       },
       {
         "queryId": "turso-free-tier",
@@ -282,7 +309,8 @@
         "hit": true,
         "recallAtK": 1,
         "reciprocalRank": 1,
-        "rankedEvidenceIds": ["p11", "p14", "p03", "p30", "p06"]
+        "rankedEvidenceIds": ["p11", "p14", "p03", "p30", "p06"],
+        "unmappedHits": 0
       }
     ]
   }

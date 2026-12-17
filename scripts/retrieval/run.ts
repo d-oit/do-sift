@@ -98,11 +98,17 @@ export interface RetrievalRunResult {
 const DATASET_RELATIVE = "evals/datasets/retrieval.json";
 const BASELINE_RELATIVE = "evals/baselines/retrieval-baseline.json";
 
-async function seedCorpus(dataset: RetrievalDataset): Promise<Client> {
+interface SeededCorpus {
+  client: Client;
+  passageToCorpusId: Map<string, string>;
+}
+
+async function seedCorpus(dataset: RetrievalDataset): Promise<SeededCorpus> {
   const client = createClient({ url: ":memory:" });
   await applyMigrations(client, loadMigrations("migrations"));
   const repos = new Repositories(client);
   await repos.owners.ensure("eval-owner", "Retrieval Eval");
+  const passageToCorpusId = new Map<string, string>();
   for (const passage of dataset.corpus) {
     const documentId = await repos.documents.insert({
       ownerId: "eval-owner",
@@ -112,14 +118,15 @@ async function seedCorpus(dataset: RetrievalDataset): Promise<Client> {
       fetchedAt: "2026-09-13T00:00:00Z",
       rawText: passage.text,
     });
-    await repos.passages.insert({
+    const passageId = await repos.passages.insert({
       ownerId: "eval-owner",
       documentId,
       excerpt: passage.text,
       extractionStatus: "ok",
     });
+    passageToCorpusId.set(passageId, passage.id);
   }
-  return client;
+  return { client, passageToCorpusId };
 }
 
 /** Measure both offline paths with stable query IDs and retained evidence ranks. */
@@ -127,19 +134,16 @@ export async function measureRetrievalDataset(
   dataset: RetrievalDataset,
   root: string,
 ): Promise<RetrievalMeasurements> {
-  const client = await seedCorpus(dataset);
+  const { client, passageToCorpusId } = await seedCorpus(dataset);
   try {
-    const excerptToCorpusId = new Map<string, string>(
-      dataset.corpus.map((passage) => [passage.text, passage.id]),
-    );
-    const bm25 = await measureQueries(dataset, excerptToCorpusId, (question, k) =>
+    const bm25 = await measureQueries(dataset, passageToCorpusId, (question, k) =>
       searchPassages(client, "eval-owner", question, k, undefined, undefined, undefined, "default"),
     );
     const embedder = await createFastEmbedEmbedder({
       cacheDir: join(root, ".fastembed_cache"),
     });
     await backfillPassageEmbeddings(client, "eval-owner", embedder, { tenantId: "default" });
-    const hybrid = await measureQueries(dataset, excerptToCorpusId, (question, k) =>
+    const hybrid = await measureQueries(dataset, passageToCorpusId, (question, k) =>
       hybridSearch(
         client,
         "eval-owner",

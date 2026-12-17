@@ -174,12 +174,13 @@ Before activating any live model provider (`DO_SIFT_MODEL_PROVIDER=openai-compat
   ## Retrieval regression gate (issue #287, 2026-12-16)
 
   `npm run eval:offline` gates both retrieval paths (`bm25` and `hybrid`)
-  per query against `evals/baselines/retrieval-baseline.json` (now baseline v3,
+  per query against `evals/baselines/retrieval-baseline.json` (now baseline v4,
   schemaVersion 2). The existing aggregate floors (recall@k, MRR, hit rate) are
   still enforced for both paths. Per-query records retain `hit`, `recallAtK`,
-  `reciprocalRank`, and `rankedEvidenceIds`; comparison reports losses,
-  improvements, unchanged failures, missing pairs, duplicate IDs, empty results,
-  and missing query pairs.
+  `reciprocalRank`, `rankedEvidenceIds`, and `unmappedHits`; hits map to corpus
+  IDs by unique passage ID so duplicate corpus text entries cannot collide.
+  Comparison reports losses, improvements, unchanged failures, missing pairs,
+  duplicate IDs, empty results, and missing query pairs.
 
   ### Required cases and lesser rank changes
 
@@ -218,8 +219,10 @@ Before activating any live model provider (`DO_SIFT_MODEL_PROVIDER=openai-compat
   k). A changed label, corpus text, question, k, schema/revision, or model
   invalidates the comparison even with an identical schema version; a model
   change invalidates only hybrid. Baseline v2 (schemaVersion 1) is preserved in
-  git history and fails closed until migrated. Generate a candidate separately
-  from CI verification from a trusted reference revision on the frozen dataset:
+  git history and fails closed until migrated. Baseline v3 lacks `unmappedHits`
+  and also fails closed with the migration path; baseline v4 is current.
+  Generate a candidate separately from CI verification from a trusted reference
+  revision on the frozen dataset:
 
   ```bash
   npm run eval:retrieval-baseline > /tmp/retrieval-candidate.json

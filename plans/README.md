@@ -24,6 +24,7 @@ see the [architecture index](../docs/architecture/README.md) and the
 
 ## Current queue
 
+- `109-retrieval-eval-unmapped-hits.md` — RUV-01 done (2026-12-17): map hits by unique passage ID so duplicate corpus text cannot collide, record per-query `unmappedHits` in measurements/evidence and baseline v4, with tests.
 - `108-retrieval-compare-hit-mapping-292.md` — RHM-01 done (2026-12-17, PR #292 follow-up): count distinct matching evidence IDs in recall and keep original hit ranks when an excerpt is unmapped.
 - `107-retrieval-regression-gate-287.md` — RGR-01 done (2026-12-16, issue #287): per-query bm25/hybrid regression gate, dataset/evaluator identity digests, required-case policy, paraphrase grouping, baseline v3 migration, read-only candidate command, and machine-readable `retrieval-evidence` output.
 - `106-release-verification-retry-290.md` — RVR-01 done (2026-12-16, issue #290): verify-release serializes runs per repository and tag without cancelling active runs; retry receipt ordering tests and runbook retry notes added.
