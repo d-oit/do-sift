@@ -89,12 +89,11 @@ export async function measureQueries(
   const measurements: QueryMeasurement[] = [];
   for (const query of dataset.queries) {
     const hits = await search(query.question, query.k);
-    const rankedEvidenceIds = hits
-      .map((hit) => excerptToCorpusId.get(hit.excerpt))
-      .filter((id): id is string => id !== undefined);
+    const mappedHits = hits.map((hit) => excerptToCorpusId.get(hit.excerpt));
+    const rankedEvidenceIds = mappedHits.filter((id): id is string => id !== undefined);
     const relevant = new Set(query.relevant);
-    const found = rankedEvidenceIds.filter((id) => relevant.has(id)).length;
-    const firstRank = rankedEvidenceIds.findIndex((id) => relevant.has(id));
+    const found = new Set(rankedEvidenceIds.filter((id) => relevant.has(id))).size;
+    const firstRank = mappedHits.findIndex((id) => id !== undefined && relevant.has(id));
     const measurement: QueryMeasurement = {
       queryId: query.id,
       k: query.k,
