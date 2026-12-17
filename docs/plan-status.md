@@ -6,6 +6,7 @@ Every numbered plan with the status line it declares. Newest first.
 
 | Plan                                                       | Status                                         | Title                                                                                            |
 | ---------------------------------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| [108](../plans/108-retrieval-compare-hit-mapping-292.md)   | RHM-01 done                                    | Plan 108 — Retrieval compare hit-to-ID mapping follow-up (PR #292)                               |
 | [107](../plans/107-retrieval-regression-gate-287.md)       | RGR-01 done                                    | Plan 107 — Per-query retrieval regressions and baseline identity (#287)                          |
 | [107](../plans/107-skills-frontmatter-description-293.md)  | SKV-01 done                                    | Plan 107 — Reject empty skill descriptions that consume the next frontmatter field (#293)        |
 | [106](../plans/106-release-verification-retry-290.md)      | RVR-01 done                                    | Plan 106 — Serialize verification receipts for one release tag (#290)                            |

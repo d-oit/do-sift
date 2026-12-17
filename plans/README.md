@@ -24,6 +24,7 @@ see the [architecture index](../docs/architecture/README.md) and the
 
 ## Current queue
 
+- `108-retrieval-compare-hit-mapping-292.md` — RHM-01 done (2026-12-17, PR #292 follow-up): count distinct matching evidence IDs in recall and keep original hit ranks when an excerpt is unmapped.
 - `107-retrieval-regression-gate-287.md` — RGR-01 done (2026-12-16, issue #287): per-query bm25/hybrid regression gate, dataset/evaluator identity digests, required-case policy, paraphrase grouping, baseline v3 migration, read-only candidate command, and machine-readable `retrieval-evidence` output.
 - `106-release-verification-retry-290.md` — RVR-01 done (2026-12-16, issue #290): verify-release serializes runs per repository and tag without cancelling active runs; retry receipt ordering tests and runbook retry notes added.
 - `105-eval-live-fail-fast-221.md` — ELF-01 done (2026-12-16, issue #221): `eval:live` stops at the first authentication or provider error and writes no artifact when calls fail; offline tests cover the stop and no-file behavior.

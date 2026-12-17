@@ -12,6 +12,7 @@ import {
 import {
   aggregateMetrics,
   evaluatePath,
+  measureQueries,
   summarizeGroups,
   type QueryMeasurement,
 } from "../retrieval/compare.js";
@@ -421,6 +422,65 @@ describe("per-query retrieval gate", () => {
     });
     expect(empty.passed).toBe(false);
     expect(empty.missingPairs).toEqual([{ queryId: "q-a", missing: "actual" }]);
+  });
+});
+
+describe("retrieval hit-to-ID mapping", () => {
+  it("counts distinct relevant IDs for recall when hits repeat an excerpt", async () => {
+    const dataset = makeDataset({
+      queries: [
+        makeQuery({
+          id: "q-duplicate",
+          name: "duplicate hits",
+          question: "alpha or beta?",
+          relevant: ["p1", "p2"],
+          k: 2,
+        }),
+      ],
+    });
+    const excerptToCorpusId = new Map([
+      ["alpha", "p1"],
+      ["beta", "p2"],
+    ]);
+    const results = await measureQueries(dataset, excerptToCorpusId, async () => [
+      { passageId: "d1", excerpt: "alpha" },
+      { passageId: "d2", excerpt: "alpha" },
+    ]);
+    expect(results).toHaveLength(1);
+    expect(results[0]).toMatchObject({
+      queryId: "q-duplicate",
+      hit: true,
+      recallAtK: 0.5,
+      reciprocalRank: 1,
+      rankedEvidenceIds: ["p1", "p1"],
+    });
+  });
+
+  it("keeps the original rank when an earlier hit excerpt is unmapped", async () => {
+    const dataset = makeDataset({
+      queries: [
+        makeQuery({
+          id: "q-unmapped",
+          name: "unmapped hit",
+          question: "alpha?",
+          relevant: ["p1"],
+          k: 2,
+        }),
+      ],
+    });
+    const excerptToCorpusId = new Map([["alpha", "p1"]]);
+    const results = await measureQueries(dataset, excerptToCorpusId, async () => [
+      { passageId: "d1", excerpt: "not in corpus" },
+      { passageId: "d2", excerpt: "alpha" },
+    ]);
+    expect(results).toHaveLength(1);
+    expect(results[0]).toMatchObject({
+      queryId: "q-unmapped",
+      hit: true,
+      recallAtK: 1,
+      reciprocalRank: 0.5,
+      rankedEvidenceIds: ["p1"],
+    });
   });
 });
 
