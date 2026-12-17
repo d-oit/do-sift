@@ -109,7 +109,7 @@ Every numbered plan with the status line it declares. Newest first.
 | [009](../plans/009-do-harness-cli.md)                      | done                                           | Plan 009 — do-harness as workflow CLI + agent skills (restructure)                               |
 | [008](../plans/008-dev-signal-harness.md)                  | done                                           | Plan 008 — Dev signal harness (do-harness concepts, first-party port)                            |
 | [005](../plans/005-007-brw-cmp-later.md)                   | proposed                                       | Plan 005 — BRW browser harness; 006 — CMP computer harness; 007 — later                          |
-| [003](../plans/003-004-src-ans.md)                         | in-progress                                    | Plan 003 — SRC: search vertical slice; 004 — ANS: grounded answers                               |
+| [003](../plans/003-004-src-ans.md)                         | done                                           | Plan 003 — SRC: search vertical slice; 004 — ANS: grounded answers                               |
 | [002](../plans/002-contracts-storage-security.md)          | done                                           | Plan 002 — CORE: contracts, storage, auth, budgets, safe-fetch                                   |
 | [001](../plans/001-agent-foundation.md)                    | done                                           | Plan 001 — FND: foundation and plugin kernel                                                     |
 | [000](../plans/000-product-and-decisions.md)               | accepted                                       | Plan 000 — Product and decisions                                                                 |
