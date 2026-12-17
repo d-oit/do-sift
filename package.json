@@ -23,6 +23,7 @@
     "plan:status": "tsx scripts/plan-status.ts",
     "skills:check": "tsx scripts/skills-check.ts",
     "eval:offline": "tsx scripts/eval.ts",
+    "typecheck": "node node_modules/typescript7/bin/tsc -p tsconfig.json --noEmit",
     "eval:retrieval-baseline": "tsx scripts/retrieval-baseline.ts",
     "eval:live": "tsx scripts/eval-live.ts",
     "eval:e2e": "tsx scripts/eval-e2e.ts",
@@ -52,6 +53,7 @@
     "eslint-plugin-security": "^4.2.1",
     "prettier": "^3.10.2",
     "typescript": "~6.0.3",
+    "typescript7": "npm:typescript@~7.0.2",
     "typescript-eslint": "^8.75.0",
     "vitest": "5.1.2"
   },

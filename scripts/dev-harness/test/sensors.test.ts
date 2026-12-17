@@ -73,7 +73,7 @@ describe("SENSOR_DEFS", () => {
     expect(def("format").args).toEqual([nm("prettier", "bin/prettier.cjs"), "--check", "."]);
     expect(def("lint").args).toEqual([nm("eslint", "bin/eslint.js"), "."]);
     expect(def("typecheck").args).toEqual([
-      nm("typescript", "bin/tsc"),
+      nm("typescript7", "bin/tsc"),
       "-p",
       join(ROOT, "tsconfig.json"),
       "--noEmit",
@@ -102,7 +102,7 @@ describe("SENSOR_DEFS", () => {
     expect(def("tests").args).toEqual([nm("tsx", "dist/cli.mjs"), "scripts/run-tests.ts"]);
     expect(def("evals").args).toEqual([nm("tsx", "dist/cli.mjs"), "scripts/eval.ts"]);
     expect(def("build").args).toEqual([
-      nm("typescript", "bin/tsc"),
+      nm("typescript7", "bin/tsc"),
       "-b",
       join(ROOT, "tsconfig.build.json"),
     ]);

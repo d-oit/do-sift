@@ -24,7 +24,7 @@ argv = ["node", "node_modules/eslint/bin/eslint.js", "."]
 
 [[sensors]]
 name = "typecheck"
-argv = ["node", "node_modules/typescript/bin/tsc", "-p", "tsconfig.json", "--noEmit"]
+argv = ["node", "node_modules/typescript7/bin/tsc", "-p", "tsconfig.json", "--noEmit"]
 
 [[sensors]]
 name = "policy"
@@ -68,7 +68,7 @@ argv = ["node", "node_modules/tsx/dist/cli.mjs", "scripts/eval.ts"]
 
 [[sensors]]
 name = "build"
-argv = ["node", "node_modules/typescript/bin/tsc", "-b", "tsconfig.build.json"]
+argv = ["node", "node_modules/typescript7/bin/tsc", "-b", "tsconfig.build.json"]
 
 [[sensors]]
 name = "release-preflight"
