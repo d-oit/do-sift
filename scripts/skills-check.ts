@@ -34,9 +34,11 @@ const scripts = new Set(Object.keys(pkg.scripts ?? {}));
 function parseFrontmatterScalars(fm: string): Map<string, string> {
   const fields = new Map<string, string>();
   for (const line of fm.split(/\r?\n/u)) {
-    const match = /^([A-Za-z][A-Za-z0-9_-]*):[ \t]*(.*)$/u.exec(line);
-    if (match?.[1] === undefined) continue;
-    fields.set(match[1], match[2] ?? "");
+    const colon = line.indexOf(":");
+    if (colon <= 0) continue;
+    const key = line.slice(0, colon);
+    if (!/^[A-Za-z][A-Za-z0-9_-]*$/u.test(key)) continue;
+    fields.set(key, line.slice(colon + 1).replace(/^[ \t]+/u, ""));
   }
   return fields;
 }
@@ -64,11 +66,12 @@ for (const dir of entries) {
   }
   const text = readFileSync(path, "utf8");
   const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n/u.exec(text);
-  if (!m || !m[1]) {
+  const fm = m?.[1];
+  if (!m || !fm) {
     errors.push(`${dir.name}: frontmatter missing`);
     continue;
   }
-  const fields = parseFrontmatterScalars(m[1] ?? "");
+  const fields = parseFrontmatterScalars(fm);
   const name = scalarValue(fields.get("name"));
   const description = scalarValue(fields.get("description"));
   if (!name) {

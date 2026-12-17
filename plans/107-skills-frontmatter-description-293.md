@@ -58,4 +58,13 @@ Risks/open questions: the two real-Chromium tests skip locally under
 libraries; CI runs them. The parser supports only the documented simple
 frontmatter subset (top-level `key: value` scalars, optional matching quotes);
 multi-line or flow-style YAML values are not supported and fail closed.
+
+### CI follow-up — 2026-12-17
+
+Codacy reported two high ErrorProne warnings on PR #294 for `??` expressions
+(`match[2] ?? ""` and `m[1] ?? ""`). The parser now splits each frontmatter line
+on the first colon, and the already-narrowed `fm` capture is passed directly,
+so both `??` expressions are gone. Behavior is unchanged:
+`npx vitest run scripts/test/skills-check.test.ts` → 11 passed;
+`npm run check:fast` → PASS 11/11.
 Status: done.
