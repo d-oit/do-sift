@@ -477,7 +477,7 @@ export async function searchByEmbedding(
     .map((entry) => entry.hit);
 }
 
-const RRF_K = 60;
+export const RRF_K = 60;
 
 /**
  * Reciprocal-rank fusion of the bm25 list and the vector list. Output keeps

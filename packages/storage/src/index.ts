@@ -83,6 +83,7 @@ export {
   getExistingModelDimension,
   hybridSearch,
   MAX_EMBEDDING_CANDIDATES,
+  RRF_K,
   rrfFuse,
   searchByEmbedding,
   storePassageEmbeddings,

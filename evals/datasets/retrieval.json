@@ -1,6 +1,7 @@
 {
-  "schemaVersion": 1,
-  "description": "Held-out retrieval judgments over a fixed synthetic corpus. Labels are authorial intent for measuring the FTS5/bm25 baseline; they are not user feedback and not factual-quality ground truth (evaluate-retrieval skill).",
+  "schemaVersion": 2,
+  "revision": 2,
+  "description": "Held-out retrieval judgments over a fixed synthetic corpus. Labels are authorial intent for measuring the FTS5/bm25 and hybrid baselines; they are not user feedback and not factual-quality ground truth (evaluate-retrieval skill). Required queries (required: true) gate hit/rank regressions individually; paraphrase variants group under their source query and report separately.",
   "corpus": [
     {
       "id": "p01",
@@ -149,83 +150,118 @@
   ],
   "queries": [
     {
+      "id": "bm25-scoring",
       "name": "bm25 scoring",
       "question": "how does the bm25 ranking function score results?",
       "relevant": ["p01", "p02"],
-      "k": 5
+      "k": 5,
+      "required": true
     },
     {
+      "id": "fts5-module",
       "name": "fts5 module",
       "question": "what is the fts5 virtual table and how does it order matches?",
       "relevant": ["p03", "p06"],
-      "k": 5
+      "k": 5,
+      "required": true
     },
     {
+      "id": "owner-scoped-retrieval",
       "name": "owner-scoped retrieval",
       "question": "how does retrieval keep one owner from reading another owner's passages?",
       "relevant": ["p04"],
-      "k": 5
+      "k": 5,
+      "required": true
     },
     {
+      "id": "turso-free-tier",
       "name": "turso free tier",
       "question": "what limits apply to the turso free tier?",
       "relevant": ["p11"],
-      "k": 5
+      "k": 5,
+      "required": true
     },
     {
+      "id": "citation-validation",
       "name": "citation validation",
       "question": "how are citations validated before an answer is shown?",
       "relevant": ["p15", "p17"],
-      "k": 5
+      "k": 5,
+      "required": true
     },
     {
+      "id": "citation-failure-degradation",
       "name": "citation failure degradation",
       "question": "what happens when the model cites evidence it never saw?",
       "relevant": ["p16"],
-      "k": 5
+      "k": 5,
+      "required": true
     },
     {
+      "id": "cache-key-contents",
       "name": "cache key contents",
       "question": "what goes into the exact-answer cache key?",
       "relevant": ["p19", "p22"],
-      "k": 5
+      "k": 5,
+      "required": true
     },
     {
+      "id": "budget-reservation",
       "name": "budget reservation",
       "question": "how are budgets reserved before an external call?",
       "relevant": ["p23", "p25"],
-      "k": 5
+      "k": 5,
+      "required": true
     },
     {
+      "id": "ssrf-refusal",
       "name": "ssrf refusal",
       "question": "how does the fetch path refuse private network and metadata targets?",
       "relevant": ["p30"],
-      "k": 5
+      "k": 5,
+      "required": true
     },
     {
+      "id": "kernel-grant-gate",
       "name": "kernel grant gate",
       "question": "what does the kernel require before a paid or computer plugin can activate?",
       "relevant": ["p31", "p32"],
-      "k": 5
+      "k": 5,
+      "required": true
     },
     {
+      "id": "paraphrase-internal-addresses",
       "name": "paraphrase: internal addresses",
       "question": "what stops a page fetch from reaching internal network addresses?",
       "relevant": ["p30"],
-      "k": 5
+      "k": 5,
+      "required": false,
+      "paraphraseOf": "ssrf-refusal"
     },
     {
+      "id": "paraphrase-wrong-citation-blame",
       "name": "paraphrase: wrong citation blame",
       "question": "who is accountable when a stored citation turns out to be misleading?",
       "relevant": ["p17", "p18"],
-      "k": 5
+      "k": 5,
+      "required": false,
+      "paraphraseOf": "citation-validation"
     },
     {
+      "id": "ambiguous-ranking",
       "name": "ambiguous term: ranking",
       "question": "explain ranking",
       "relevant": ["p01", "p03"],
-      "k": 5
+      "k": 5,
+      "required": false
     },
-    { "name": "tokenless question", "question": "what is it?", "relevant": ["p01"], "k": 5 }
+    {
+      "id": "tokenless-question",
+      "name": "tokenless question",
+      "question": "what is it?",
+      "relevant": ["p01"],
+      "k": 5,
+      "required": false
+    }
   ]
 }

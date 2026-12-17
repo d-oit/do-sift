@@ -170,3 +170,74 @@ Before activating any live model provider (`DO_SIFT_MODEL_PROVIDER=openai-compat
   - The end-to-end wiring suite (`npm run eval:e2e -- --fixture`) runs hermetically in CI; live runs are self-refusing without opt-in + owner approval + a dated terms/sources record, and the nightly live workflow skips visibly when no credentials are configured.
   - Failures block server startup for live model providers and block release checks.
   - Operational details and outage/quota procedures are documented in `docs/live-eval-runbook.md`.
+
+  ## Retrieval regression gate (issue #287, 2026-12-16)
+
+  `npm run eval:offline` gates both retrieval paths (`bm25` and `hybrid`)
+  per query against `evals/baselines/retrieval-baseline.json` (now baseline v3,
+  schemaVersion 2). The existing aggregate floors (recall@k, MRR, hit rate) are
+  still enforced for both paths. Per-query records retain `hit`, `recallAtK`,
+  `reciprocalRank`, and `rankedEvidenceIds`; comparison reports losses,
+  improvements, unchanged failures, missing pairs, duplicate IDs, empty results,
+  and missing query pairs.
+
+  ### Required cases and lesser rank changes
+
+  Ten core labeled queries are marked `required: true`: `bm25-scoring`,
+  `fts5-module`, `owner-scoped-retrieval`, `turso-free-tier`,
+  `citation-validation`, `citation-failure-degradation`, `cache-key-contents`,
+  `budget-reservation`, `ssrf-refusal`, and `kernel-grant-gate`. `required: false`
+  covers the diagnostic probes (`ambiguous-ranking`, `tokenless-question`) and
+  the held-out paraphrase variants.
+
+  - A required query that loses its hit fails the gate even if another query
+    recovers and aggregate means stay equal.
+  - A required query that keeps its hit but loses recall@k or reciprocal rank
+    (a lesser rank change, for example rank 1 → 2) is classified `regressed` and
+    also fails. Intentional changes require a reviewed baseline update.
+  - Non-required query losses/rank changes are reported in the evidence and
+    still count against aggregate floors, but do not trigger the per-query
+    required failure.
+  - Missing pairs, duplicate IDs, empty data, legacy baselines, and
+    schema/revision/content-digest or evaluator-digest mismatches fail closed with
+    a migration reason; they cannot silently pass.
+
+  ### Paraphrase grouping
+
+  Paraphrase variants declare `paraphraseOf` and are grouped under their source
+  query. `grouped.primary` aggregates non-paraphrase queries and
+  `grouped.paraphrases` aggregates variants separately, so variants cannot
+  inflate the primary sample count; the overall `metrics` block preserves the
+  legacy all-query averages used by the existing floors.
+
+  ### Baseline identity and reviewed migration
+
+  A baseline records dataset schemaVersion, dataset revision, canonical content
+  digest (corpus text, questions, judgments, k, required/group policy), and
+  per-path evaluator digests (hybrid includes embedding model identity and RRF
+  k). A changed label, corpus text, question, k, schema/revision, or model
+  invalidates the comparison even with an identical schema version; a model
+  change invalidates only hybrid. Baseline v2 (schemaVersion 1) is preserved in
+  git history and fails closed until migrated. Generate a candidate separately
+  from CI verification from a trusted reference revision on the frozen dataset:
+
+  ```bash
+  npm run eval:retrieval-baseline > /tmp/retrieval-candidate.json
+  ```
+
+  The command prints candidate JSON to stdout and never writes the baseline.
+  Review its aggregate metrics and per-query records, then commit the replacement
+  `evals/baselines/retrieval-baseline.json` as its own reviewed change. CI never
+  accepts candidate output automatically. `npm run eval:offline` also prints a
+  machine-readable `retrieval-evidence: <json>` line (dataset/baseline identity,
+  per-path metrics, transitions, required failures, and grouped reports) for
+  existing quality tooling.
+
+  ### Optional paired-revision evaluation pilot
+
+  These frozen fixtures and the `retrieval-evidence` JSON can seed an optional
+  pilot of the upstream do-harness paired-revision evaluation approach on a
+  reference revision, without installing the harness for this repository's
+  gate. The pilot is documenting/exploratory only: normal verification remains
+  self-contained in `npm run eval:offline`, and the gate is independent of the
+  live-model measurement in #221.
