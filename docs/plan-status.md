@@ -6,6 +6,7 @@ Every numbered plan with the status line it declares. Newest first.
 
 | Plan                                                       | Status                                         | Title                                                                                            |
 | ---------------------------------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| [107](../plans/107-skills-frontmatter-description-293.md)  | SKV-01 done                                    | Plan 107 — Reject empty skill descriptions that consume the next frontmatter field (#293)        |
 | [106](../plans/106-release-verification-retry-290.md)      | RVR-01 done                                    | Plan 106 — Serialize verification receipts for one release tag (#290)                            |
 | [105](../plans/105-eval-live-fail-fast-221.md)             | done                                           | Plan 105 — eval:live fail-fast on provider errors (#221)                                         |
 | [104](../plans/104-typescript7-node26-250.md)              | SPIKE-01, TYPES-01, TYPES-02 done              | Plan 104 — TypeScript 7 + @types/node 26 spike (#250)                                            |

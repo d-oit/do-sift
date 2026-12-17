@@ -26,6 +26,36 @@ const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as {
 };
 const scripts = new Set(Object.keys(pkg.scripts ?? {}));
 
+/**
+ * Top-level `key: value` scalars from the documented simple frontmatter subset.
+ * Each line is parsed on its own so a value cannot consume a sibling field;
+ * indented (nested) lines are not top-level scalars.
+ */
+function parseFrontmatterScalars(fm: string): Map<string, string> {
+  const fields = new Map<string, string>();
+  for (const line of fm.split(/\r?\n/u)) {
+    const match = /^([A-Za-z][A-Za-z0-9_-]*):[ \t]*(.*)$/u.exec(line);
+    if (match?.[1] === undefined) continue;
+    fields.set(match[1], match[2] ?? "");
+  }
+  return fields;
+}
+
+/**
+ * Actual trimmed scalar text: unwraps matching quotes. Null, whitespace-only,
+ * and unterminated quoted values count as empty.
+ */
+function scalarValue(raw: string | undefined): string {
+  const value = (raw ?? "").trim();
+  if (value.length === 0 || value === "~" || value.toLowerCase() === "null") return "";
+  const quote = value[0];
+  if (quote === '"' || quote === "'") {
+    if (value.length < 2 || value[value.length - 1] !== quote) return "";
+    return value.slice(1, -1).trim();
+  }
+  return value;
+}
+
 for (const dir of entries) {
   const path = join(skillsDir, dir.name, "SKILL.md");
   if (!existsSync(path)) {
@@ -38,15 +68,15 @@ for (const dir of entries) {
     errors.push(`${dir.name}: frontmatter missing`);
     continue;
   }
-  const fm = m[1] ?? "";
-  const nameMatch = /^name:\s*(.+)$/mu.exec(fm);
-  const descMatch = /^description:\s*(.+)$/mu.exec(fm);
-  if (!nameMatch || !nameMatch[1]) {
+  const fields = parseFrontmatterScalars(m[1] ?? "");
+  const name = scalarValue(fields.get("name"));
+  const description = scalarValue(fields.get("description"));
+  if (!name) {
     errors.push(`${dir.name}: frontmatter.name missing`);
-  } else if (nameMatch[1].trim() !== dir.name) {
-    errors.push(`${dir.name}: frontmatter.name "${nameMatch[1].trim()}" ≠ directory name`);
+  } else if (name !== dir.name) {
+    errors.push(`${dir.name}: frontmatter.name "${name}" ≠ directory name`);
   }
-  if (!descMatch || !descMatch[1] || descMatch[1].trim().length < 20) {
+  if (description.length < 20) {
     errors.push(`${dir.name}: description missing or too short`);
   }
   const body = text.slice(m[0].length);
