@@ -1,6 +1,6 @@
 # Plan 104 — TypeScript 7 + @types/node 26 spike (#250)
 
-Status: SPIKE-01, TYPES-01, TYPES-02 done (2026-12-15; TYPES-02 PR #284 merged as 6058b17); TS7-01 blocked upstream. Owner: maintainer.
+Status: SPIKE-01, TYPES-01, TYPES-02 done (2026-12-15; TYPES-02 PR #284 merged as 6058b17); TS7-01 done (2026-12-17, TS 7 binary via the `typescript7` alias). Owner: maintainer.
 
 ## Context
 
@@ -30,12 +30,12 @@ spike ran on the official `node-v24.24.0-linux-x64` tarball unpacked in `/tmp`
 
 ## Tasks
 
-| ID       | Task                                                                                                                                                                                                   | Method / gate                   | Status  |
-| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------- | ------- |
-| SPIKE-01 | TS 7.0.2 + `@types/node` 26 compatibility spike, decided by exit codes.                                                                                                                                | `spike-and-resolve`; `tests`    | done    |
-| TS7-01   | Upgrade `typescript` to 7.0.2. Attempted and blocked: no compiler API in the package, and `typescript-eslint` refuses TS 7.                                                                            | `vertical-event-slice`; `tests` | blocked |
-| TYPES-01 | Move the OIDC JWK base type to `webcrypto.JsonWebKey` so the tree typechecks under `@types/node` 24 and 26.                                                                                            | `vertical-event-slice`; `tests` | done    |
-| TYPES-02 | Bump `@types/node` to 26.x and raise the Node floor to 26 (maintainer decision 2026-12-15; ADR 0016). Waits on the runtime-floor decision (24 vs 26): the types describe Node 26 APIs our floor lacks. | `vertical-event-slice`; `tests` | done    |
+| ID       | Task                                                                                                                                                                                                   | Method / gate                   | Status |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------- | ------ |
+| SPIKE-01 | TS 7.0.2 + `@types/node` 26 compatibility spike, decided by exit codes.                                                                                                                                | `spike-and-resolve`; `tests`    | done   |
+| TS7-01   | Adopt TS 7 as the compiler binary via a `typescript7` alias while `typescript` stays 6.x for `typescript-eslint` and the compiler-API scripts (no stable TS 7 API before 7.1).                         | `vertical-event-slice`; `tests` | done   |
+| TYPES-01 | Move the OIDC JWK base type to `webcrypto.JsonWebKey` so the tree typechecks under `@types/node` 24 and 26.                                                                                            | `vertical-event-slice`; `tests` | done   |
+| TYPES-02 | Bump `@types/node` to 26.x and raise the Node floor to 26 (maintainer decision 2026-12-15; ADR 0016). Waits on the runtime-floor decision (24 vs 26): the types describe Node 26 APIs our floor lacks. | `vertical-event-slice`; `tests` | done   |
 
 ## Evidence
 
@@ -113,6 +113,45 @@ TS 7, and an API strategy for `scripts/tenant-scope.ts` (and any other script
 importing the compiler API) — either keep a 6.x package aliased for build-time
 tooling or rewrite those scripts against a supported API surface.
 
+### TS7-01 resolution — TS 7 binary beside the TS 6 API package (2026-12-17)
+
+The alias strategy was chosen over rewriting the API scripts, because TS 7 has
+no stable programmatic API until 7.1 or later (TypeScript 7.0 beta
+announcement: "we won't have a stable programmatic API available until at
+least several months from now with TypeScript 7.1"). `typescript` stays at
+`~6.0.3` for `typescript-eslint` (which refuses TS 7) and for
+`scripts/policy.ts` / `scripts/tenant-scope.ts`, which import the compiler
+API; a `typescript7` alias (`npm:typescript@~7.0.2`) supplies the faster
+Go-native compiler binary for the `typecheck` and `build` sensors.
+
+Files: `package.json`, `package-lock.json`, `scripts/check.ts`,
+`scripts/dev-harness/sensors.ts`,
+`scripts/dev-harness/test/sensors.test.ts`, `do-harness.toml`, this plan.
+
+- Spike probe (throwaway install, reverted): `node node_modules/typescript7/bin/tsc -p tsconfig.json --noEmit`
+  → exit 0, 877 repo files read, 0.26 s wall; `-b tsconfig.build.json --force`
+  → exit 0 across the composite projects; negative control
+  (`exactOptionalPropertyTypes` violation) → `error TS2375`, exit 1. The TS 6
+  API still imports from `typescript` (`6.0.3`, `createProgram` and
+  `createSourceFile` are functions).
+- `npm install` added the alias: `typescript` 6.0.3 and `typescript7` 7.0.2
+  coexist; `package-lock.json` grew by 377 lines (the TS 7 package plus its
+  platform binary).
+- Sensor rewiring: `typecheck`/`build` in `scripts/check.ts`,
+  `scripts/dev-harness/sensors.ts`, and `do-harness.toml` now invoke
+  `node_modules/typescript7/bin/tsc`; the parity test's two expectations were
+  updated to match. A `typecheck` npm script was added for direct use.
+- `npm run check:fast` → 11/11 PASS (typecheck 232 ms, previously seconds).
+- `npm run check` → 14/14 PASS (incl. tests, evals, build).
+- `npx vitest run scripts/dev-harness/test/sensors.test.ts` → 18/18 pass.
+- `npm run signals -- verify --set feedback` → green.
+
+Risks/open questions: the alias pins TS 7 as a compiler binary only; editor
+language services still come from TS 6. When TS 7.1 ships a stable API and
+`typescript-eslint` supports it, the alias collapses back into the single
+`typescript` dependency and the API scripts migrate. The default host shell
+still runs Node 22, so these runs used the Node 26.15.0 tarball.
+
 ### TYPES-01 evidence (2026-12-15)
 
 Files: `packages/auth/src/oidc.ts`, `plans/104-typescript7-node26-250.md`.
@@ -182,4 +221,4 @@ in CI's Node 26 leg. TS7-01 stays blocked: typescript-eslint still requires
 the TypeScript 6 API (verified 2026-12-15; upstream tracks it in
 typescript-eslint#10940, waiting on the TS 7.1 API).
 
-Status: done (spike, TYPES-01, TYPES-02), TS7-01 blocked upstream.
+Status: done (spike, TS7-01, TYPES-01, TYPES-02).

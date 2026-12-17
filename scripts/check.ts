@@ -37,7 +37,7 @@ const steps: Step[] = [
   { name: "eslint", args: [pkgEntry("eslint", "bin/eslint.js"), "."], fast: true },
   {
     name: "typecheck",
-    args: [pkgEntry("typescript", "bin/tsc"), "-p", join(ROOT, "tsconfig.json"), "--noEmit"],
+    args: [pkgEntry("typescript7", "bin/tsc"), "-p", join(ROOT, "tsconfig.json"), "--noEmit"],
     fast: true,
   },
   { name: "policy", args: [tsxCli, "scripts/policy.ts"], fast: true },
@@ -52,7 +52,7 @@ const steps: Step[] = [
   { name: "evals", args: [tsxCli, "scripts/eval.ts"], fast: false },
   {
     name: "build",
-    args: [pkgEntry("typescript", "bin/tsc"), "-b", join(ROOT, "tsconfig.build.json")],
+    args: [pkgEntry("typescript7", "bin/tsc"), "-b", join(ROOT, "tsconfig.build.json")],
     fast: false,
   },
 ];
