@@ -32,6 +32,10 @@ description: Run and interpret do-sift's fixed evaluation datasets for retrieval
 - Paraphrase variants use `paraphraseOf` to group under their source query and
   are reported separately (`grouped.primary` vs `grouped.paraphrases`) so they
   cannot inflate the primary sample count.
+- Hits map to corpus IDs by their unique passage ID, so duplicate corpus text
+  entries cannot collide. Every per-query measurement and `retrieval-evidence`
+  record keeps `unmappedHits` beside `rankedEvidenceIds`; unmapped hits keep
+  their rank gap and are counted without changing recall.
 - Baseline identity covers dataset schema version, dataset revision, canonical
   content digest (corpus text, questions, judgments, k, required/group
   policy), and per-path evaluator digest (hybrid includes embedding model
@@ -41,8 +45,9 @@ description: Run and interpret do-sift's fixed evaluation datasets for retrieval
   auto-write it. Generate a candidate from a trusted reference revision with
   `npm run eval:retrieval-baseline > /tmp/candidate.json`, review its aggregate
   metrics and per-query records, then commit the replacement as its own
-  reviewed change. Legacy v2 baselines fail closed until migrated; the prior
-  version stays in git history.
+  reviewed change. Legacy v2 baselines and baseline v3 records without
+  `unmappedHits` fail closed until migrated; the prior version stays in git
+  history.
 - `npm run eval:offline` prints a machine-readable `retrieval-evidence: <json>`
   line. An optional paired-revision evaluation pilot can consume these frozen
   fixtures and evidence with no required harness installation; it stays outside

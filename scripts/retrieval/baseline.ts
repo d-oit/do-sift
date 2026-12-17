@@ -13,7 +13,7 @@ import {
 } from "./dataset.js";
 
 export const RETRIEVAL_BASELINE_SCHEMA_VERSION = 2;
-export const RETRIEVAL_BASELINE_VERSION = 3;
+export const RETRIEVAL_BASELINE_VERSION = 4;
 
 export const BASELINE_MIGRATION_PATH =
   "regenerate a reviewed candidate with `npm run eval:retrieval-baseline` from a trusted reference revision on the frozen dataset, review the aggregate metrics and per-query records, then replace evals/baselines/retrieval-baseline.json (the prior baseline stays in git history)";
@@ -92,6 +92,9 @@ function validateMeasurement(value: unknown, label: string, errors: string[]): v
     value.rankedEvidenceIds.some((id) => typeof id !== "string")
   ) {
     errors.push(`${label}.rankedEvidenceIds must be an array of strings`);
+  }
+  if (!Number.isInteger(value.unmappedHits) || (value.unmappedHits as number) < 0) {
+    errors.push(`${label}.unmappedHits must be a non-negative integer`);
   }
   if (
     typeof value.hit === "boolean" &&
@@ -319,7 +322,7 @@ const DEFAULT_RETRIEVAL_DESCRIPTION =
   "bm25 = FTS5/bm25 (packages/storage/src/retrieval.ts); hybrid = bm25 + fastembed bge-small-en-v1.5 cosine ranks fused by RRF (packages/storage/src/embeddings.ts), both over in-memory libSQL";
 
 const DEFAULT_NOTE =
-  "Retrieval regression baseline (issue #287): dataset schema/revision/content digest and per-path evaluator identity gate comparison; per-query hit, recall@k, reciprocal rank, and ranked evidence IDs are retained. Authorial labels over a synthetic corpus measure retrieval behavior only — NOT factual answer quality (evaluate-retrieval skill). Candidate outputs are never accepted automatically; update only by a reviewed change from a trusted reference revision, keeping the prior baseline in git history.";
+  "Retrieval regression baseline (issue #287): dataset schema/revision/content digest and per-path evaluator identity gate comparison; per-query hit, recall@k, reciprocal rank, ranked evidence IDs, and unmapped hit counts are retained. Authorial labels over a synthetic corpus measure retrieval behavior only — NOT factual answer quality (evaluate-retrieval skill). Candidate outputs are never accepted automatically; update only by a reviewed change from a trusted reference revision, keeping the prior baseline in git history.";
 
 function sortMeasurementsById(entries: readonly QueryMeasurement[]): QueryMeasurement[] {
   return [...entries].sort((a, b) => compareIds(a.queryId, b.queryId));

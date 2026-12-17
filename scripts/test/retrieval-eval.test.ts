@@ -92,6 +92,7 @@ function measure(queryId: string, overrides: Partial<QueryMeasurement> = {}): Qu
     recallAtK: 1,
     reciprocalRank: 1,
     rankedEvidenceIds: ["p1"],
+    unmappedHits: 0,
     ...overrides,
   };
   return result;
@@ -116,6 +117,16 @@ describe("retrieval dataset identity", () => {
   it("validates stable unique IDs, labels, k, and paraphrase groups", () => {
     const dataset = makeDataset();
     expect(validateRetrievalDataset(dataset)).toEqual([]);
+    expect(
+      validateRetrievalDataset({
+        ...dataset,
+        corpus: [
+          { id: "p1", text: "shared retrieval text" },
+          { id: "p2", text: "shared retrieval text" },
+          { id: "p3", text: "gamma retrieval text" },
+        ],
+      }),
+    ).toEqual([]);
     expect(validateRetrievalDataset({ ...dataset, schemaVersion: 1 })).toContainEqual(
       expect.stringContaining("schemaVersion must be 2"),
     );
@@ -254,9 +265,10 @@ describe("retrieval baseline contract", () => {
       recordedAtUtc: "2026-12-16T00:00:00Z",
     });
     expect(candidate.schemaVersion).toBe(2);
-    expect(candidate.baselineVersion).toBe(3);
+    expect(candidate.baselineVersion).toBe(4);
     expect(candidate.queries.bm25.map((entry) => entry.queryId)).toEqual(["q-a", "q-b"]);
     expect(candidate.queries.bm25[0]?.rankedEvidenceIds).toEqual(["p1"]);
+    expect(candidate.queries.bm25[0]?.unmappedHits).toBe(0);
     expect(candidate.metrics.bm25).toEqual(aggregateMetrics(candidate.queries.bm25));
     expect(validateBaseline(candidate)).toEqual({ ok: true, baseline: candidate });
   });
@@ -292,6 +304,21 @@ describe("retrieval baseline contract", () => {
     expect(duplicateResult.ok).toBe(false);
     if (!duplicateResult.ok) {
       expect(duplicateResult.errors.join("; ")).toContain("duplicate query id");
+    }
+
+    const badUnmapped = {
+      ...valid,
+      queries: {
+        bm25: valid.queries.bm25.map((entry, index) =>
+          index === 0 ? { ...entry, unmappedHits: -1 } : entry,
+        ),
+        hybrid: valid.queries.hybrid,
+      },
+    };
+    const badUnmappedResult = validateBaseline(badUnmapped);
+    expect(badUnmappedResult.ok).toBe(false);
+    if (!badUnmappedResult.ok) {
+      expect(badUnmappedResult.errors.join("; ")).toContain("unmappedHits");
     }
   });
 });
@@ -426,7 +453,7 @@ describe("per-query retrieval gate", () => {
 });
 
 describe("retrieval hit-to-ID mapping", () => {
-  it("counts distinct relevant IDs for recall when hits repeat an excerpt", async () => {
+  it("counts distinct relevant IDs for recall when hits repeat a passage", async () => {
     const dataset = makeDataset({
       queries: [
         makeQuery({
@@ -438,13 +465,10 @@ describe("retrieval hit-to-ID mapping", () => {
         }),
       ],
     });
-    const excerptToCorpusId = new Map([
-      ["alpha", "p1"],
-      ["beta", "p2"],
-    ]);
-    const results = await measureQueries(dataset, excerptToCorpusId, async () => [
+    const passageToCorpusId = new Map([["d1", "p1"]]);
+    const results = await measureQueries(dataset, passageToCorpusId, async () => [
       { passageId: "d1", excerpt: "alpha" },
-      { passageId: "d2", excerpt: "alpha" },
+      { passageId: "d1", excerpt: "alpha" },
     ]);
     expect(results).toHaveLength(1);
     expect(results[0]).toMatchObject({
@@ -453,10 +477,47 @@ describe("retrieval hit-to-ID mapping", () => {
       recallAtK: 0.5,
       reciprocalRank: 1,
       rankedEvidenceIds: ["p1", "p1"],
+      unmappedHits: 0,
     });
   });
 
-  it("keeps the original rank when an earlier hit excerpt is unmapped", async () => {
+  it("maps duplicate corpus text by passage ID without colliding entries", async () => {
+    const dataset = makeDataset({
+      corpus: [
+        { id: "p1", text: "shared retrieval text" },
+        { id: "p2", text: "shared retrieval text" },
+        { id: "p3", text: "gamma retrieval text" },
+      ],
+      queries: [
+        makeQuery({
+          id: "q-shared-text",
+          name: "shared corpus text",
+          question: "shared retrieval text?",
+          relevant: ["p1", "p2"],
+          k: 2,
+        }),
+      ],
+    });
+    expect(validateRetrievalDataset(dataset)).toEqual([]);
+    const passageToCorpusId = new Map([
+      ["d1", "p1"],
+      ["d2", "p2"],
+    ]);
+    const results = await measureQueries(dataset, passageToCorpusId, async () => [
+      { passageId: "d1", excerpt: "shared retrieval text" },
+      { passageId: "d2", excerpt: "shared retrieval text" },
+    ]);
+    expect(results[0]).toMatchObject({
+      queryId: "q-shared-text",
+      hit: true,
+      recallAtK: 1,
+      reciprocalRank: 1,
+      rankedEvidenceIds: ["p1", "p2"],
+      unmappedHits: 0,
+    });
+  });
+
+  it("keeps the original rank and counts an earlier unmapped hit", async () => {
     const dataset = makeDataset({
       queries: [
         makeQuery({
@@ -468,8 +529,8 @@ describe("retrieval hit-to-ID mapping", () => {
         }),
       ],
     });
-    const excerptToCorpusId = new Map([["alpha", "p1"]]);
-    const results = await measureQueries(dataset, excerptToCorpusId, async () => [
+    const passageToCorpusId = new Map([["d2", "p1"]]);
+    const results = await measureQueries(dataset, passageToCorpusId, async () => [
       { passageId: "d1", excerpt: "not in corpus" },
       { passageId: "d2", excerpt: "alpha" },
     ]);
@@ -480,6 +541,33 @@ describe("retrieval hit-to-ID mapping", () => {
       recallAtK: 1,
       reciprocalRank: 0.5,
       rankedEvidenceIds: ["p1"],
+      unmappedHits: 1,
+    });
+  });
+
+  it("reports a full unmapped hit count when no hit maps", async () => {
+    const dataset = makeDataset({
+      queries: [
+        makeQuery({
+          id: "q-miss",
+          name: "all unmapped hits",
+          question: "alpha?",
+          relevant: ["p1"],
+          k: 2,
+        }),
+      ],
+    });
+    const results = await measureQueries(dataset, new Map([["d2", "p1"]]), async () => [
+      { passageId: "d1", excerpt: "stale" },
+      { passageId: "d3", excerpt: "other stale" },
+    ]);
+    expect(results[0]).toMatchObject({
+      queryId: "q-miss",
+      hit: false,
+      recallAtK: 0,
+      reciprocalRank: 0,
+      rankedEvidenceIds: [],
+      unmappedHits: 2,
     });
   });
 });
@@ -548,6 +636,26 @@ describe("retrieval evaluation runner and repository fixture", () => {
       expect(result.evidence?.passed).toBe(true);
       expect(readFileSync(baselinePath, "utf8")).toBe(baselineText);
 
+      const withUnmapped = {
+        ...measurements,
+        bm25: measurements.bm25.map((entry) =>
+          entry.queryId === "q-a" ? { ...entry, unmappedHits: 1 } : entry,
+        ),
+      };
+      const unmappedResult = await runRetrievalEvaluation(root, {
+        measure: async () => withUnmapped,
+      });
+      expect(unmappedResult.checks.every((check) => check.ok)).toBe(true);
+      const unmappedTransition = unmappedResult.evidence?.paths.bm25.transitions.find(
+        (entry) => entry.queryId === "q-a",
+      );
+      expect(unmappedTransition?.actual.unmappedHits).toBe(1);
+      const unmappedGroup = unmappedResult.evidence?.paths.bm25.grouped.groups.find(
+        (entry) => entry.sourceQueryId === "q-a",
+      );
+      expect(unmappedGroup?.primary?.unmappedHits).toBe(1);
+      expect(readFileSync(baselinePath, "utf8")).toBe(baselineText);
+
       const mismatched = {
         ...makeBaseline(dataset),
         datasetRevision: dataset.revision + 1,
@@ -580,6 +688,9 @@ describe("retrieval evaluation runner and repository fixture", () => {
     expect(validation.ok).toBe(true);
     if (!validation.ok) return;
     const baseline = validation.baseline;
+    expect(baseline.baselineVersion).toBe(4);
+    expect(baseline.queries.bm25.every((entry) => entry.unmappedHits === 0)).toBe(true);
+    expect(baseline.queries.hybrid.every((entry) => entry.unmappedHits === 0)).toBe(true);
     const digests = {
       bm25: evaluatorDigest(bm25EvaluatorIdentity()),
       hybrid: evaluatorDigest(hybridEvaluatorIdentity(EMBEDDING_MODEL_ID, RRF_K)),
