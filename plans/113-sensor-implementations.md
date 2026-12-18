@@ -1,6 +1,6 @@
-# Plan 090 — Implement lockfile-installed mismatch and CUDA-skip verification sensors (issue #251)
+# Plan 113 — Implement lockfile-installed mismatch and CUDA-skip verification sensors (issue #251)
 
-Status: done (2026-12-05, PR #256 merged as 5f8bcfb). Owner: agent.
+Status: done (2026-12-05, PR #256 merged as 5f8bcfb). Owner: agent. Renumbered from plan 090 on 2026-12-18 so it no longer shares a number with `090-release-control-plane.md`; task IDs are unchanged.
 
 ## Context
 

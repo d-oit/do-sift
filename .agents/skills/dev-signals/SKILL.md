@@ -16,7 +16,13 @@ status, not unverified memory.
    `verification` set (all configured verification sensors through build).
    The `release` set adds the release sensor for release gating only. If the
    `format` sensor fails, run `npx prettier --write` on the files you changed
-   and re-verify — fix forward, never hand off red. When adding or changing
+   and re-verify — fix forward, never hand off red. Run checks on the
+   supported Node runtime (`engines.node`; the Volta pin); when the host is
+   older, use an official Node build. Without browser system libraries,
+   `DO_SIFT_ALLOW_BROWSER_SKIP=1` skips only the two real-Chromium tests
+   locally — CI still runs them, and the skip must never enter CI or config.
+   After a plan status change or new plan file, run `npm run plan:status`;
+   the `tests` sensor fails on a stale `docs/plan-status.md`. When adding or changing
    a sensor, keep `scripts/check.ts`, `scripts/dev-harness/sensors.ts`, and
    `scripts/dev-harness/stale.ts` aligned; add freshness tests for its inputs
    and set membership. Include non-file inputs (e.g. staged Git-index metadata

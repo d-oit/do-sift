@@ -22,7 +22,7 @@ with an explicit 0.x compatibility policy (minor = breaking, patch = safe).
   a migration message, and `npm run eval:retrieval-baseline` prints a
   candidate JSON without writing.
 
-- Skill frontmatter description validation (issue #293, plan 107):
+- Skill frontmatter description validation (issue #293, plan 114):
   `npm run skills:check` now parses top-level `name` and `description`
   fields line by line, so an empty `description:` can no longer capture the
   next frontmatter field and pass the 20-character minimum. Matching outer

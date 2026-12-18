@@ -1,6 +1,6 @@
 # Plan 107 — Per-query retrieval regressions and baseline identity (#287)
 
-Status: RGR-01 done (2026-12-16; issue #287). Owner: agent.
+Status: done (2026-12-16; RGR-01, issue #287). Owner: agent.
 
 ## Context
 

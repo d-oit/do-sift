@@ -1,6 +1,6 @@
 # Plan 110 — CHANGELOG closeout for plans 102–109
 
-Status: CHG-01 done (2026-12-18). Owner: agent.
+Status: done (2026-12-18; CHG-01). Owner: agent.
 
 ## Context
 

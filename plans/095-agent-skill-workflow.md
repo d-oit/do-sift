@@ -1,6 +1,6 @@
 # Plan 095 — Mandatory skill and upstream harness workflow
 
-Status: AGD-01 done (2026-12-13; verification blockers cleared in Plan 096). Owner: maintainer.
+Status: done (2026-12-13; AGD-01; verification blockers cleared in plan 096). Owner: maintainer.
 
 ## Context
 

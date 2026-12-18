@@ -1,6 +1,6 @@
 # Plan 106 — Serialize verification receipts for one release tag (#290)
 
-Status: RVR-01 done (2026-12-16; issue #290). Owner: agent.
+Status: done (2026-12-16; RVR-01, issue #290). Owner: agent.
 
 ## Context
 

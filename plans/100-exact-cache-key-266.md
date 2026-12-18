@@ -1,6 +1,6 @@
 # Plan 100 — Exact-cache invalidation on model/evidence change (#266)
 
-Status: CACHE-01 done (2026-12-14). Owner: maintainer.
+Status: done (2026-12-14; CACHE-01). Owner: maintainer.
 
 ## Context
 

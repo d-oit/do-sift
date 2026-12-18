@@ -1,6 +1,6 @@
 # Plan 043 — Fix Dependabot alert #18 (minimatch GHSA-g3hv-75wg-m249)
 
-Status: done locally (2026-11-09). Dev-only toolchain change; no runtime code.
+Status: done (2026-11-09; PR #142). Dev-only toolchain change; no runtime code.
 
 ## Context
 

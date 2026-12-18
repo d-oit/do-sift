@@ -1,6 +1,6 @@
 # Plan 103 — Docs discoverability closeout (#255)
 
-Status: DISC-01…DISC-05 done (2026-12-15, issue #255). Owner: maintainer.
+Status: done (2026-12-15; DISC-01…DISC-05, issue #255). Owner: maintainer.
 
 ## Context
 

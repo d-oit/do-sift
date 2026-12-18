@@ -22,12 +22,17 @@ Implement the smallest slice that satisfies one task's acceptance criteria.
 4. Write/adjust tests that define "done" before or with the implementation.
 5. Implement. Do not refactor adjacent code, rename public APIs, or "improve"
    anything outside the task — note suggestions in the plan file instead.
-6. Run `npm run check:fast`; before hand-off run `npm run check`. When using
-   upstream `do-harness`, also run task-scoped feedback/verification with
-   `--record --task <numeric-id>`.
-7. Record a `do-harness trace` for any non-trivial red/green recovery, then
-   record evidence per `plans/templates/task.md`: files, exact commands,
-   results, risks. Set status honestly (`done` or `blocked` + blocker).
+6. Run `npm run check:fast`; before hand-off run `npm run check`. If the
+   task adds a tenant-data export, route, MCP tool, or CLI command, classify
+   it in `scripts/tenant-scope-manifest.ts`; a missing entry fails the
+   `tenant-scope` sensor. When using upstream `do-harness`, also run
+   task-scoped feedback/verification with `--record --task <numeric-id>`.
+7. When a plan file is added or its `Status:` line changes, regenerate
+   `docs/plan-status.md` with `npm run plan:status`; add the `CHANGELOG.md`
+   bullet under `[0.1.0] — UNRELEASED` for user-facing changes. Record a
+   `do-harness trace` for any non-trivial red/green recovery, then record
+   evidence per `plans/templates/task.md`: files, exact commands, results,
+   risks. Set status honestly (`done` or `blocked` + blocker).
 
 ## Oversized files
 

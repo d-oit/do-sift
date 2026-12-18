@@ -1,6 +1,6 @@
 # Plan 104 — TypeScript 7 + @types/node 26 spike (#250)
 
-Status: SPIKE-01, TYPES-01, TYPES-02 done (2026-12-15; TYPES-02 PR #284 merged as 6058b17); TS7-01 done (2026-12-17, TS 7 binary via the `typescript7` alias). Owner: maintainer.
+Status: done (2026-12-17; SPIKE-01, TS7-01, TYPES-01, TYPES-02; issue #250). Owner: maintainer.
 
 ## Context
 

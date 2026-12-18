@@ -1,6 +1,6 @@
 ﻿# Plan 044 — Dependency review (2026-11-09): advisories, runtime pin, majors
 
-Status: review complete (2026-11-09). DRV-01 landed as
+Status: done (review, 2026-11-09). DRV-01 landed as
 `plans/043-minimatch-ghsa-g3hv.md` (#142); DRV-02 (Node 24 floor) as #143;
 DRV-04, DRV-05 and DRV-07 as #145. DRV-03 is done: `typescript` moves to
 `~6.0.3` on top of #149's `types: ["node"]`, with TypeScript 7 deferred.

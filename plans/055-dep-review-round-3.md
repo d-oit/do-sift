@@ -1,6 +1,6 @@
 # Plan 055 — Dependency review round 3 (2026-11-22)
 
-Status: review done (2026-11-22). Owner: maintainer.
+Status: done (review, 2026-11-22). Owner: maintainer.
 
 Follow-up to plans 044 and 053. Scope is assessment only: no range edits, no
 lockfile churn, no upgrades. Every candidate below is deferred with a
