@@ -21,6 +21,13 @@ const OPENAI_ENV = {
   DO_SIFT_BYPASS_LIVE_EVAL_GATE: "1",
 };
 
+const CAP_ENV = {
+  DO_SIFT_DAILY_MAX_INPUT_TOKENS: "4000",
+  DO_SIFT_DAILY_MAX_OUTPUT_TOKENS: "700",
+  DO_SIFT_DAILY_MAX_SEARCH_CALLS: "10",
+  DO_SIFT_DAILY_MAX_FETCHES: "10",
+};
+
 describe("price opt-in parsing", () => {
   it("defaults to free: no paid flag, no pricing", () => {
     const config = parseEnvConfig(OPENAI_ENV);
@@ -68,9 +75,10 @@ describe("price opt-in parsing", () => {
     ).toThrow(/non-negative integer/u);
   });
 
-  it("accepts a paid provider with verified pricing and a ceiling", () => {
+  it("accepts a paid provider with verified pricing, a ceiling, and daily caps", () => {
     const config = parseEnvConfig({
       ...OPENAI_ENV,
+      ...CAP_ENV,
       DO_SIFT_MODEL_PAID: "1",
       DO_SIFT_MODEL_PRICE_INPUT_PER_1M: "3",
       DO_SIFT_MODEL_PRICE_OUTPUT_PER_1M: "15",
@@ -79,11 +87,18 @@ describe("price opt-in parsing", () => {
     expect(config.modelOpenAI?.paid).toBe(true);
     expect(config.modelOpenAI?.pricing).toEqual({ inputPer1M: 3, outputPer1M: 15 });
     expect(config.modelOpenAI?.maxCostMicroUsd).toBe(25000);
+    expect(config.budgetCaps).toEqual({
+      maxInputTokens: 4000,
+      maxOutputTokens: 700,
+      maxSearchCalls: 10,
+      maxFetches: 10,
+    });
   });
 
   it("accepts zero prices (a free hosted tier recorded explicitly)", () => {
     const config = parseEnvConfig({
       ...OPENAI_ENV,
+      ...CAP_ENV,
       DO_SIFT_MODEL_PAID: "1",
       DO_SIFT_MODEL_PRICE_INPUT_PER_1M: "0",
       DO_SIFT_MODEL_PRICE_OUTPUT_PER_1M: "0",

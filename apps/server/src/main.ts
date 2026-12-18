@@ -396,6 +396,7 @@ export async function composeApp(config: AppConfig, deps: ComposeDeps = {}): Pro
     fetchPage,
     ...(extract === undefined ? {} : { extract }),
     ...(model === undefined ? {} : { model }),
+    ...(config.budgetCaps === undefined ? {} : { budgetCaps: config.budgetCaps }),
     ...(embedder === undefined ? {} : { embedder }),
     // EXT-03 (issue #123): every synthesis call leaves an audit row. The
     // service is tenant-bound at write time from the runtime's own binding,
@@ -772,9 +773,11 @@ export async function main(env: Record<string, string | undefined> = process.env
     `  search: ${searchLabel} | model: ${modelLabel(config)} | embedder: ${config.embedder ?? "keyword-only"}`,
   );
   console.log(
-    config.modelProvider === "openai-compat"
-      ? "  budget: usage reconciles actuals per answer; keyed (billable-capable) hosts need daily caps + the router terms gate + INV-003 grant (see plans/sources.md)"
-      : "  budget: no caps configured (fixture/live-search mode makes no billable calls)",
+    config.budgetCaps === undefined
+      ? config.modelProvider === "openai-compat"
+        ? "  budget: no daily caps configured (free provider; usage reconciles actuals per answer)"
+        : "  budget: no daily caps configured (fixture/live-search mode makes no billable calls)"
+      : `  budget: per-owner UTC-day caps inputTokens=${config.budgetCaps.maxInputTokens}, outputTokens=${config.budgetCaps.maxOutputTokens}, searchCalls=${config.budgetCaps.maxSearchCalls}, fetches=${config.budgetCaps.maxFetches}`,
   );
 
   const shutdown = (): void => {

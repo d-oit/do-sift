@@ -16,6 +16,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { isLoopbackAddress } from "@do-sift/auth";
+import type { DailyCaps } from "@do-sift/storage";
 
 export type SearchProviderChoice = "fixture" | "wikipedia" | "marginalia";
 export type ModelProviderChoice = "fixture" | "openai-compat";
@@ -87,6 +88,11 @@ export interface AppConfig {
   modelProvider?: ModelProviderChoice | undefined;
   /** Set iff modelProvider is "openai-compat" (fail-closed parsing below). */
   modelOpenAI?: OpenAICompatModelEnv | undefined;
+  /**
+   * Per-owner UTC-day caps for the usage ledger. All four are set together;
+   * required when the model is paid so spend is bounded across a day.
+   */
+  budgetCaps?: DailyCaps | undefined;
   /** Unset → keyword-only bm25 on both research and answer retrieval. */
   embedder?: EmbedderChoice | undefined;
   /** Exhaustive when non-empty (site-access policy semantics). */
@@ -119,6 +125,53 @@ function parseBool(name: string, raw: string | undefined): boolean {
 
 function isRemoteUrl(url: string): boolean {
   return url !== ":memory:" && !url.startsWith("file:");
+}
+
+function parseDailyCapValue(name: string, raw: string | undefined): number | undefined {
+  if (raw === undefined || raw.trim() === "") return undefined;
+  const value = Number(raw);
+  if (!Number.isSafeInteger(value) || value < 0) {
+    throw new Error(`${name} must be a non-negative integer (per-owner UTC-day cap)`);
+  }
+  return value;
+}
+
+function parseDailyBudgetCaps(
+  env: Record<string, string | undefined>,
+  paidModel: boolean,
+): DailyCaps | undefined {
+  const maxInputTokens = parseDailyCapValue(
+    "DO_SIFT_DAILY_MAX_INPUT_TOKENS",
+    env.DO_SIFT_DAILY_MAX_INPUT_TOKENS,
+  );
+  const maxOutputTokens = parseDailyCapValue(
+    "DO_SIFT_DAILY_MAX_OUTPUT_TOKENS",
+    env.DO_SIFT_DAILY_MAX_OUTPUT_TOKENS,
+  );
+  const maxSearchCalls = parseDailyCapValue(
+    "DO_SIFT_DAILY_MAX_SEARCH_CALLS",
+    env.DO_SIFT_DAILY_MAX_SEARCH_CALLS,
+  );
+  const maxFetches = parseDailyCapValue("DO_SIFT_DAILY_MAX_FETCHES", env.DO_SIFT_DAILY_MAX_FETCHES);
+
+  if (
+    maxInputTokens === undefined ||
+    maxOutputTokens === undefined ||
+    maxSearchCalls === undefined ||
+    maxFetches === undefined
+  ) {
+    const missing: string[] = [];
+    if (maxInputTokens === undefined) missing.push("DO_SIFT_DAILY_MAX_INPUT_TOKENS");
+    if (maxOutputTokens === undefined) missing.push("DO_SIFT_DAILY_MAX_OUTPUT_TOKENS");
+    if (maxSearchCalls === undefined) missing.push("DO_SIFT_DAILY_MAX_SEARCH_CALLS");
+    if (maxFetches === undefined) missing.push("DO_SIFT_DAILY_MAX_FETCHES");
+    if (missing.length === 4 && !paidModel) return undefined;
+    const prefix = paidModel
+      ? "DO_SIFT_MODEL_PAID=1 requires all daily budget caps"
+      : "daily budget caps must be set together";
+    throw new Error(`${prefix}; missing: ${missing.join(", ")}`);
+  }
+  return { maxInputTokens, maxOutputTokens, maxSearchCalls, maxFetches };
 }
 
 export function parseEnvConfig(env: Record<string, string | undefined>): AppConfig {
@@ -328,6 +381,8 @@ export function parseEnvConfig(env: Record<string, string | undefined>): AppConf
     modelOpenAI = init;
   }
 
+  const budgetCaps = parseDailyBudgetCaps(env, modelOpenAI?.paid === true);
+
   const embedderRaw = env.DO_SIFT_EMBEDDER;
   if (embedderRaw !== undefined && embedderRaw !== "" && embedderRaw !== "fastembed") {
     throw new Error(
@@ -411,6 +466,7 @@ export function parseEnvConfig(env: Record<string, string | undefined>): AppConf
     ...(modelRaw === "openai-compat" && modelOpenAI !== undefined
       ? { modelProvider: "openai-compat" as const, modelOpenAI }
       : {}),
+    ...(budgetCaps === undefined ? {} : { budgetCaps }),
     ...(embedderRaw === "fastembed" ? { embedder: "fastembed" as const } : {}),
     fetchAllowlist: splitList(env.DO_SIFT_FETCH_ALLOWLIST),
     ...(oidcSet.length === 3 ? { oidc: oidcRaw } : {}),

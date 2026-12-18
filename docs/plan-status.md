@@ -6,6 +6,7 @@ Every numbered plan with the status line it declares. Newest first.
 
 | Plan                                                       | Status                                         | Title                                                                                            |
 | ---------------------------------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| [115](../plans/115-daily-budget-caps-entrypoint.md)        | done                                           | Plan 115 — Daily budget caps in the server entrypoint                                            |
 | [114](../plans/114-skills-frontmatter-description-293.md)  | done                                           | Plan 114 — Reject empty skill descriptions that consume the next frontmatter field (#293)        |
 | [113](../plans/113-sensor-implementations.md)              | done                                           | Plan 113 — Implement lockfile-installed mismatch and CUDA-skip verification sensors (issue #251) |
 | [112](../plans/112-policy-enforcement-254.md)              | done                                           | Plan 112 — Policy enforcement hardening (issue #254)                                             |
