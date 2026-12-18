@@ -24,6 +24,7 @@ see the [architecture index](../docs/architecture/README.md) and the
 
 ## Current queue
 
+- `110-changelog-closeout-102-109.md` — CHG-01 done (2026-12-18): `CHANGELOG.md` entries for merged plans 102–109 (collections paging, docs discoverability, Node 26 floor + TS 7 alias, eval:live fail-fast, release verification retry, retrieval regression gate + hit-mapping fixes, skill description fix); docs only.
 - `109-retrieval-eval-unmapped-hits.md` — RUV-01 done (2026-12-17): map hits by unique passage ID so duplicate corpus text cannot collide, record per-query `unmappedHits` in measurements/evidence and baseline v4, with tests.
 - `108-retrieval-compare-hit-mapping-292.md` — RHM-01 done (2026-12-17, PR #292 follow-up): count distinct matching evidence IDs in recall and keep original hit ranks when an excerpt is unmapped.
 - `107-retrieval-regression-gate-287.md` — RGR-01 done (2026-12-16, issue #287): per-query bm25/hybrid regression gate, dataset/evaluator identity digests, required-case policy, paraphrase grouping, baseline v3 migration, read-only candidate command, and machine-readable `retrieval-evidence` output.

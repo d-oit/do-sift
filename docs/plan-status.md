@@ -6,6 +6,7 @@ Every numbered plan with the status line it declares. Newest first.
 
 | Plan                                                       | Status                                         | Title                                                                                            |
 | ---------------------------------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| [110](../plans/110-changelog-closeout-102-109.md)          | CHG-01 done                                    | Plan 110 — CHANGELOG closeout for plans 102–109                                                  |
 | [109](../plans/109-retrieval-eval-unmapped-hits.md)        | RUV-01 done                                    | Plan 109 — Retrieval eval duplicate text and unmapped hit evidence                               |
 | [108](../plans/108-retrieval-compare-hit-mapping-292.md)   | RHM-01 done                                    | Plan 108 — Retrieval compare hit-to-ID mapping follow-up (PR #292)                               |
 | [107](../plans/107-retrieval-regression-gate-287.md)       | RGR-01 done                                    | Plan 107 — Per-query retrieval regressions and baseline identity (#287)                          |
