@@ -37,6 +37,7 @@ historical evidence.
 
 **Recent closeouts (2026-12)**
 
+- `117-research-fetch-budget-accounting.md` — done (2026-12-18, BUD-04): research runs count every started fetch attempt, including failed attempts, against `maxFetches` and the daily usage ledger.
 - `116-budget-exhaustion-result.md` — done (2026-12-18, BUD-03): budget exhaustion returns an evidence-only `budget-exhausted` answer (HTTP 200) and a typed SSE error event for research, with no extra model, search, or fetch calls.
 - `115-daily-budget-caps-entrypoint.md` — done (2026-12-18, BUD-02): per-owner UTC-day caps wired from env into `apps/server`; paid models require all four caps; malformed or partial values fail closed.
 - `111-plans-cleanup-skill-distillation.md` — done (2026-12-18): compacted this README, renumbered duplicate plans, closed stale R-21, normalized status lines, and distilled recent lessons into guides; no code or policy change.

@@ -6,6 +6,7 @@ Every numbered plan with the status line it declares. Newest first.
 
 | Plan                                                       | Status                                         | Title                                                                                            |
 | ---------------------------------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| [117](../plans/117-research-fetch-budget-accounting.md)    | done                                           | Plan 117 — Research fetch budget accounting                                                      |
 | [116](../plans/116-budget-exhaustion-result.md)            | done                                           | Plan 116 — Budget exhaustion results                                                             |
 | [115](../plans/115-daily-budget-caps-entrypoint.md)        | done                                           | Plan 115 — Daily budget caps in the server entrypoint                                            |
 | [114](../plans/114-skills-frontmatter-description-293.md)  | done                                           | Plan 114 — Reject empty skill descriptions that consume the next frontmatter field (#293)        |
