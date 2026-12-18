@@ -1,6 +1,6 @@
 # Plan 097 — CLI timestamp validation and instant comparisons (#268)
 
-Status: CLI-01 done. Owner: maintainer.
+Status: done (2026-12-13; CLI-01). Owner: maintainer.
 
 ## Context
 

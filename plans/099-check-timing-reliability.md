@@ -1,6 +1,6 @@
 # Plan 099 — Check timing and verification reliability
 
-Status: SIG-01 done (2026-12-14). Owner: maintainer.
+Status: done (2026-12-14; SIG-01). Owner: maintainer.
 
 ## Context
 

@@ -55,6 +55,11 @@ it after. LLM self-assessment never substitutes for a sensor exit code.
 5. **Steering loop.** When the same sensor or confusion fires 2+ times,
    update the guide, not the symptom (`skill-distiller` skill): sensors
    fire → guides update → sensors fire less.
+6. **Bookkeeping before handoff.** Add the `CHANGELOG.md` bullet under
+   `[0.1.0] — UNRELEASED` for user-facing merges (plan 110). When a plan
+   file is added or its `Status:` line changes, run `npm run plan:status` so
+   `docs/plan-status.md` stays current. Run checks on the supported Node
+   runtime (`engines.node`; the Volta pin in `package.json`).
 
 ### TypeScript gotchas (recurring)
 
@@ -65,6 +70,17 @@ it after. LLM self-assessment never substitutes for a sensor exit code.
   spread conditionally (`...(x === undefined ? {} : { field: x })`).
   This class has fired in four slices (RET-04, SRC-06, SRC-07 ×2) —
   expect it before the typecheck sensor does.
+- New exported symbols on tenant-data surfaces fail the `tenant-scope`
+  sensor until classified in `scripts/tenant-scope-manifest.ts` with a
+  contract and behavior tests (plan 102 `CollectionsRepository.page`; plan
+  107 `RRF_K`). Classify before running the fast gate.
+- Codacy/ErrorProne patterns that fired more than once: remove `??`
+  fallbacks on values TypeScript already narrowed, avoid dynamic object
+  indexing and dynamic env-key lookups, and hoist local `const` arrow helpers
+  to module scope when analysis flags lexical scope (plans 089, 105, 107).
+- Skill frontmatter uses the simple scalar subset only: one top-level
+  `key: value` per line with optional matching quotes; keep `name` equal to
+  the directory and `description` at least 20 characters (plan 114).
 
 ## Approved commands
 
@@ -117,6 +133,12 @@ documents skill discovery and task-scoped verification. Since v0.1.2 the
 Windows PATH lookup finds `do-harness.exe`, so the `DO_HARNESS_BIN`
 workaround is obsolete and can be removed. `npm run signals` remains the
 enforced first-party TypeScript sensor runner for hooks and CI.
+
+Run local checks on the supported Node floor (`engines.node` >=26; use an
+official Node build when the host runtime is older). In a headless environment
+without browser system libraries, `DO_SIFT_ALLOW_BROWSER_SKIP=1` skips only the
+two real-Chromium tests locally; CI runs them — never add the skip to CI or
+config.
 
 **Which runner to use:**
 

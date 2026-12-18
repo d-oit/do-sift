@@ -1,6 +1,6 @@
 # Plan 109 — Retrieval eval duplicate text and unmapped hit evidence
 
-Status: RUV-01 done (2026-12-17). Owner: agent.
+Status: done (2026-12-17; RUV-01). Owner: agent.
 
 ## Context
 

@@ -1,8 +1,9 @@
 # Plan 087 — do-harness CLI + release logic adoption
 
-Status: adoption complete (2026-12-02); maintenance HARN-06 complete (2026-12-11). Adopted do-harness and ported the upstream release pipeline (d-o-hub/do-harness docs/releasing.md,
-docs/adoption.md "Releasing") to the Node stack. No publishing; publish job
-stays absent per AGENTS.md approval boundaries.
+Status: done (2026-12-11; adoption 2026-12-02, maintenance HARN-06). Adopted
+do-harness and ported the upstream release pipeline (d-o-hub/do-harness
+docs/releasing.md, docs/adoption.md "Releasing") to the Node stack. No
+publishing; publish job stays absent per AGENTS.md approval boundaries.
 
 ## Tasks
 

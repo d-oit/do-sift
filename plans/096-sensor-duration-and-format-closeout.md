@@ -1,6 +1,6 @@
 # Plan 096 — Sensor duration and formatting closeout
 
-Status: DUR-01 done (2026-12-13). Owner: maintainer.
+Status: done (2026-12-13; DUR-01). Owner: maintainer.
 
 ## Context
 
@@ -22,7 +22,7 @@ also had Prettier-only diffs that kept the format sensor halted.
   produce a negative sensor duration; durations remain integer milliseconds.
 - Sensor run execution and existing event schema contracts remain unchanged.
 - `plans/087-do-harness-release-logic.md` and
-  `plans/089-policy-enforcement-254.md` receive only the whitespace/table
+  `plans/112-policy-enforcement-254.md` receive only the whitespace/table
   formatting changes emitted by Prettier; no plan content is altered.
 - The focused test and required first-party feedback and verification gates
   pass, with evidence recorded below.
@@ -35,7 +35,7 @@ Files: `scripts/dev-harness/sensors.ts`,
 `scripts/dev-harness/test/sensors.test.ts`,
 `scripts/dev-harness/test/harness-config.test.ts`,
 `plans/087-do-harness-release-logic.md`,
-`plans/089-policy-enforcement-254.md`, `plans/094-rendered-prompt-budget-267.md`,
+`plans/112-policy-enforcement-254.md`, `plans/094-rendered-prompt-budget-267.md`,
 `plans/095-agent-skill-workflow.md`, `plans/096-sensor-duration-and-format-closeout.md`,
 `plans/README.md`.
 

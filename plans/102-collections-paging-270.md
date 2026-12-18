@@ -1,6 +1,6 @@
 # Plan 102 — Page through all collections and browse archived (#270)
 
-Status: COLL-01 done (2026-12-14). Owner: maintainer.
+Status: done (2026-12-14; COLL-01, issue #270). Owner: maintainer.
 
 ## Context
 

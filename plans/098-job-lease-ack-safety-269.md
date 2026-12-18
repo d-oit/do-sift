@@ -1,6 +1,6 @@
 # Plan 098 — Job lease expiry and stale acknowledgement safety (#269)
 
-Status: JOB-01 done (2026-12-13). Owner: maintainer.
+Status: done (2026-12-13; JOB-01). Owner: maintainer.
 
 ## Context
 

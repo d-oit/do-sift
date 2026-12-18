@@ -1,6 +1,6 @@
-# Plan 107 — Reject empty skill descriptions that consume the next frontmatter field (#293)
+# Plan 114 — Reject empty skill descriptions that consume the next frontmatter field (#293)
 
-Status: SKV-01 done (2026-12-17; issue #293). Owner: agent.
+Status: done (2026-12-17; SKV-01, issue #293; PR #294). Owner: agent. Renumbered from plan 107 on 2026-12-18 so it no longer shares a number with `107-retrieval-regression-gate-287.md`; task IDs are unchanged.
 
 ## Context
 
@@ -35,7 +35,7 @@ fail. Directory/name, referenced `npm run` script, and body-length checks stay.
 ## Evidence
 
 Files changed: `scripts/skills-check.ts`, `scripts/test/skills-check.test.ts`,
-`plans/107-skills-frontmatter-description-293.md`, `plans/README.md`,
+`plans/114-skills-frontmatter-description-293.md`, `plans/README.md`,
 `docs/plan-status.md`.
 
 - Red: `npx vitest run scripts/test/skills-check.test.ts` → 4 failed | 7 passed

@@ -1,7 +1,6 @@
 # Plan 042 — Guardrails docs closeout (plans 039–041)
 
-Status: done locally (2026-11-09); PR CI reported in the handoff. Docs only;
-no code or check changes.
+Status: done (2026-11-09; PR #141). Docs only; no code or check changes.
 
 ## Context
 

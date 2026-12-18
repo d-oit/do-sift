@@ -8,6 +8,62 @@ with an explicit 0.x compatibility policy (minor = breaking, patch = safe).
 
 ### Added
 
+- Per-query retrieval regression gate and hit-mapping fixes (issue #287,
+  plans 107–109; follow-ups #292, #297, #298): `npm run eval:offline` now
+  compares BM25 and hybrid retrieval per query against a reviewed baseline
+  (v4) with dataset content and per-path evaluator digests (ranking config,
+  embedding model, `RRF_K`). Required queries fail when a hit is lost or
+  recall@k or reciprocal rank drops, even if aggregate means recover;
+  paraphrase variants stay grouped under their source query, and missing,
+  duplicate, or empty results are reported. Hits map to corpus entries by
+  unique passage ID, so duplicate corpus text cannot collide and original
+  ranks are kept when an excerpt is unmapped; each query record stores
+  `rankedEvidenceIds` and `unmappedHits`. Legacy baselines fail closed with
+  a migration message, and `npm run eval:retrieval-baseline` prints a
+  candidate JSON without writing.
+
+- Skill frontmatter description validation (issue #293, plan 114):
+  `npm run skills:check` now parses top-level `name` and `description`
+  fields line by line, so an empty `description:` can no longer capture the
+  next frontmatter field and pass the 20-character minimum. Matching outer
+  quotes are unwrapped; null, whitespace-only, nested-only, and CRLF
+  descriptions fail closed, while the directory/name, referenced-script, and
+  body-length checks keep their behavior.
+
+- Release verification retry receipts (issue #290, plan 106):
+  `verify-release.yml` now serializes runs per repository and release tag
+  and does not cancel active runs, so two dispatches for one tag cannot let
+  a slower older result supersede a later verification. `plans/RELEASING.md`
+  documents the retry behavior.
+
+- `eval:live` fail-fast (issue #221, plan 105): the live eval runner now
+  stops at the first authentication or provider error and writes no output
+  artifact, including when earlier cases succeeded. A completed call with
+  unresolved citations still scores; the paid live re-measure stays
+  owner-gated.
+
+- Node 26 floor and TypeScript 7 compiler alias (issue #250, plan 104): the
+  supported runtime floor rises from Node 24 to Node 26 (`engines.node`,
+  `.nvmrc`, Volta pin, `@types/node` 26, CI matrix; ADR 0016), and the OIDC
+  JWK type moves to `webcrypto.JsonWebKey`. TypeScript 7 runs as the
+  Go-native `typescript7` compiler binary for the `typecheck` and `build`
+  sensors, while `typescript` stays at 6.x for `typescript-eslint` and the
+  compiler-API scripts.
+
+- Documentation discoverability (issue #255, plan 103): the contributor
+  guide gains a verified "Run it locally" path (server, SSE search, CLI, MCP
+  bridge), `docs/api.md` gains an MCP host configuration example and a
+  repaired routes table, and the docs hub links both. Docs only; no behavior
+  change.
+
+- Cursor-paged collections and archived browsing (issue #270, plan 102):
+  `GET /api/collections` accepts an optional opaque `cursor` and an
+  `includeArchived` flag and returns `nextCursor` when more rows exist,
+  keeping the existing no-cursor response shape. The web console adds a
+  keyboard-accessible "Load more" button and an "Include archived"
+  checkbox with busy, empty, retry, and end states; archived rows are
+  labelled. Owner and tenant scope applies on every page.
+
 - Offline research run diff (issue #271, plan 101): `research diff --owner
 <id> --from <request-id> --to <request-id>` compares two stored search
   runs by canonical URL and distinct content-hash sets, grouping sources

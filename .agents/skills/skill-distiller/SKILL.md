@@ -26,7 +26,9 @@ feedforward guide, not just the symptom (plan 009, ADR 0008).
    existing `SKILL.md`. Create a new `.agents/skills/<name>/SKILL.md` only
    if no guide covers the pattern — frontmatter `name` must equal the
    directory name, `description` ≥ 20 chars, and every `npm run X` it cites
-   must exist in root package.json.
+   must exist in root package.json. Keep frontmatter to the simple scalar
+   subset: one top-level `key: value` per line with optional matching quotes;
+   multiline or flow YAML fails closed (plan 114).
 4. Validate: `npm run check:fast` must pass.
 
 ## Rules

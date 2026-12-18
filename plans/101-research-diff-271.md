@@ -1,6 +1,6 @@
 # Plan 101 — Offline research run diff by URL and content hash (#271)
 
-Status: RDIFF-01 done (2026-12-15, PR #278). Owner: maintainer.
+Status: done (2026-12-15; RDIFF-01, PR #278). Owner: maintainer.
 
 ## Context
 

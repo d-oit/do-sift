@@ -1,6 +1,6 @@
 # Plan 094 — Rendered prompt budget enforcement (issue #267)
 
-Status: BUD-01 done (2026-12-13; verification blockers cleared in Plan 096). Owner: maintainer.
+Status: done (2026-12-13; BUD-01; verification blockers cleared in plan 096). Owner: maintainer.
 
 ## Context
 
@@ -94,7 +94,7 @@ Commands:
 - `npx vitest run packages/server/test/answer.core.test.ts packages/server/test/answer.synthesis-log.test.ts packages/server/test/runtime-claims.test.ts packages/plugins/plugin-model-openai-compat/test/openai-compat.response.test.ts packages/plugins/plugin-model-router/test/model-router.test.ts packages/plugins/plugin-model-fixture/test/model-fixture.test.ts` → PASS (6 files, 83 tests).
 - `npx vitest run -c vitest.unit.config.ts tests/security/prompt-injection.test.ts` → PASS (1 file, 4 tests).
 - `npm run eval:offline` → PASS (42 deterministic cases; 0 external network or paid model calls).
-- `npm run check:fast` → FAIL only at `prettier`; all 10 other fast checks passed. Prettier reports only the untouched `plans/087-do-harness-release-logic.md` and `plans/089-policy-enforcement-254.md`.
+- `npm run check:fast` → FAIL only at `prettier`; all 10 other fast checks passed. Prettier reports only the untouched `plans/087-do-harness-release-logic.md` and `plans/112-policy-enforcement-254.md`.
 - `npm run check` → FAIL only at the same `prettier` finding; lint, typecheck, policy, staged-ts-size, tenant-scope, guardrails, skills, governance, links, deps, tests, evals, and build passed.
 - `npm run signals -- verify --set feedback` → FAIL at `format`; all other feedback sensors passed.
 - `npm run signals -- verify --set verification` → FAIL: `format` halted after three consecutive failures; tests, evals, and build passed.

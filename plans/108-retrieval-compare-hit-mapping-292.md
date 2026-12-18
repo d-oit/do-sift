@@ -1,6 +1,6 @@
 # Plan 108 — Retrieval compare hit-to-ID mapping follow-up (PR #292)
 
-Status: RHM-01 done (2026-12-17; PR #292 review follow-up). Owner: agent.
+Status: done (2026-12-17; RHM-01; PR #292 review follow-up). Owner: agent.
 
 ## Context
 

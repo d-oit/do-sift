@@ -1,6 +1,6 @@
-# Plan 089 — Policy enforcement hardening (issue #254)
+# Plan 112 — Policy enforcement hardening (issue #254)
 
-Status: PEF-01–04 done (2026-12-09, PR #264 squash-merged as af7760d); PEF-05 decision done (2026-12-11). Owner: maintainer.
+Status: done (2026-12-11; PEF-01–05, issue #254; PR #264 squash-merged as af7760d). Owner: maintainer. Renumbered from plan 089 on 2026-12-18 so it no longer shares a number with `089-tar-vulnerability-mitigation.md`; task IDs are unchanged (plan 034 precedent).
 
 ## Context
 
@@ -114,7 +114,7 @@ Upstream task: 10 (`vertical-event-slice`).
 
 ### PEF-05 evidence — 2026-12-11
 
-Files: `plans/089-policy-enforcement-254.md`, `plans/README.md`
+Files: `plans/112-policy-enforcement-254.md`, `plans/README.md`
 
 - Repository search for `sitePolicies`, `checkedAt`, `robotsAccess`, and
   `tosAutomated` found no production registry entries: the plugin manifest
@@ -138,7 +138,7 @@ implemented.
 Files changed: `scripts/policy.ts`, `scripts/invariant-guards.ts`,
 `scripts/check.ts`, `scripts/eval.ts`,
 `scripts/test/invariant-enforcement.test.ts`,
-`plans/089-policy-enforcement-254.md`, and `plans/README.md`.
+`plans/112-policy-enforcement-254.md`, and `plans/README.md`.
 
 - `npx vitest run scripts/test/invariant-enforcement.test.ts` — PASS (1 file,
   10 tests).
@@ -149,7 +149,7 @@ Files changed: `scripts/policy.ts`, `scripts/invariant-guards.ts`,
 
 ### PEF-02 evidence — 2026-12-07
 
-Files: `plans/089-policy-enforcement-254.md`; temporary `.spikes/pef-02/`
+Files: `plans/112-policy-enforcement-254.md`; temporary `.spikes/pef-02/`
 files removed.
 
 Commands:
@@ -238,7 +238,7 @@ authoritative.
 ### PEF-04 — done (2026-12-09)
 
 Files changed: `.agents/skills/dev-signals/SKILL.md`, `do-harness.toml`,
-`plans/089-policy-enforcement-254.md`, `plans/090-release-control-plane.md`,
+`plans/112-policy-enforcement-254.md`, `plans/090-release-control-plane.md`,
 `plans/092-eslint-security-rule-parity.md`, `plans/README.md`,
 `scripts/check.ts`, `scripts/dev-harness/sensors.ts`,
 `scripts/dev-harness/stale.ts`, `scripts/dev-harness/test/cli.state.test.ts`,

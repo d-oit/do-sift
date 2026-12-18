@@ -31,3 +31,7 @@ description: Assemble and verify a do-sift release candidate — exact SHA, vers
 - Never bypass missing checks to make a date.
 - Rollback notes must reference the previous image digest and the data
   compatibility of any migrations in the release.
+- Release verification is serialized per repository and release tag
+  (`verify-release` concurrency). A retry waits for an active run, and a newer
+  pending or failure status supersedes an older success; re-read the newest
+  receipt before treating verification as complete (plan 106).
