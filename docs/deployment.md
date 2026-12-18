@@ -406,8 +406,11 @@ enforced at composition rather than merely available in a plugin:
   external call and settles actual usage after it, so the cap bounds spend
   across all requests in the day. All four values must be set together as
   non-negative integers; partial or malformed values refuse startup. A paid
-  model (`DO_SIFT_MODEL_PAID=1`) requires all four caps, and an answer whose
-  reservation would exceed a cap is refused before any model call.
+  model (`DO_SIFT_MODEL_PAID=1`) requires all four caps. When a cap is reached,
+  `/api/answer` returns an evidence-only answer with
+  `degradationReason: "budget-exhausted"` (HTTP 200) and makes no model call;
+  `/api/research` ends its stream with a `budget-exhausted` error event and
+  makes no search or fetch call.
 
 Only an owner may enable a paid provider and spend money: AGENTS.md lists
 "enabling or spending on paid APIs; anything billable" as an approval

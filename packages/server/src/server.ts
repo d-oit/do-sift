@@ -7,6 +7,7 @@ import {
   type ServerResponse,
 } from "node:http";
 import { DEFAULT_TENANT_ID, roleAllows, type TenantRoleAction } from "@do-sift/contracts";
+import { BudgetServiceError } from "@do-sift/storage";
 import type {
   AuthenticatedRequestOwner,
   HttpRequestEvent,
@@ -206,12 +207,25 @@ async function handleResearch(
       }
       sink.pushTerminal("done", outcome);
     } catch (e) {
-      console.error(`[${httpRequestId}] research failed: ${describeError(e)}`);
-      if (canWrite() && !cancellation.signal.aborted) {
-        sink.pushTerminal("error", { message: "research failed" });
-        // The SSE status is already committed as 200, but the operational
-        // receipt must still classify a runner failure as a server error.
-        throw e;
+      if (e instanceof BudgetServiceError && e.kind === "cap-exceeded") {
+        // Daily cap reached before any search or fetch: report a typed
+        // terminal error on the already-started SSE stream, not a generic
+        // failure or a 500 operational receipt.
+        console.warn(`[${httpRequestId}] research budget exhausted: ${e.message}`);
+        if (canWrite() && !cancellation.signal.aborted) {
+          sink.pushTerminal("error", {
+            message: "daily budget exhausted",
+            code: "budget-exhausted",
+          });
+        }
+      } else {
+        console.error(`[${httpRequestId}] research failed: ${describeError(e)}`);
+        if (canWrite() && !cancellation.signal.aborted) {
+          sink.pushTerminal("error", { message: "research failed" });
+          // The SSE status is already committed as 200, but the operational
+          // receipt must still classify a runner failure as a server error.
+          throw e;
+        }
       }
     } finally {
       clearInterval(heartbeat);

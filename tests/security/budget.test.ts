@@ -66,23 +66,38 @@ describe("budget bypass attempts (CORE-10)", () => {
     const outcomes = [];
     for (let i = 0; i < 3; i++) {
       outcomes.push(
-        await svc
-          .answer({ ownerId: "owner-a", question: `question number ${i} about bm25 ranking` })
-          .catch((e: unknown) => e),
+        await svc.answer({
+          ownerId: "owner-a",
+          question: `question number ${i} about bm25 ranking`,
+        }),
       );
     }
     // answer 1 settles 4500 actual input; 4500 held + 4000 reserve > 8000 cap
-    expect(outcomes[0]).not.toBeInstanceOf(Error);
-    expect(outcomes[1]).toBeInstanceOf(BudgetServiceError);
-    expect(outcomes[1]).toMatchObject({ kind: "cap-exceeded" });
-    expect(outcomes[2]).toBeInstanceOf(BudgetServiceError);
+    expect(outcomes[0]).toMatchObject({ cached: false, degraded: false, evidenceOnly: false });
+    for (const outcome of outcomes.slice(1)) {
+      expect(outcome).toMatchObject({
+        cached: false,
+        degraded: true,
+        evidenceOnly: true,
+        degradationReason: "budget-exhausted",
+      });
+      expect(outcome.usage).toBeUndefined();
+      const stored = await repos.answers.get("owner-a", outcome.answerId);
+      expect(stored?.evidenceOnly).toBe(true);
+      expect(stored?.cacheKey).toBeUndefined(); // transient refusal never cached
+      expect(stored?.blocks.length).toBeGreaterThan(0); // honest evidence-only fallback
+    }
     // capped answers never reached the model
     expect(model.calls).toHaveLength(1);
-    // and the ledger holds no open reservations afterwards (all settled)
+    // and the ledger holds no open reservations or extra settlements afterwards
     const open = await client.execute(
       "SELECT COUNT(*) AS n FROM usage_ledger WHERE owner_id = 'owner-a' AND state = 'open'",
     );
     expect(Number(open.rows[0]?.n)).toBe(0);
+    const settlements = await client.execute(
+      "SELECT COUNT(*) AS n FROM usage_ledger WHERE owner_id = 'owner-a' AND kind = 'settlement'",
+    );
+    expect(Number(settlements.rows[0]?.n)).toBe(1);
   });
 
   it("concurrent over-cap reservations leave exactly one open (no double-book)", async () => {

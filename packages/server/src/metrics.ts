@@ -87,7 +87,7 @@ export class MetricsRegistry {
     lines.push("# TYPE do_sift_answer_suspect_passages_total counter");
     lines.push(`do_sift_answer_suspect_passages_total ${this.suspectPassages}`);
     lines.push(
-      "# HELP do_sift_answer_degraded_total Answers honestly degraded (no evidence, unresolved citations, or model failure).",
+      "# HELP do_sift_answer_degraded_total Answers honestly degraded (no evidence, unresolved citations, model failure, prompt too large, or budget exhaustion).",
     );
     lines.push("# TYPE do_sift_answer_degraded_total counter");
     lines.push(`do_sift_answer_degraded_total ${this.degradedEvents}`);

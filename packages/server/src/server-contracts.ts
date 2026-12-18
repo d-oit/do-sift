@@ -49,8 +49,9 @@ export interface AnswerSuspectEvent {
 export interface AnswerDegradedEvent {
   type: "answer.degraded";
   requestId: string;
-  /** No evidence, unresolved citations, model failure, or prompt over the input cap. */
-  reason: "no-evidence" | "citation-invalid" | "model-failed" | "prompt-too-large";
+  /** No evidence, unresolved citations, model failure, prompt over the input cap, or budget exhaustion. */
+  reason:
+    "no-evidence" | "citation-invalid" | "model-failed" | "prompt-too-large" | "budget-exhausted";
 }
 export type OperationalEvent = HttpRequestEvent | AnswerSuspectEvent | AnswerDegradedEvent;
 /**
@@ -387,12 +388,17 @@ export interface AnswerHttpResponse {
   evidenceFromRun?: "run" | "legacy" | "cross-question" | undefined;
   /**
    * Why the answer degraded: no evidence could be packed, the model's
-   * citations did not resolve, or the model provider failed. Absent on
-   * grounded answers (and on cache hits, which are only grounded or
-   * no-evidence).
+   * citations did not resolve, the model provider failed, the prompt did not
+   * fit, or the daily budget was exhausted. Absent on grounded answers (and on
+   * cache hits, which are only grounded or no-evidence).
    */
   degradationReason?:
-    "no-evidence" | "citation-invalid" | "model-failed" | "prompt-too-large" | undefined;
+    | "no-evidence"
+    | "citation-invalid"
+    | "model-failed"
+    | "prompt-too-large"
+    | "budget-exhausted"
+    | undefined;
   blocks: Array<{
     kind: "paragraph" | "list" | "caveat";
     text: string;
