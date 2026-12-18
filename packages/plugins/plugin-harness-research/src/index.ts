@@ -76,6 +76,7 @@ export interface ResearchRunSummary {
   question: string;
   hits: number;
   denied: number;
+  /** Outbound fetch attempts started (successful or failed). */
   fetches: number;
   fetchErrors: number;
   skippedBudget: number;
@@ -257,6 +258,9 @@ export function createResearchHarness(
               });
               continue;
             }
+            // Count the attempt before the external call so failed fetches
+            // consume maxFetches and the daily ledger, not just stored pages.
+            summary.fetches++;
             try {
               const page = await deps.fetchPage(hit.url, signal);
               throwIfAborted(signal);
@@ -303,7 +307,6 @@ export function createResearchHarness(
               };
               if (relevanceScore !== undefined) docInit.relevanceScore = relevanceScore;
               const docId = await deps.repositories.documents.insert(docInit);
-              summary.fetches++;
               summary.documentsStored++;
               const extracted = deps.extract
                 ? deps.extract(page.text)

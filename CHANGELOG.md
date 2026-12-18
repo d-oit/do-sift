@@ -8,6 +8,11 @@ with an explicit 0.x compatibility policy (minor = breaking, patch = safe).
 
 ### Added
 
+- Research fetch budget accounting (plan 117, BUD-04): research runs now
+  count every started page fetch attempt, including failed attempts, against
+  `maxFetches` and the daily usage ledger. Failed fetches can no longer let a
+  run attempt extra hits or under-report daily fetch usage.
+
 - Budget exhaustion results (plan 116, BUD-03): daily budget exhaustion no
   longer returns HTTP 500 on `/api/answer`. The answer path returns an
   evidence-only 200 response with `degradationReason: "budget-exhausted"` and

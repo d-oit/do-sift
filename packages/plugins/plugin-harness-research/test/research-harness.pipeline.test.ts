@@ -79,10 +79,15 @@ describe("research pipeline (SRC-01)", () => {
     });
     await harness.activate({
       events: { emit: () => {} },
-      config: { maxHits: 6, maxFetches: 2 },
+      config: { maxHits: 6, maxFetches: 3 },
     } as unknown as Parameters<typeof createResearchHarness>[0]);
     const summary = await harness.run({ ownerId, question: "q" });
-    expect(summary).toMatchObject({ fetchErrors: 2, documentsStored: 1 });
+    expect(summary).toMatchObject({
+      fetches: 3,
+      fetchErrors: 2,
+      documentsStored: 1,
+      skippedBudget: 0,
+    });
   });
 
   it("reserves budget before and settles actual fetches after", async () => {
@@ -93,6 +98,44 @@ describe("research pipeline (SRC-01)", () => {
     } as unknown as Parameters<typeof createResearchHarness>[0]);
     const summary = await harness.run({ ownerId, question: "q" });
     expect(summary.budgetReservationId).toBeDefined();
+
+    const rows = await client.execute({
+      sql: "SELECT kind, state, search_calls, fetches FROM usage_ledger WHERE owner_id = ? ORDER BY kind",
+      args: [ownerId],
+    });
+    const kinds = rows.rows.map((r) => `${String(r.kind)}:${String(r.state)}`);
+    expect(kinds).toEqual(["reservation:settled", "settlement:settled"]);
+    const settlement = rows.rows.find((r) => String(r.kind) === "settlement");
+    expect(Number(settlement?.search_calls)).toBe(1);
+    expect(Number(settlement?.fetches)).toBe(2);
+  });
+
+  it("counts failed fetch attempts against maxFetches and the daily ledger", async () => {
+    const attemptedUrls: string[] = [];
+    const { harness, ownerId } = await makeDeps({
+      ownerId: "owner-fetch-budget-fail",
+      budget: budgets,
+      fetchPage: async (url) => {
+        attemptedUrls.push(url);
+        throw new Error("boom");
+      },
+    });
+    await harness.activate({
+      events: { emit: () => {} },
+      config: { maxHits: 6, maxFetches: 2 },
+    } as unknown as Parameters<typeof createResearchHarness>[0]);
+
+    const summary = await harness.run({ ownerId, question: "q" });
+    expect(summary).toMatchObject({
+      hits: 4,
+      denied: 1,
+      fetches: 2,
+      fetchErrors: 2,
+      skippedBudget: 1,
+      documentsStored: 0,
+      documentsReused: 0,
+    });
+    expect(attemptedUrls).toEqual(["https://a.test/page", "https://b.test/page"]);
 
     const rows = await client.execute({
       sql: "SELECT kind, state, search_calls, fetches FROM usage_ledger WHERE owner_id = ? ORDER BY kind",
