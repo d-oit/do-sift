@@ -8,7 +8,12 @@ import {
   type DraftAnswer,
   type SynthesisRequest,
 } from "@do-sift/contracts";
-import { hybridSearch, searchPassages, type PassageHit } from "@do-sift/storage";
+import {
+  BudgetServiceError,
+  hybridSearch,
+  searchPassages,
+  type PassageHit,
+} from "@do-sift/storage";
 import { AnswerCancelledError, DEFAULTS } from "./answer-contracts.js";
 import type {
   AnswerOutcome,
@@ -326,20 +331,49 @@ export function createAnswerService(deps: AnswerServiceDeps, options: AnswerServ
 
         const suspect = detectSuspects(packed);
         if (deps.budget !== undefined) {
-          const { id } = await deps.budget.reserve({
-            ownerId: task.ownerId,
-            requestId,
-            request: {
-              maxInputTokens,
-              maxOutputTokens,
-              maxSearchCalls: 0,
-              maxFetches: 0,
-              deadlineMs: 30_000,
-            },
-            estimatedInputTokens,
-            nowMs: Date.now(),
-          });
-          reservationId = id;
+          try {
+            const { id } = await deps.budget.reserve({
+              ownerId: task.ownerId,
+              requestId,
+              request: {
+                maxInputTokens,
+                maxOutputTokens,
+                maxSearchCalls: 0,
+                maxFetches: 0,
+                deadlineMs: 30_000,
+              },
+              estimatedInputTokens,
+              nowMs: Date.now(),
+            });
+            reservationId = id;
+          } catch (e) {
+            if (!(e instanceof BudgetServiceError) || e.kind !== "cap-exceeded") throw e;
+            // Daily cap reached: answer from stored evidence with zero model
+            // calls. The transient refusal is never cached, so the same
+            // question can use the model again after the UTC-day reset.
+            const answer = evidenceOnlyAnswer(task.ownerId, task.question, packed);
+            const answerId = await deps.repositories.answers.insert({
+              ownerId: task.ownerId,
+              requestId,
+              blocks: answer.blocks,
+              evidenceOnly: true,
+              evidenceFromRun: basis,
+              promptRevision: revisions.promptRevision,
+              policyRevision: revisions.policyRevision,
+              modelRevision: revisions.modelRevision,
+            });
+            await deps.repositories.requests.complete(task.ownerId, requestId);
+            return {
+              requestId,
+              answerId,
+              cached: false,
+              degraded: true,
+              evidenceOnly: true,
+              degradationReason: "budget-exhausted",
+              evidenceFromRun: basis,
+              suspectEvidence: suspect,
+            };
+          }
         }
 
         let answer: Answer | undefined;

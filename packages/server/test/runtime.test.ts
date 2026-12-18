@@ -237,6 +237,49 @@ describe("createRuntime (RET-04)", () => {
     expect(secondSources).toEqual([{ url: "https://owner-b.test/page" }]);
   });
 
+  it("refuses research with cap-exceeded before any search or fetch when the daily search cap is spent", async () => {
+    let searchCalls = 0;
+    let fetchCalls = 0;
+    const search: SearchProvider = {
+      name: "budget-test",
+      async search() {
+        searchCalls += 1;
+        return [
+          {
+            url: "https://a.test/page",
+            title: "Page A",
+            snippet: "fts5",
+            provider: "budget-test",
+            rank: 0,
+          },
+        ];
+      },
+    };
+    const runtime = await createRuntime({
+      ...baseOptions(),
+      search,
+      fetchPage: async () => {
+        fetchCalls += 1;
+        return { text: [KEYWORD_A, KEYWORD_B].join("\n\n"), contentType: "text/html" };
+      },
+      budgetCaps: {
+        maxInputTokens: 10_000,
+        maxOutputTokens: 10_000,
+        maxSearchCalls: 0,
+        maxFetches: 100,
+      },
+    });
+
+    await expect(runtime.runResearch("owner-a", QUESTION)).rejects.toMatchObject({
+      name: "BudgetServiceError",
+      kind: "cap-exceeded",
+    });
+    expect(searchCalls).toBe(0);
+    expect(fetchCalls).toBe(0);
+    const requests = await client.execute("SELECT status FROM requests WHERE owner_id = 'owner-a'");
+    expect(requests.rows.map((row) => String(row.status))).toEqual(["failed"]);
+  });
+
   it("propagates a cancellation signal to fetch work", async () => {
     const controller = new AbortController();
     let fetchSignal: AbortSignal | undefined;

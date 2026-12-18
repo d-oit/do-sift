@@ -81,7 +81,7 @@ export interface AnswerTask {
   question: string;
 }
 export type DegradationReason =
-  "no-evidence" | "citation-invalid" | "model-failed" | "prompt-too-large";
+  "no-evidence" | "citation-invalid" | "model-failed" | "prompt-too-large" | "budget-exhausted";
 export interface UsageReconciliation {
   overrun: boolean;
   deltaInput: number;

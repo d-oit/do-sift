@@ -108,7 +108,9 @@ Responds `200` with `content-type: text/event-stream`. The server sends a
   `skippedBudget`, `providerHealth` (optional; present for merged search
   providers, one entry per provider with `ok` and an optional `error`).
 - `event: error`: `{"message": "research failed"}` when the run throws after the
-  stream has started. The detail stays in the operator logs.
+  stream has started. Budget exhaustion before any search or fetch ends the
+  stream with `{"message": "daily budget exhausted", "code": "budget-exhausted"}`
+  and no `source` or `done` event. The detail stays in the operator logs.
 
 Every event's data is JSON and includes `requestId`.
 
@@ -121,14 +123,18 @@ Returns `200 application/json` with the answer outcome:
 - `requestId`, `answerId`
 - `cached`: `true` on an exact-answer cache hit (nothing re-ran)
 - `degraded`: `true` when the answer is not fully grounded — no evidence,
-  some claim's citations failed validation, or the model provider failed.
-  Citations are validated against stored evidence and there is no repair loop:
-  claims whose citations resolve are kept, the rest are flagged unresolved.
+  some claim's citations failed validation, the model provider failed, the
+  rendered prompt did not fit the input budget, or the daily budget was
+  exhausted. Citations are validated against stored evidence and there is no
+  repair loop: claims whose citations resolve are kept, the rest are flagged
+  unresolved.
 - `evidenceOnly`: `true` when the answer has no model claims. A provider
-  failure falls back to evidence-only output (HTTP 200), and an answer where
-  no claim survives citation validation also degrades to evidence-only.
-- `degradationReason`: `"no-evidence"`, `"citation-invalid"`, or
-  `"model-failed"` when degraded; absent on grounded answers.
+  failure or a budget refusal falls back to evidence-only output (HTTP 200),
+  and an answer where no claim survives citation validation also degrades to
+  evidence-only.
+- `degradationReason`: `"no-evidence"`, `"citation-invalid"`, `"model-failed"`,
+  `"prompt-too-large"`, or `"budget-exhausted"` when degraded; absent on
+  grounded answers.
 - Answer blocks may carry `unresolved: true` when that claim's citations did
   not resolve; its `citations` array then contains only the ids that did
   (possibly empty). The bundled page labels such blocks UNRESOLVED and never
@@ -161,11 +167,15 @@ Status codes:
 | 413    | Body too large                                                       |
 | 415    | Content type is not JSON                                             |
 | 429    | Owner over its concurrency or per-minute limit; `Retry-After` is set |
-| 500    | Answer path failed after the model call (storage or internal error)  |
+| 500    | Answer path failed (storage or internal error)                       |
 | 501    | Answer surface not configured (`DO_SIFT_MODEL_PROVIDER` unset)       |
 
-Budget exhaustion is reported as degraded or evidence-only output, not as an
-HTTP error.
+Budget exhaustion never returns HTTP 500. `POST /api/answer` returns HTTP 200
+with an evidence-only answer and `"degradationReason": "budget-exhausted"`; no
+model call is made, and the answer is not cached. `POST /api/research` ends its
+SSE stream with `"code": "budget-exhausted"` and makes no search or fetch call;
+the error event is the terminal result because the stream already returned
+HTTP 200.
 
 ## Research workspaces and comparison
 

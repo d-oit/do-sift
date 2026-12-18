@@ -8,6 +8,14 @@ with an explicit 0.x compatibility policy (minor = breaking, patch = safe).
 
 ### Added
 
+- Budget exhaustion results (plan 116, BUD-03): daily budget exhaustion no
+  longer returns HTTP 500 on `/api/answer`. The answer path returns an
+  evidence-only 200 response with `degradationReason: "budget-exhausted"` and
+  makes no model call; the answer is not cached. `/api/research` reports the
+  same condition as a typed SSE `error` event with `code: "budget-exhausted"`
+  and makes no search or fetch call, and the HTTP receipt no longer counts it
+  as a server error. Tests and docs record the contract.
+
 - Daily budget caps in the server entrypoint (plan 115): `apps/server` now
   wires `DO_SIFT_DAILY_MAX_INPUT_TOKENS`, `DO_SIFT_DAILY_MAX_OUTPUT_TOKENS`,
   `DO_SIFT_DAILY_MAX_SEARCH_CALLS`, and `DO_SIFT_DAILY_MAX_FETCHES` into the

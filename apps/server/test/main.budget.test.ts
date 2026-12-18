@@ -176,9 +176,56 @@ describe("composeApp daily budget caps", () => {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ question: "how does hybrid retrieval work?" }),
       });
-      expect(second.status).toBe(500);
-      expect(await second.json()).toMatchObject({ error: "internal error" });
+      expect(second.status).toBe(200);
+      const secondBody = (await second.json()) as {
+        cached: boolean;
+        degraded: boolean;
+        evidenceOnly: boolean;
+        degradationReason?: string;
+        blocks?: unknown[];
+        usage?: unknown;
+      };
+      expect(secondBody).toMatchObject({
+        cached: false,
+        degraded: true,
+        evidenceOnly: true,
+        degradationReason: "budget-exhausted",
+      });
+      expect(secondBody.blocks?.length).toBeGreaterThan(0);
+      expect(secondBody.usage).toBeUndefined();
       expect(log).toHaveLength(1);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it("returns a typed research SSE error with no stored evidence when the daily search cap is spent", async () => {
+    const config = parseEnvConfig({
+      ...BASE_ENV,
+      DO_SIFT_DEV_BYPASS: "1",
+      DO_SIFT_DEV_OWNER: "owner-a",
+      ...CAP_ENV,
+      DO_SIFT_DAILY_MAX_SEARCH_CALLS: "0",
+    });
+    const app = await composeApp(config, { dbUrl: ":memory:", port: 0 });
+    try {
+      const base = `http://127.0.0.1:${app.port}`;
+      const research = await fetch(`${base}/api/research`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ question: "how does fts5 ranking work?" }),
+      });
+      expect(research.status).toBe(200);
+      const stream = await research.text();
+      expect(stream).toContain("event: error");
+      expect(stream).not.toContain("event: source");
+      expect(stream).not.toContain("event: done");
+      const dataLine = stream.split("\n").find((line) => line.startsWith("data: "));
+      expect(JSON.parse(dataLine?.slice(6) ?? "{}")).toMatchObject({
+        message: "daily budget exhausted",
+        code: "budget-exhausted",
+      });
+      expect(await app.repositories.documents.list("owner-a")).toHaveLength(0);
     } finally {
       await app.close();
     }

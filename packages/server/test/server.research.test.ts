@@ -1,7 +1,7 @@
 /** POST /api/research SSE streaming, the remaining routes, and auth typing sanity (ANS-02). */
 import { describe, expect, it } from "vitest";
 import { type AuthenticatedOwner } from "@do-sift/auth";
-import { Repositories } from "@do-sift/storage";
+import { BudgetServiceError, Repositories } from "@do-sift/storage";
 import {
   createResearchServer,
   listen,
@@ -148,6 +148,42 @@ describe("POST /api/research (SSE)", () => {
       expect(researchStarted).toBe(false);
     } finally {
       delayedAuthServer.close();
+    }
+  });
+
+  it("reports budget exhaustion as a typed SSE error, not a server error", async () => {
+    const opEvents: OperationalEvent[] = [];
+    const budgetServer = createResearchServer({
+      auth: makeAuth(true),
+      runResearch: async () => {
+        throw new BudgetServiceError(
+          "cap-exceeded",
+          "owner owner-alice: search calls 0 held + 1 reserved > daily cap 0",
+        );
+      },
+      onEvent: (event) => opEvents.push(event),
+    });
+    const budgetPort = await listen(budgetServer);
+    try {
+      const res = await fetch(`http://127.0.0.1:${budgetPort}/api/research`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ question: "over budget?" }),
+      });
+      expect(res.status).toBe(200);
+      const sse = parseSse(await res.text());
+      expect(sse).toHaveLength(1);
+      expect(sse[0]).toMatchObject({
+        event: "error",
+        data: { message: "daily budget exhausted", code: "budget-exhausted" },
+      });
+      expect(JSON.stringify(sse)).not.toContain("internal");
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      const receipt = opEvents.find((event) => event.type === "http.request");
+      expect(receipt).toMatchObject({ status: 200, outcome: "success" });
+      expect(JSON.stringify(receipt)).not.toContain("over budget?");
+    } finally {
+      budgetServer.close();
     }
   });
 

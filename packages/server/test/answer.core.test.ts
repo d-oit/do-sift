@@ -1,7 +1,7 @@
 /** Answer service core path, failure hygiene, exact-answer cache, cancellation, and usage reconciliation (ANS-03, ANS-04, issues #51/#52). */
 import { describe, expect, it } from "vitest";
 import { FakeModelProvider } from "@do-sift/fake-providers";
-import { type Repositories } from "@do-sift/storage";
+import { BudgetService, type Repositories } from "@do-sift/storage";
 import { createAnswerService, AnswerCancelledError } from "../src/index.js";
 import { QUESTION, client, repos, seedEvidence, makeDeps } from "./answer-support.js";
 class OversizedInputModel extends FakeModelProvider {
@@ -226,6 +226,59 @@ describe("answer service (ANS-03)", () => {
       "SELECT COUNT(*) AS n FROM usage_ledger WHERE owner_id = 'owner-a' AND state = 'open'",
     );
     expect(Number(open.rows[0]?.n)).toBe(0);
+  });
+
+  it("returns evidence-only budget-exhausted output with zero model calls when the daily cap is spent", async () => {
+    await seedEvidence();
+    const model = new FakeModelProvider({ modelId: "fixture-1" });
+    const deps = makeDeps(model);
+    deps.budget = new BudgetService(client, {
+      maxInputTokens: 0,
+      maxOutputTokens: 0,
+      maxSearchCalls: 0,
+      maxFetches: 0,
+    });
+    let auditCalls = 0;
+    deps.onSynthesis = () => {
+      auditCalls += 1;
+    };
+
+    const outcome = await createAnswerService(deps).answer({
+      ownerId: "owner-a",
+      question: QUESTION,
+    });
+    expect(outcome).toMatchObject({
+      cached: false,
+      degraded: true,
+      evidenceOnly: true,
+      degradationReason: "budget-exhausted",
+    });
+    expect(outcome.usage).toBeUndefined();
+    expect(model.calls).toHaveLength(0);
+    expect(auditCalls).toBe(0);
+
+    const stored = await repos.answers.get("owner-a", outcome.answerId);
+    expect(stored?.evidenceOnly).toBe(true);
+    expect(stored?.cacheKey).toBeUndefined(); // transient refusal is never cached
+    expect(stored?.blocks).toHaveLength(2);
+    for (const block of stored?.blocks ?? []) {
+      expect(await repos.passages.get("owner-a", block.citations[0] ?? "")).toBeDefined();
+    }
+    expect((await repos.requests.get("owner-a", outcome.requestId ?? ""))?.status).toBe(
+      "completed",
+    );
+    const ledger = await client.execute(
+      "SELECT COUNT(*) AS n FROM usage_ledger WHERE owner_id = 'owner-a'",
+    );
+    expect(Number(ledger.rows[0]?.n)).toBe(0);
+
+    const repeated = await createAnswerService(deps).answer({
+      ownerId: "owner-a",
+      question: QUESTION,
+    });
+    expect(repeated.cached).toBe(false);
+    expect(repeated.degradationReason).toBe("budget-exhausted");
+    expect(model.calls).toHaveLength(0);
   });
 
   it("flags only the claims whose citations do not resolve (per-claim honesty)", async () => {
