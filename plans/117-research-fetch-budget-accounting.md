@@ -66,4 +66,18 @@ failed attempts; `documentsStored` remains the count of stored documents.
 Invalid URLs, denied hosts, and reused documents do not start a fetch and do
 not use the cap.
 
+### BUD-04 docs follow-up evidence — 2026-12-18
+
+Files: `docs/deployment.md`, `plans/117-research-fetch-budget-accounting.md`.
+
+- PR #302 follow-up: reword the daily budget caps sentence to match
+  `BudgetService.reserve` and `settle`: reservations hold the `maxFetches`
+  ceiling; settlements record every started fetch attempt, including attempts
+  that fail.
+- `npm run check:fast` → PASS (11/11: prettier, eslint, typecheck, policy,
+  staged-ts-size, tenant-scope, guardrails, skills, governance, links, deps).
+- `DO_SIFT_ALLOW_BROWSER_SKIP=1 npm run verify` → PASS (check 14/14; both
+  coverage test pools passed). Chromium tests ran in CI, not locally.
+- `npm run plan:status -- --check` → PASS (`docs/plan-status.md` is current).
+
 Status: done.
