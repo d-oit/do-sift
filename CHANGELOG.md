@@ -8,6 +8,14 @@ with an explicit 0.x compatibility policy (minor = breaking, patch = safe).
 
 ### Added
 
+- Daily budget caps in the server entrypoint (plan 115): `apps/server` now
+  wires `DO_SIFT_DAILY_MAX_INPUT_TOKENS`, `DO_SIFT_DAILY_MAX_OUTPUT_TOKENS`,
+  `DO_SIFT_DAILY_MAX_SEARCH_CALLS`, and `DO_SIFT_DAILY_MAX_FETCHES` into the
+  usage ledger per owner per UTC day. All four must be set together as
+  non-negative integers, and `DO_SIFT_MODEL_PAID=1` now refuses startup
+  without them, so paid model calls are bounded across a day as well as per
+  call. Malformed or partial values fail closed.
+
 - Per-query retrieval regression gate and hit-mapping fixes (issue #287,
   plans 107–109; follow-ups #292, #297, #298): `npm run eval:offline` now
   compares BM25 and hybrid retrieval per query against a reviewed baseline

@@ -37,6 +37,7 @@ historical evidence.
 
 **Recent closeouts (2026-12)**
 
+- `115-daily-budget-caps-entrypoint.md` — done (2026-12-18, BUD-02): per-owner UTC-day caps wired from env into `apps/server`; paid models require all four caps; malformed or partial values fail closed.
 - `111-plans-cleanup-skill-distillation.md` — done (2026-12-18): compacted this README, renumbered duplicate plans, closed stale R-21, normalized status lines, and distilled recent lessons into guides; no code or policy change.
 - `110-changelog-closeout-102-109.md` — done (2026-12-18): `CHANGELOG.md` entries for merged plans 102–109; docs only.
 - `109-retrieval-eval-unmapped-hits.md` — done (2026-12-17): hits map by unique passage ID; per-query `unmappedHits` in evidence and baseline v4.
