@@ -404,8 +404,9 @@ enforced at composition rather than merely available in a plugin:
   `DO_SIFT_DAILY_MAX_FETCHES` configure the runtime's usage ledger per owner
   per UTC day. The ledger reserves request ceilings atomically before each
   external call and settles actual usage after it, so the cap bounds spend
-  across all requests in the day. Fetch reservations and settlements count
-  every started fetch attempt, including attempts that fail. All four values must be set together as
+  across all requests in the day. Fetch reservations hold the `maxFetches`
+  ceiling; settlements record every started fetch attempt, including attempts
+  that fail. All four values must be set together as
   non-negative integers; partial or malformed values refuse startup. A paid
   model (`DO_SIFT_MODEL_PAID=1`) requires all four caps. When a cap is reached,
   `/api/answer` returns an evidence-only answer with
