@@ -10,7 +10,7 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { GuardrailsPolicy } from "@do-sift/contracts";
+import { GuardrailsPolicy, assertGuardrailsIntegrity } from "@do-sift/contracts";
 import { checkGuardrailsSync } from "./guardrails/sync.js";
 
 const ROOT = process.cwd();
@@ -22,11 +22,20 @@ function run(): string[] {
   if (!existsSync(jsonPath)) missing.push(`missing policy document: ${jsonPath}`);
   if (!existsSync(regoPath)) missing.push(`missing Rego export: ${regoPath}`);
   if (missing.length > 0) return missing;
-  const parsed = GuardrailsPolicy.safeParse(JSON.parse(readFileSync(jsonPath, "utf8")));
+  const document: unknown = JSON.parse(readFileSync(jsonPath, "utf8"));
+  const parsed = GuardrailsPolicy.safeParse(document);
   if (!parsed.success) {
     return [`guardrails.json does not match the GuardrailsPolicy schema: ${parsed.error.message}`];
   }
-  return checkGuardrailsSync(parsed.data, readFileSync(regoPath, "utf8"));
+  // The TypeScript floor, the same one the kernel applies at construction:
+  // schema parity alone would accept a policy that lost a shipped guarantee.
+  let policy: GuardrailsPolicy;
+  try {
+    policy = assertGuardrailsIntegrity(document);
+  } catch (error) {
+    return [`guardrails.json weakens the shipped policy: ${(error as Error).message}`];
+  }
+  return checkGuardrailsSync(policy, readFileSync(regoPath, "utf8"));
 }
 
 const findings = run();

@@ -31,16 +31,16 @@ done
 fail=0
 pin_version=""
 if [ -f "$ROOT/VERSION" ]; then
-  pin_version="$(tr -d '[:space:]' < "$ROOT/VERSION")"
+  pin_version="$(cat "$ROOT/VERSION")"
+  # Trim only the outer whitespace: interior spaces are not a valid version.
+  pin_version="${pin_version#"${pin_version%%[![:space:]]*}"}"
+  pin_version="${pin_version%"${pin_version##*[![:space:]]}"}"
 else
   echo "FAIL: VERSION file missing" >&2; fail=1
 fi
-case "$pin_version" in
-  [0-9]*.[0-9]*.[0-9]*)
-    case "$pin_version" in *[!0-9.]*) echo "FAIL: VERSION '$pin_version' is not plain MAJOR.MINOR.PATCH" >&2; fail=1;; esac
-    ;;
-  *) echo "FAIL: VERSION '$pin_version' is not plain MAJOR.MINOR.PATCH" >&2; fail=1 ;;
-esac
+if ! [[ "$pin_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  echo "FAIL: VERSION '$pin_version' is not plain MAJOR.MINOR.PATCH" >&2; fail=1
+fi
 
 pkg_version=""
 if [ "$NO_PACKAGE_JSON" = false ]; then

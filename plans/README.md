@@ -32,7 +32,7 @@ historical evidence.
 **Open / owner-gated**
 
 - `012-typesafe-optional-plugin.md` — proposed; owner-gated on a TypeSafe key, a dated `sources.md` entry, and a billing/retention decision.
-- `005-007-brw-cmp-later.md` — proposed; browser/computer harnesses and later work, not started.
+- `005-007-brw-cmp-later.md` — BRW/CMP implemented; BRW-05 caveat and later work tracked separately.
 - Owner-gated residuals: live-model QUAL re-measure (#221; plans 013 and 105), public-IP 403 and public TLS on `/healthz` (plan 014 OPS-10), and the full TS 7 dependency bump (plan 104 TS7-01, blocked upstream on `typescript-eslint` TS 7 support and a stable TS 7.1 API).
 
 **Recent closeouts (2026-12)**

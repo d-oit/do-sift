@@ -95,9 +95,10 @@ npm run policy        # repo policy checks alone
 npx vitest run <file> # single test file
 npm run signals -- verify --set feedback  # dev-signal feedback loop before handoff
 npm run signals -- status                 # dev-signal receipt state
-do-harness verify --set feedback  # upstream Rust CLI (v0.11.0 verified 2026-12-13; ADR 0008)
-do-harness verify --record --set verification --task <ID>  # task-scoped receipt
-do-harness status --set verification  # upstream freshness (needs green --record)
+do-harness verify --set feedback  # upstream Rust CLI; default set is verification, so name it
+receipt_dir=$(mktemp -d)  # outside the checkout: never upstream JSON in .do-harness/
+do-harness verify --record --set verification --task "$task_id" --output "$receipt_dir/verification.json" --strict
+do-harness status --set verification --evidence "$receipt_dir/verification.json"
 do-harness task add <title> --method <method>  # after the plan row exists
 do-harness task advance <ID>  # advance only after the configured sensor gate passes
 do-harness trace add --session <session> --task <ID> --command <command> --error-diff <diff> --resolution-steps <steps>
@@ -126,10 +127,16 @@ d-o-hub/do-harness`, `gh release verify-asset <tag> <asset> --repo
 d-o-hub/do-harness`, and `gh attestation verify <asset> --repo
 d-o-hub/do-harness`. Install the binary to `~/.local/bin` so it shadows older
 copies on PATH. The latest checked release is
-[v0.11.0](https://github.com/d-o-hub/do-harness/releases/tag/v0.11.0)
-(2026-12-13), not a standing pin; refresh it from the official release
-endpoint before use. The [v0.11.0 CLI reference](https://github.com/d-o-hub/do-harness/blob/v0.11.0/docs/cli.md)
-documents skill discovery and task-scoped verification. Since v0.1.2 the
+[v0.12.0](https://github.com/d-o-hub/do-harness/releases/tag/v0.12.0)
+(installed here: 0.11.0, `do-harness version`), not a standing pin; the two
+differ, so refresh the published version from the official release endpoint
+before claiming one. The [v0.12.0 CLI reference](https://github.com/d-o-hub/do-harness/blob/v0.12.0/docs/cli.md)
+documents skill discovery and task-scoped verification. No config migration
+was needed for 0.12.0. Always pass `--set`
+explicitly to upstream `verify`/`status` (the default is `verification`), and
+one `--only` per local invocation. The evidence artifact and the state
+database are different things: `--output` names the file, the database keeps
+the recorded beats. Since v0.1.2 the
 Windows PATH lookup finds `do-harness.exe`, so the `DO_HARNESS_BIN`
 workaround is obsolete and can be removed. `npm run signals` remains the
 enforced first-party TypeScript sensor runner for hooks and CI.
@@ -142,12 +149,12 @@ config.
 
 **Which runner to use:**
 
-| Context               | Command                                                     | Why                                                         |
-| --------------------- | ----------------------------------------------------------- | ----------------------------------------------------------- |
-| Pre-commit hook / CI  | `npm run signals -- verify --set feedback`                  | Enforced first-party path; same sensors as `check:fast`     |
-| Local edit loop       | `npm run check:fast` or `npm run verify:fast`               | Fastest feedback; typecheck only, no build                  |
-| Task receipt (record) | `do-harness verify --record --set verification --task <ID>` | Upstream Rust CLI; writes signed evidence to `.do-harness/` |
-| Release candidate     | `npm run signals -- verify --set release`                   | Adds `release-preflight` + `release` sensors                |
+| Context               | Command                                                                                                                                                                                | Why                                                                                                  |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Pre-commit hook / CI  | `npm run signals -- verify --set feedback`                                                                                                                                             | Enforced first-party path; same sensors as `check:fast`                                              |
+| Local edit loop       | `npm run check:fast` or `npm run verify:fast`                                                                                                                                          | Fastest feedback; typecheck only, no build                                                           |
+| Task receipt (record) | `do-harness verify --record --set verification --task <ID> --output <outside-checkout>/verification.json --strict`, then `do-harness status --set verification --evidence <same file>` | Upstream Rust CLI; records into its own state DB and writes the evidence artifact where you point it |
+| Release candidate     | `npm run signals -- verify --set release`                                                                                                                                              | Adds `release-preflight` + `release` sensors                                                         |
 
 This repository's `plans/methods.json` maps task gates to its
 `tests`/`evals`/`skills` sensor names. If a sensor is halted after 3 consecutive

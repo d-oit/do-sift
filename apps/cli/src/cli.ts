@@ -48,7 +48,7 @@ const USAGE = `usage: do-sift-cli <command> [options]
   usage show --owner <id> --day <YYYY-MM-DD> [--tenant <id>]
   evidence list --owner <id> [--limit <n>] [--tenant <id>]
   evidence export --owner <id> --out <new-file.json> [--tenant <id>]
-  research list --owner <id> [--limit <n>] [--since <YYYY-MM-DD|ISO>] [--until <YYYY-MM-DD|ISO>] [--status <completed|failed|pending|degraded>] [--show-question] [--tenant <id>]
+  research list --owner <id> [--limit <n>] [--since <YYYY-MM-DD|ISO>] [--until <YYYY-MM-DD|ISO>] [--status <completed|failed|pending|degraded>] [--show-question] [--format <table|json>] [--tenant <id>]
   research show --owner <id> --request <id> [--show-question] [--out <new-file.json>] [--tenant <id>]
   research diff --owner <id> --from <request-id> --to <request-id> [--format <table|json>] [--out <new-file.json>] [--tenant <id>]
   analytics summarize --in <eval-results.json> [--format <table|json>] [--out <new-file.json>]
@@ -246,6 +246,23 @@ function parseTimestamp(flagName: string, value: string) {
   }
 }
 
+/** `--format` for the research commands; validated before any SQL runs. */
+function parseResearchFormat(flags: Map<string, string>): "table" | "json" {
+  const format = flags.get("format") ?? "table";
+  if (format !== "table" && format !== "json") {
+    throw new CliUsageError("--format must be table or json");
+  }
+  return format;
+}
+
+/**
+ * Displayed status: a completed run that stored no documents is degraded.
+ * `failed` stays `failed` (it is only matched by the degraded *filter*).
+ */
+function effectiveResearchStatus(status: string, documentsStored: number): string {
+  return status === "completed" && documentsStored === 0 ? "degraded" : status;
+}
+
 function parseStatus(rawStatus: string | undefined): string | undefined {
   if (rawStatus === undefined) return undefined;
   const valid = ["completed", "failed", "pending", "degraded"];
@@ -339,6 +356,13 @@ export async function runCli(argv: string[], deps: CliDeps): Promise<number> {
       if (day === undefined || !/^\d{4}-\d{2}-\d{2}$/.test(day)) {
         throw new CliUsageError("--day must be YYYY-MM-DD");
       }
+      // The shape check above admits impossible calendar days (2026-02-29);
+      // the shared parser rejects those before the query runs.
+      try {
+        parseIsoTimestamp(day);
+      } catch {
+        throw new CliUsageError("--day must be YYYY-MM-DD");
+      }
       const result = await deps.client.execute({
         sql: `SELECT kind, state, COUNT(*) AS entries,
                      COALESCE(SUM(input_tokens), 0) AS input_tokens,
@@ -419,6 +443,7 @@ export async function runCli(argv: string[], deps: CliDeps): Promise<number> {
       }
       const statusFilter = parseStatus(flags.get("status"));
       const showQuestion = flags.get("show-question") === "true";
+      const format = parseResearchFormat(flags);
 
       const conditions: string[] = ["r.owner_id = ?", "r.tenant_id = ?", "r.mode = 'search'"];
       const sqlArgs: Array<string | number> = [owner, tenant];
@@ -457,38 +482,45 @@ export async function runCli(argv: string[], deps: CliDeps): Promise<number> {
           r.status,
           r.created_at,
           r.completed_at,
-          r.question,
+          ${showQuestion ? "r.question" : "NULL AS question"},
           (SELECT COUNT(*) FROM documents d WHERE d.owner_id = r.owner_id AND d.tenant_id = r.tenant_id AND d.request_id = r.id) AS documents_stored,
           (SELECT COUNT(*) FROM passages p WHERE p.owner_id = r.owner_id AND p.tenant_id = r.tenant_id AND p.document_id IN (SELECT id FROM documents d WHERE d.owner_id = r.owner_id AND d.tenant_id = r.tenant_id AND d.request_id = r.id)) AS passages_stored,
           (SELECT COALESCE(SUM(u.fetches), 0) FROM usage_ledger u WHERE u.owner_id = r.owner_id AND u.tenant_id = r.tenant_id AND u.request_id = r.id AND u.kind = 'settlement') AS fetches,
           (SELECT COALESCE(SUM(u.search_calls), 0) FROM usage_ledger u WHERE u.owner_id = r.owner_id AND u.tenant_id = r.tenant_id AND u.request_id = r.id AND u.kind = 'settlement') AS search_calls
         FROM requests r
         WHERE ${conditions.join(" AND ")}
-        ORDER BY r.created_at DESC
+        ORDER BY
+          CASE
+            WHEN length(r.created_at) = 20 THEN substr(r.created_at, 1, 19) || '.000Z'
+            ELSE r.created_at
+          END DESC,
+          r.id DESC
         LIMIT ?
       `;
 
       const result = await deps.client.execute({ sql, args: sqlArgs });
 
+      // One allowlisted row per result, in the table's column order: no raw
+      // row, question (unless opted in), page text or excerpt is ever emitted.
       const formattedRows = result.rows.map((row) => {
-        const rawStatus = String(row.status);
-        const docsCount = Number(row.documents_stored ?? 0);
-        let effectiveStatus = rawStatus;
-        if (rawStatus === "completed" && docsCount === 0) {
-          effectiveStatus = "degraded";
-        }
+        const documentsStored = Number(row.documents_stored ?? 0);
         return {
-          id: row.id,
-          status: effectiveStatus,
-          created_at: row.created_at,
-          completed_at: row.completed_at ?? "",
-          documents_stored: docsCount,
-          passages_stored: row.passages_stored ?? 0,
-          fetches: row.fetches ?? 0,
-          search_calls: row.search_calls ?? 0,
-          question: showQuestion ? row.question : "[REDACTED]",
+          id: String(row.id),
+          status: effectiveResearchStatus(String(row.status), documentsStored),
+          created_at: String(row.created_at),
+          completed_at: row.completed_at ? String(row.completed_at) : null,
+          documents_stored: documentsStored,
+          passages_stored: Number(row.passages_stored ?? 0),
+          fetches: Number(row.fetches ?? 0),
+          search_calls: Number(row.search_calls ?? 0),
+          question: showQuestion && row.question ? String(row.question) : "[REDACTED]",
         };
       });
+
+      if (format === "json") {
+        deps.out(JSON.stringify({ schemaVersion: 1, runs: formattedRows }));
+        return 0;
+      }
 
       emitTable(deps.out, formattedRows as unknown as Array<Record<string, unknown>>, [
         "id",
@@ -564,10 +596,7 @@ export async function runCli(argv: string[], deps: CliDeps): Promise<number> {
 
       const rawStatus = String(reqRow.status);
       const docsCount = docsRes.rows.length;
-      let effectiveStatus = rawStatus;
-      if (rawStatus === "completed" && docsCount === 0) {
-        effectiveStatus = "degraded";
-      }
+      const effectiveStatus = effectiveResearchStatus(rawStatus, docsCount);
 
       const embeddedCount = Number(embeddedRes.rows[0]?.embedded_count ?? 0);
 
@@ -657,10 +686,7 @@ export async function runCli(argv: string[], deps: CliDeps): Promise<number> {
       const toId = flags.get("to");
       if (fromId === undefined || fromId === "") throw new CliUsageError("--from is required");
       if (toId === undefined || toId === "") throw new CliUsageError("--to is required");
-      const format = flags.get("format") ?? "table";
-      if (format !== "table" && format !== "json") {
-        throw new CliUsageError("--format must be table or json");
-      }
+      const format = parseResearchFormat(flags);
       const out = flags.get("out");
 
       const scope = { owner, tenant };

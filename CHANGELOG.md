@@ -6,7 +6,27 @@ with an explicit 0.x compatibility policy (minor = breaking, patch = safe).
 
 ## [0.1.0] — UNRELEASED
 
+### Fixed
+
+- Workspace console errors (plan 118, WSE-01): a failed request now shows the
+  server's own error text (for example `invalid-token: no usable token`)
+  instead of a generic status line. Non-JSON, empty or non-string error bodies
+  fall back to `HTTP <status>` and never echo a proxy page or token.
+
+- Guardrails policy floor (plan 118, GRD-06): a policy that drops `navigate`
+  from the browser's site-scoped actions, removes `type-credential`, or loses a
+  shipped prohibited action is now rejected at kernel startup and by the
+  `guardrails` check, not only when the JSON and the Rego export disagree.
+
 ### Added
+
+- Research history as JSON (plan 118, CLI-02): `research list --format json`
+  prints one deterministic `{"schemaVersion":1,"runs":[…]}` envelope with
+  redacted questions by default (opt in with `--show-question`), instead of
+  ignoring the flag and printing a table. Runs are ordered by instant, so a
+  legacy whole-second timestamp no longer outranks a later millisecond one,
+  and ties break by id. `usage show --day` rejects impossible calendar days
+  such as `2026-02-29` instead of silently reporting no usage.
 
 - Research fetch budget accounting (plan 117, BUD-04): research runs now
   count every started page fetch attempt, including failed attempts, against
