@@ -1,6 +1,19 @@
 import { existsSync, statSync } from "node:fs";
 import { relative, resolve, sep } from "node:path";
-import * as ts from "typescript";
+import * as ts from "typescript7/ast";
+import type { Checker, Program, Snapshot, Symbol as SyncSymbol } from "typescript7/sync";
+import { API, SymbolFlags, flattenDiagnosticMessage } from "typescript7/sync";
+
+/**
+ * The opened compiler session (TS 7.1 API, plan 119). Programs and checkers only
+ * exist inside a snapshot, so the session owns both and every caller disposes it.
+ */
+export interface CompilerSession {
+  api: API;
+  snapshot: Snapshot;
+  program: Program;
+  checker: Checker;
+}
 
 export type ScopeKind =
   "tenant-bound" | "tenant-keyed" | "global" | "pure" | "delegated" | "adapter" | "container";
@@ -50,9 +63,45 @@ const EXPORT_MODULES: readonly ExportModule[] = [
   { surface: "mcpHost", file: "apps/mcp/src/index.ts" },
 ];
 
-function sourceFile(program: ts.Program, root: string, file: string): ts.SourceFile | undefined {
+/**
+ * Opens one snapshot over `files` and always disposes it: leaving a snapshot
+ * open keeps the compiler process and its retained source files alive.
+ */
+export function withCompilerSession<T>(
+  root: string,
+  files: readonly string[],
+  use: (session: CompilerSession) => T,
+): T {
+  const api = new API();
+  let snapshot: CompilerSession["snapshot"] | undefined;
+  try {
+    const configPath = resolve(root, "tsconfig.json");
+    const config = api.readConfigFile(configPath);
+    const parsed = api.parseJsonConfigFileContent(config.config, { configFileName: configPath });
+    if (config.error !== undefined || parsed.errors.length > 0) {
+      throw new Error("tsconfig.json could not be parsed");
+    }
+    snapshot = api.createSnapshot({
+      createPrograms: [{ rootFiles: files, compilerOptions: parsed.options }],
+    });
+    const project = snapshot.getProjects()[0];
+    if (project === undefined) throw new Error("compiler snapshot created no project");
+    return use({ api, snapshot, program: project.program, checker: project.checker });
+  } finally {
+    snapshot?.dispose();
+    api.close();
+  }
+}
+
+function sourceFile(program: Program, root: string, file: string): ts.SourceFile | undefined {
   const absolute = resolve(root, file);
-  return program.getSourceFiles().find((source) => resolve(source.fileName) === absolute);
+  const name = program.getSourceFileNames().find((candidate) => resolve(candidate) === absolute);
+  return name === undefined ? undefined : program.getSourceFile(name);
+}
+
+/** A node has a numeric `kind`; declaration names may also be `{}` or null. */
+function isNode(value: unknown): value is ts.Node {
+  return typeof value === "object" && value !== null && typeof (value as ts.Node).kind === "number";
 }
 
 function propertyName(name: ts.PropertyName | undefined): string | undefined {
@@ -66,29 +115,26 @@ function propertyName(name: ts.PropertyName | undefined): string | undefined {
 }
 
 function isPrivateOrProtected(node: ts.Node): boolean {
-  const modifiers = ts.canHaveModifiers(node) ? ts.getModifiers(node) : undefined;
+  const modifiers = ts.canHaveModifiers(node) ? node.modifiers : undefined;
   const hasPrivateOrProtectedModifier =
     modifiers?.some(
       (modifier) =>
         modifier.kind === ts.SyntaxKind.PrivateKeyword ||
         modifier.kind === ts.SyntaxKind.ProtectedKeyword,
     ) ?? false;
-  const named = node as ts.NamedDeclaration;
-  return (
-    hasPrivateOrProtectedModifier ||
-    (named.name !== undefined && ts.isPrivateIdentifier(named.name))
-  );
+  const name = "name" in node ? node.name : undefined;
+  return hasPrivateOrProtectedModifier || (isNode(name) && ts.isPrivateIdentifier(name));
 }
 
 function unwrapExpression(expression: ts.Expression): ts.Expression {
   if (
     ts.isAsExpression(expression) ||
-    ts.isTypeAssertionExpression(expression) ||
+    ts.isTypeAssertion(expression) ||
     ts.isSatisfiesExpression(expression) ||
     ts.isParenthesizedExpression(expression) ||
     ts.isNonNullExpression(expression)
   ) {
-    return unwrapExpression(expression.expression);
+    return unwrapExpression((expression as ts.AsExpression).expression);
   }
   if (
     ts.isCallExpression(expression) &&
@@ -131,7 +177,7 @@ function collectObjectMembers(
 }
 
 function collectDeclarationMembers(
-  declaration: ts.Declaration,
+  declaration: ts.Node,
   prefix: string,
   paths: string[],
   issues: string[],
@@ -157,7 +203,9 @@ function collectDeclarationMembers(
         continue;
       }
       if (isPrivateOrProtected(member)) continue;
-      const name = propertyName(member.name);
+      const memberName = "name" in member ? member.name : undefined;
+      const name =
+        isNode(memberName) && ts.isPropertyName(memberName) ? propertyName(memberName) : undefined;
       if (name === undefined) {
         issues.push(`cannot enumerate computed class member in exported class ${prefix}`);
         continue;
@@ -193,11 +241,11 @@ function collectDeclarationMembers(
 }
 
 export function collectExportPaths(
-  program: ts.Program,
+  session: CompilerSession,
   root: string,
   modules: readonly ExportModule[],
 ): { paths: string[]; issues: string[] } {
-  const checker = program.getTypeChecker();
+  const { checker, program } = session;
   const paths: string[] = [];
   const issues: string[] = [];
   for (const module of modules) {
@@ -213,13 +261,13 @@ export function collectExportPaths(
     }
     for (const exported of checker.getExportsOfModule(moduleSymbol)) {
       const target =
-        exported.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(exported) : exported;
-      if (!(target.flags & ts.SymbolFlags.Value)) continue;
+        exported.flags & SymbolFlags.Alias ? checker.getAliasedSymbol(exported) : exported;
+      if (!(target.flags & SymbolFlags.Value)) continue;
       const id = `${module.surface}.${exported.name}`;
       paths.push(id);
-      for (const declaration of target.declarations ?? []) {
-        collectDeclarationMembers(declaration, id, paths, issues);
-      }
+      // Declarations are handles here: only `resolve()` returns a real AST node.
+      const declaration = target.declarations?.[0]?.resolve();
+      if (declaration !== undefined) collectDeclarationMembers(declaration, id, paths, issues);
     }
   }
   return { paths: [...new Set(paths)].sort(), issues };
@@ -242,7 +290,7 @@ function functionBody(source: ts.SourceFile, name: string): ts.ConciseBody | und
         return;
       }
     }
-    if (body === undefined) ts.forEachChild(node, visit);
+    if (body === undefined) node.forEachChild(visit);
   }
   visit(source);
   return body;
@@ -250,8 +298,8 @@ function functionBody(source: ts.SourceFile, name: string): ts.ConciseBody | und
 
 function expressionString(
   expression: ts.Expression,
-  checker: ts.TypeChecker,
-  seen: Set<ts.Symbol> = new Set(),
+  checker: Checker,
+  seen: Set<SyncSymbol> = new Set(),
 ): string | undefined {
   const node = unwrapExpression(expression);
   if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) return node.text;
@@ -272,8 +320,8 @@ function expressionString(
   if (!ts.isIdentifier(node)) return undefined;
   const raw = checker.getSymbolAtLocation(node);
   if (raw === undefined) return undefined;
-  const symbol = raw.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(raw) : raw;
-  const declaration = symbol.valueDeclaration ?? symbol.declarations?.[0];
+  const symbol = raw.flags & SymbolFlags.Alias ? checker.getAliasedSymbol(raw) : raw;
+  const declaration = (symbol.valueDeclaration ?? symbol.declarations?.[0])?.resolve();
   if (
     declaration === undefined ||
     !ts.isVariableDeclaration(declaration) ||
@@ -305,7 +353,7 @@ function comparisonValue(node: ts.Expression, identifier: string): ts.Expression
 
 function collectPathMatchers(
   node: ts.Node,
-  checker: ts.TypeChecker,
+  checker: Checker,
   paths: Set<string>,
   prefixes: Set<string>,
   issues: string[],
@@ -314,7 +362,7 @@ function collectPathMatchers(
   if (direct !== undefined) {
     const value = expressionString(direct, checker);
     if (value === undefined)
-      issues.push(`cannot resolve HTTP path comparison at ${node.getSourceFile().fileName}`);
+      issues.push(`cannot resolve HTTP path comparison at ${node.getSourceFile()?.fileName}`);
     else paths.add(`http:path:${value}`);
   }
   if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
@@ -324,7 +372,7 @@ function collectPathMatchers(
       receiver.text === "path" &&
       node.expression.name.text === "startsWith"
     ) {
-      const issue = `cannot resolve HTTP path prefix at ${node.getSourceFile().fileName}`;
+      const issue = `cannot resolve HTTP path prefix at ${node.getSourceFile()?.fileName}`;
       const argument = node.arguments.at(0);
       if (argument === undefined) {
         issues.push(issue);
@@ -338,7 +386,7 @@ function collectPathMatchers(
       }
     }
   }
-  ts.forEachChild(node, (child) => {
+  node.forEachChild((child) => {
     collectPathMatchers(child, checker, paths, prefixes, issues);
   });
 }
@@ -365,7 +413,7 @@ function collectWorkspaceGrammar(
         paths.add(`http:workspace-segment:${segment.text}`);
       }
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   }
   visit(body);
   for (const statement of source.statements) {
@@ -417,7 +465,7 @@ function collectMcpTools(source: ts.SourceFile, issues: string[]): string[] {
         }
       }
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   }
   visit(body);
   return [...new Set(tools)].sort();
@@ -445,7 +493,7 @@ function collectCliCommands(source: ts.SourceFile, issues: string[]): string[] {
         }
       }
     }
-    ts.forEachChild(condition, scan);
+    condition.forEachChild(scan);
   }
   function visit(node: ts.Node): void {
     if (
@@ -471,14 +519,14 @@ function collectCliCommands(source: ts.SourceFile, issues: string[]): string[] {
         for (const action of actionList) commands.add(`cli:${group} ${action}`);
       }
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   }
   visit(body);
   return [...commands].sort();
 }
 
-function collectHttpRoutes(program: ts.Program, root: string, issues: string[]): string[] {
-  const checker = program.getTypeChecker();
+function collectHttpRoutes(session: CompilerSession, root: string, issues: string[]): string[] {
+  const { checker, program } = session;
   const paths = new Set<string>();
   const prefixes = new Set<string>();
   const routeFiles = [
@@ -517,7 +565,9 @@ function collectHttpRoutes(program: ts.Program, root: string, issues: string[]):
           name.startsWith("handle") &&
           ts.isObjectLiteralExpression(argument) &&
           argument.properties.some((property) => {
-            if (ts.isShorthandPropertyAssignment(property)) return property.name.text === "path";
+            if (ts.isShorthandPropertyAssignment(property)) {
+              return ts.isIdentifier(property.name) && property.name.text === "path";
+            }
             return (
               ts.isPropertyAssignment(property) &&
               propertyName(property.name) === "path" &&
@@ -537,7 +587,7 @@ function collectHttpRoutes(program: ts.Program, root: string, issues: string[]):
         }
       }
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   }
   if (dispatcher === undefined) {
     issues.push("cannot find packages/server/src/server.ts createResearchServer");
@@ -574,52 +624,49 @@ export function collectTenantScopeInventory(
   root: string,
   modules: readonly ExportModule[] = EXPORT_MODULES,
 ): TenantScopeInventory {
-  const issues: string[] = [];
-  const configPath = resolve(root, "tsconfig.json");
-  const config = ts.readConfigFile(configPath, (file: string) => ts.sys.readFile(file));
-  if (config.error !== undefined) {
-    issues.push(
-      `cannot read tsconfig.json: ${ts.flattenDiagnosticMessageText(config.error.messageText, " ")}`,
-    );
-    return { exports: [], httpRoutes: [], mcpTools: [], cliCommands: [], issues };
-  }
-  const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, root);
-  if (parsed.errors.length > 0) {
-    issues.push(
-      ...parsed.errors.map(
-        (error) => `tsconfig: ${ts.flattenDiagnosticMessageText(error.messageText, " ")}`,
-      ),
-    );
-  }
   const files = [...new Set([...ROOT_FILES, ...modules.map((module) => module.file)])].map((file) =>
     resolve(root, file),
   );
-  const program = ts.createProgram({ rootNames: files, options: parsed.options });
-  for (const file of files) {
-    const source = sourceFile(program, root, relative(root, file));
-    if (source === undefined) continue;
-    for (const diagnostic of program.getSyntacticDiagnostics(source)) {
-      issues.push(
-        `${relative(root, file)}: ${ts.flattenDiagnosticMessageText(diagnostic.messageText, " ")}`,
-      );
-    }
-  }
-  const exports = collectExportPaths(program, root, modules);
-  issues.push(...exports.issues);
-  const httpRoutes = collectHttpRoutes(program, root, issues);
-  const mcpSource = sourceFile(program, root, "packages/server/src/mcp.ts");
-  const cliSource = sourceFile(program, root, "apps/cli/src/cli.ts");
-  const mcpTools = mcpSource === undefined ? [] : collectMcpTools(mcpSource, issues);
-  if (mcpSource === undefined) issues.push("missing MCP module packages/server/src/mcp.ts");
-  const cliCommands = cliSource === undefined ? [] : collectCliCommands(cliSource, issues);
-  if (cliSource === undefined) issues.push("missing CLI module apps/cli/src/cli.ts");
-  return {
-    exports: exports.paths,
-    httpRoutes,
-    mcpTools,
-    cliCommands,
-    issues: [...new Set(issues)].sort(),
+  const empty: TenantScopeInventory = {
+    exports: [],
+    httpRoutes: [],
+    mcpTools: [],
+    cliCommands: [],
+    issues: [],
   };
+  try {
+    return withCompilerSession(root, files, (session) => {
+      const { program } = session;
+      const issues: string[] = [];
+      for (const file of files) {
+        const name = program.getSourceFileNames().find((n) => resolve(n) === file);
+        if (name === undefined) continue;
+        for (const diagnostic of program.getSyntacticDiagnostics(name)) {
+          issues.push(`${relative(root, file)}: ${flattenDiagnosticMessage(diagnostic, " ")}`);
+        }
+      }
+      const exports = collectExportPaths(session, root, modules);
+      issues.push(...exports.issues);
+      const httpRoutes = collectHttpRoutes(session, root, issues);
+      const mcpSource = sourceFile(program, root, "packages/server/src/mcp.ts");
+      const cliSource = sourceFile(program, root, "apps/cli/src/cli.ts");
+      const mcpTools = mcpSource === undefined ? [] : collectMcpTools(mcpSource, issues);
+      if (mcpSource === undefined) issues.push("missing MCP module packages/server/src/mcp.ts");
+      const cliCommands = cliSource === undefined ? [] : collectCliCommands(cliSource, issues);
+      if (cliSource === undefined) issues.push("missing CLI module apps/cli/src/cli.ts");
+      return {
+        exports: exports.paths,
+        httpRoutes,
+        mcpTools,
+        cliCommands,
+        issues: [...new Set(issues)].sort(),
+      };
+    });
+  } catch (error: unknown) {
+    // An unreadable config or a failed compiler session is a finding, not a crash.
+    const message = error instanceof Error ? error.message : String(error);
+    return { ...empty, issues: [`cannot open compiler session: ${message}`] };
+  }
 }
 
 export function validateTenantScopeManifest(

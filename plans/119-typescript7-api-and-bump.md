@@ -52,6 +52,66 @@ keeping a TS 6 package for lint, and (b) delete the alias once
 - No step edits `scripts/policy.ts`'s policy list or `plans/invariants.json`
   to make a check pass.
 
+## TSAPI-01 evidence (2026-12-19) — API mapping spike, done
+
+Spike in `.spikes/ts71/` with `typescript@7.1.2` (removed afterwards). Findings:
+
+- The 7.1 API is a client to the compiler process: `new API()` (`typescript7/sync`)
+  lazily starts it. Programs and checkers exist only inside a snapshot
+  (`api.createSnapshot({ createPrograms: [{ rootFiles, compilerOptions }] })`
+  → `snapshot.getProjects()[0]` → `project.program`, `project.checker`).
+- The AST and node predicates live in `typescript7/ast` (`isClassDeclaration`,
+  `getLeadingCommentRanges`, `canHaveModifiers`, …) and operate on snapshot
+  nodes. `SyntaxKind`, `SymbolFlags`, `ScriptTarget` come from the subpaths
+  shown; `forEachChild` is gone (use `node.forEachChild`).
+- Checker results are **handles**, not nodes: `symbol.declarations` entries have
+  only `kind`/`index`/`path` and must be `resolve()`d (optionally with a
+  `Project`) before `is…` predicates or member access.
+- `program.getTypeChecker()` is gone; the checker is `project.checker`.
+  `program.getSourceFiles()` is gone; use `getSourceFileNames()` +
+  `getSourceFile(name)`. `getSyntacticDiagnostics(file)` and
+  `flattenDiagnosticMessage(diagnostic, " ")` take/return the 7.1 shapes.
+- Modifiers are read from `node.modifiers` (the `getModifiers` helper is gone);
+  `ts.isTypeAssertion` replaces `isTypeAssertionExpression`.
+
+| Call                                               | 7.1 equivalent                                          |
+| -------------------------------------------------- | ------------------------------------------------------- |
+| `ts.createSourceFile`                              | `api.createSourceFile` (a lease; `dispose()` it)        |
+| `ts.createProgram`                                 | `api.createSnapshot` → `project.program`                |
+| `program.getTypeChecker()`                         | `project.checker`                                       |
+| `program.getSourceFiles()`                         | `program.getSourceFileNames()` + `getSourceFile`        |
+| `ts.readConfigFile` / `parseJsonConfigFileContent` | `api.readConfigFile` / `api.parseJsonConfigFileContent` |
+| `ts.sys`                                           | not needed: the API host owns the filesystem            |
+| `program.getSyntacticDiagnostics(sourceFile)`      | `program.getSyntacticDiagnostics(fileName)`             |
+| `ts.flattenDiagnosticMessageText`                  | `flattenDiagnosticMessage(diagnostic, " ")`             |
+| `ts.forEachChild`                                  | `node.forEachChild`                                     |
+| `ts.getModifiers`                                  | `node.modifiers`                                        |
+| `ts.SymbolFlags`                                   | `SymbolFlags` from `typescript7/sync`                   |
+| `symbol.declarations[i]` (node)                    | `symbol.declarations[i].resolve(project?)`              |
+
+### TSAPI-02 / TSAPI-03 evidence (2026-12-19) — migrated with identical results
+
+Files: `scripts/policy.ts`, `scripts/tenant-scope.ts`, `package.json` (the
+`typescript7` alias moves from `~7.0.2` to `~7.1.2`), `package-lock.json`.
+`typescript` stays at `~6.0.3` for `typescript-eslint`; both packages coexist
+(`node_modules/typescript` 6.0.3, `node_modules/typescript7` 7.1.2).
+
+- `policy.ts`: one API per stealth scan; comment stripping uses
+  `api.createSourceFile` + `ast.get*CommentRanges` + `node.forEachChild`.
+- `tenant-scope.ts`: `withCompilerSession` opens one snapshot and always
+  disposes it (the inventory surfaces config/session failures as issues, as
+  before); `collectExportPaths` resolves declaration handles and reads the
+  checker from the project; every `forEachChild` is node-level.
+- Equivalence (same commands before and after, recorded in
+  `.spikes/ts71/baseline/`):
+  - `npm run policy` → `policy: PASS (6 checks, 0 findings)` (identical).
+  - `npm run tenant-scope` → `tenant-scope: PASS (218 exports, 37 HTTP routes, 3 MCP tools, 14 CLI commands)` (identical).
+  - Planted violations (a stealth reference in `packages/storage`, a new
+    unclassified tenant export): identical findings before and after
+    (`[noStealthPatterns] packages/storage/src/index.ts:108`, `unclassified exports entry storage.spikeTenantExport`).
+  - `npx vitest run scripts/test/tenant-scope.test.ts` → 2 passed.
+  - `npm run typecheck` (the repo's TS 7.1 binary) → clean.
+
 ## Blockers and decisions
 
 - **TS7-02 is upstream-blocked**, verified 2026-12-19: `typescript-eslint`
