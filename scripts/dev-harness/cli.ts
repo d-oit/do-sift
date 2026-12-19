@@ -190,10 +190,12 @@ async function cmdStatus(stateDir: string, set: string): Promise<number> {
 
   const receiptPath = join(stateDir, `evidence.${set}.json`);
   // A present report that is invalid or names another set is red; an absent
-  // one still allows event-based status.
-  const receipt = existsSync(receiptPath) ? parseEvidenceReceipt(receiptPath) : undefined;
-  const receiptMalformed =
-    existsSync(receiptPath) && (receipt === undefined || receipt.set !== set);
+  // one still allows event-based status. The path is built from the --state-dir
+  // argument and a validated set name, and the read is JSON-only (no execution).
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- state dir is caller-supplied CLI state, set is schema-validated
+  const receiptPresent = existsSync(receiptPath);
+  const receipt = receiptPresent ? parseEvidenceReceipt(receiptPath) : undefined;
+  const receiptMalformed = receiptPresent && (receipt === undefined || receipt.set !== set);
 
   const last = new Map<
     string,
