@@ -113,20 +113,21 @@ function withCompiler<T>(use: (api: API) => T): T {
   }
 }
 
+function collectComments(node: ast.Node, source: string, comments: Map<number, number>): void {
+  for (const range of ast.getLeadingCommentRanges(source, node.pos) ?? []) {
+    comments.set(range.pos, range.end);
+  }
+  for (const range of ast.getTrailingCommentRanges(source, node.end) ?? []) {
+    comments.set(range.pos, range.end);
+  }
+  node.forEachChild((child) => collectComments(child, source, comments));
+}
+
 function stripComments(api: API, fileName: string, source: string): string {
   const lease = api.createSourceFile(fileName, source);
   try {
     const comments = new Map<number, number>();
-    function collectComments(node: ast.Node): void {
-      for (const range of ast.getLeadingCommentRanges(source, node.pos) ?? []) {
-        comments.set(range.pos, range.end);
-      }
-      for (const range of ast.getTrailingCommentRanges(source, node.end) ?? []) {
-        comments.set(range.pos, range.end);
-      }
-      node.forEachChild(collectComments);
-    }
-    collectComments(lease.sourceFile);
+    collectComments(lease.sourceFile, source, comments);
 
     const orderedComments = [...comments].sort(([startA], [startB]) => startA - startB);
     let stripped = "";
