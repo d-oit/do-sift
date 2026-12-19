@@ -119,8 +119,9 @@ export function assertGuardrailsIntegrity(input: unknown): GuardrailsPolicy {
   // A candidate may restrict further, reorder, or narrow allows, but it may
   // never drop an action the shipped policy prohibits. Absent categories are
   // already reported above (INV-004 or the credential-entry check).
+  const candidateByCategory = new Map(Object.entries(policy.prohibited));
   for (const [category, actions] of Object.entries(SHIPPED_PROHIBITED)) {
-    const candidate = policy.prohibited[category];
+    const candidate = candidateByCategory.get(category);
     if (candidate === undefined) continue;
     for (const action of actions) {
       if (candidate.includes(action)) continue;

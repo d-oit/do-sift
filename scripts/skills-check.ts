@@ -26,7 +26,7 @@ const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as {
 };
 const scripts = new Set(Object.keys(pkg.scripts ?? {}));
 
-const FRONTMATTER_KEY = /^([A-Za-z][A-Za-z0-9_-]*):(.*)$/u;
+const FRONTMATTER_KEY = /^[A-Za-z][A-Za-z0-9_-]*:/u;
 
 /** YAML constructs the documented simple subset does not accept unquoted. */
 const UNSUPPORTED_VALUE_PREFIXES = ["[", "{", "|", ">"] as const;
@@ -47,13 +47,13 @@ function parseFrontmatterScalars(
   for (const line of fm.split(/\r?\n/u)) {
     const trimmed = line.trim();
     if (trimmed.length === 0 || trimmed.startsWith("#")) continue;
-    const match = FRONTMATTER_KEY.exec(line);
-    if (match === null) {
+    if (!FRONTMATTER_KEY.test(line)) {
       errors.push(`${skill}: unsupported frontmatter scalar`);
       continue;
     }
-    const key = match[1] ?? "";
-    const raw = (match[2] ?? "").replace(/^[ \t]+/u, "");
+    const colon = line.indexOf(":");
+    const key = line.slice(0, colon);
+    const raw = line.slice(colon + 1).replace(/^[ \t]+/u, "");
     if (values.has(key) || unsupported.has(key)) {
       errors.push(`${skill}: duplicate frontmatter key ${key}`);
       continue;
