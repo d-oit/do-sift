@@ -114,10 +114,13 @@ Files: `scripts/policy.ts`, `scripts/tenant-scope.ts`, `package.json` (the
 
 ## Blockers and decisions
 
-- **TS7-02 is upstream-blocked**, verified 2026-12-19: `typescript-eslint`
-  8.76.0 → `typescript >=4.8.4 <6.1.0`; issue
-  `typescript-eslint/typescript-eslint#10940`. Re-check the peer range before
-  starting; never install with `--force`/`--legacy-peer-deps` to get past it.
+- **TS7-02 is upstream-blocked**, verified 2026-12-19 and re-checked the same
+  day after #306 merged: `typescript-eslint` latest 8.76.0 →
+  `typescript >=4.8.4 <6.1.0`; canary 8.76.1-alpha.21 the same; installed
+  8.75.0 the same; issue `typescript-eslint/typescript-eslint#10940` still
+  open. The canary's peer range is the earliest unblock signal. Re-check
+  before starting; never install with `--force`/`--legacy-peer-deps` to get
+  past it.
 - **Decision needed (owner):** whether to keep the alias until lint supports
   TS 7 (recommended: yes, it is already the working state) or to adopt a
   peer-range override once TSAPI work lands. An override hides a real
