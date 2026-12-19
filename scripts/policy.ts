@@ -120,7 +120,9 @@ function collectComments(node: ast.Node, source: string, comments: Map<number, n
   for (const range of ast.getTrailingCommentRanges(source, node.end) ?? []) {
     comments.set(range.pos, range.end);
   }
-  node.forEachChild((child) => collectComments(child, source, comments));
+  node.forEachChild((child) => {
+    collectComments(child, source, comments);
+  });
 }
 
 function stripComments(api: API, fileName: string, source: string): string {
