@@ -4,6 +4,7 @@
  * invalidation, and fingerprint-stamped events round-tripping through the store.
  */
 import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -277,8 +278,10 @@ describe("computeSetFingerprint", () => {
 describe("parseEvidenceReceipt", () => {
   it("returns undefined for missing, corrupt, or unknown schema version files", async () => {
     const dir = await makeDir();
-    const missing = parseEvidenceReceipt(join(dir, "evidence.feedback.json"));
-    expect(missing).toBeUndefined();
+    const missingPath = join(dir, "evidence.feedback.json");
+    // Callers check presence first; a missing file surfaces as a read error.
+    expect(existsSync(missingPath)).toBe(false);
+    expect(parseEvidenceReceipt(missingPath)).toBeUndefined();
 
     await writeFile(join(dir, "evidence.feedback.json"), "NOT_JSON");
     expect(parseEvidenceReceipt(join(dir, "evidence.feedback.json"))).toBeUndefined();

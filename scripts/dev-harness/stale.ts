@@ -15,7 +15,7 @@
  */
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { SENSOR_DEFS, sensorNamesForSet, resolveSensor, type SensorDef } from "./sensors.js";
 import { EvidenceReport, type SensorStatus } from "./schemas.js";
@@ -389,11 +389,11 @@ export function computeSetFingerprint(
 }
 
 /**
- * Validate an EvidenceReport file if present.
- * Returns EvidenceReport or undefined if missing/invalid/unknown version.
+ * Parse an existing receipt file (callers check presence first) and validate
+ * it. Returns the report, or undefined if it is unreadable, invalid or of an
+ * unknown schema version.
  */
 export function parseEvidenceReceipt(filePath: string): EvidenceReport | undefined {
-  if (!existsSync(filePath)) return undefined;
   try {
     const raw = readFileSync(filePath, "utf8");
     const json = JSON.parse(raw);
