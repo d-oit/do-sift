@@ -1,6 +1,6 @@
 # Plan 118 — Product and workflow improvements (prioritized slices)
 
-Status: in progress
+Status: done
 
 One row per slice, each an independently verifiable vertical slice. Method:
 `vertical-event-slice` (`plans/methods.json`). Owner: one agent, sequential

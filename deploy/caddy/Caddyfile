@@ -50,9 +50,11 @@
 		respond 403
 	}
 
-	# Owner-only routes. Presence of a bearer header is checked here; the app
-	# still verifies the token itself.
-	@api path /api/research /api/answer /metrics
+	# Owner-only routes: every /api/* route (research, answer, evidence,
+	# answers, collections, compare, reports, membership) plus the workspace
+	# console and /metrics. Presence of a bearer header is checked here; the
+	# app still verifies the token itself.
+	@api path /api/* /workspaces /metrics
 	handle @api {
 		@noauth not header Authorization "Bearer *"
 		respond @noauth 401

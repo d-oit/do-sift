@@ -340,3 +340,31 @@ evidence.
   no auth on `/api/research` → 401; live Logto token → 200; `/healthz` → 200;
   `/api/../healthz` → 404; HTTP → HTTPS 308; zero error-level Caddy log lines.
 - **Still open:** public-IP 403 check and real public TLS (need a public domain).
+- **Re-smoke (2026-12-19, agent, Node 26 + Caddy v2.11.9 built with xcaddy):** the
+  profile was re-run against the current app (`deploy/caddy/Caddyfile`, Caddy on
+  ports 18443/18081 only to avoid the privileged bind; `skip_install_trust` so
+  the local CA install is not interactive). `caddy validate` → valid. With the
+  app on `127.0.0.1:8080` (fixture search, dev owner, loopback bypass):
+  `/readyz` and `/healthz` via proxy → 200; unauthenticated `/api/research` and
+  `/metrics` → 401 at the edge, while the same request straight to the app →
+  200 (the loopback bypass; the edge is the only auth layer, and forged
+  `X-Forwarded-For` does not change that because the app reads the socket
+  address); `Authorization: Bearer test` with the dev bypass → 401 from the app
+  (the verifier rejects the fake token), no token → authorized by the bypass;
+  9 KiB body → 413 at the edge; HTTP → HTTPS → 308; `/api/../healthz`,
+  `/%2e%2e/healthz`, `/api%5cresearch`, `//api/research`, `/internal/x` →
+  404 with `--path-as-is`; `nosniff` set and no `Server` header; a 35-request
+  burst → 24 app responses + 11 × 429 from the edge; no error-level Caddy lines
+  during the run (the only errors were 502s from an intentional upstream stop).
+  **Found and fixed:** `/workspaces`, `/api/evidence`, `/api/answers`,
+  `/api/collections`, `/api/compare`, `/api/reports/export` and the membership
+  admin routes were not in the edge's owner-route matcher (only
+  `/api/research`, `/api/answer`, `/metrics`), so they fell through to the
+  final 404 there while the app served them. The matcher is now
+  `@api path /api/* /workspaces /metrics`; re-smoked, all ten surfaces return
+  401 without a bearer header, `/` and `/readyz` stay public (200), the raw
+  traversal path is still 404, an oversize body is still 413, and Caddy logged
+  zero error lines. `scripts/test/proxy-profile.test.ts` pins the matcher's
+  coverage (owner surfaces in, public ones out) instead of the old route list.
+  **Not verified:** the public-IP 403 and real public TLS (still need a public
+  domain).

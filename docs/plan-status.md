@@ -6,7 +6,7 @@ Every numbered plan with the status line it declares. Newest first.
 
 | Plan                                                       | Status                                         | Title                                                                                            |
 | ---------------------------------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| [118](../plans/118-product-and-workflow.md)                | in progress                                    | Plan 118 — Product and workflow improvements (prioritized slices)                                |
+| [118](../plans/118-product-and-workflow.md)                | done                                           | Plan 118 — Product and workflow improvements (prioritized slices)                                |
 | [117](../plans/117-research-fetch-budget-accounting.md)    | done                                           | Plan 117 — Research fetch budget accounting                                                      |
 | [116](../plans/116-budget-exhaustion-result.md)            | done                                           | Plan 116 — Budget exhaustion results                                                             |
 | [115](../plans/115-daily-budget-caps-entrypoint.md)        | done                                           | Plan 115 — Daily budget caps in the server entrypoint                                            |
