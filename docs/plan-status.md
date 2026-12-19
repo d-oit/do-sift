@@ -6,6 +6,7 @@ Every numbered plan with the status line it declares. Newest first.
 
 | Plan                                                       | Status                                         | Title                                                                                            |
 | ---------------------------------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| [119](../plans/119-typescript7-api-and-bump.md)            | proposed                                       | Plan 119 — TypeScript 7.1 API adoption and the dependency bump (plan 104 TS7-01 follow-up)       |
 | [118](../plans/118-product-and-workflow.md)                | done                                           | Plan 118 — Product and workflow improvements (prioritized slices)                                |
 | [117](../plans/117-research-fetch-budget-accounting.md)    | done                                           | Plan 117 — Research fetch budget accounting                                                      |
 | [116](../plans/116-budget-exhaustion-result.md)            | done                                           | Plan 116 — Budget exhaustion results                                                             |
