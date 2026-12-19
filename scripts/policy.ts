@@ -5,7 +5,8 @@
  */
 import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
 import { extname, join, relative, sep } from "node:path";
-import * as ts from "typescript";
+import * as ast from "typescript7/ast";
+import { API } from "typescript7/sync";
 
 const ROOT = process.cwd();
 const findings: string[] = [];
@@ -98,29 +99,50 @@ function checkNoPython(): void {
   }
 }
 
-function stripComments(fileName: string, source: string): string {
-  const sourceFile = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true);
-  const comments = new Map<number, number>();
-  function collectComments(node: ts.Node): void {
-    for (const range of ts.getLeadingCommentRanges(source, node.pos) ?? []) {
-      comments.set(range.pos, range.end);
-    }
-    for (const range of ts.getTrailingCommentRanges(source, node.end) ?? []) {
-      comments.set(range.pos, range.end);
-    }
-    ts.forEachChild(node, collectComments);
+/**
+ * TS 7.1 API host (plan 119). The API talks to the compiler process; every
+ * source file, symbol and node it hands out is owned by a snapshot, so
+ * `withCompiler` creates one per call and always disposes it.
+ */
+function withCompiler<T>(use: (api: API) => T): T {
+  const api = new API();
+  try {
+    return use(api);
+  } finally {
+    api.close();
   }
-  collectComments(sourceFile);
+}
 
-  const orderedComments = [...comments].sort(([startA], [startB]) => startA - startB);
-  let stripped = "";
-  let cursor = 0;
-  for (const [start, end] of orderedComments) {
-    stripped += source.slice(cursor, start);
-    stripped += source.slice(start, end).replace(/[^\r\n]/gu, " ");
-    cursor = end;
+function collectComments(node: ast.Node, source: string, comments: Map<number, number>): void {
+  for (const range of ast.getLeadingCommentRanges(source, node.pos) ?? []) {
+    comments.set(range.pos, range.end);
   }
-  return stripped + source.slice(cursor);
+  for (const range of ast.getTrailingCommentRanges(source, node.end) ?? []) {
+    comments.set(range.pos, range.end);
+  }
+  node.forEachChild((child) => {
+    collectComments(child, source, comments);
+  });
+}
+
+function stripComments(api: API, fileName: string, source: string): string {
+  const lease = api.createSourceFile(fileName, source);
+  try {
+    const comments = new Map<number, number>();
+    collectComments(lease.sourceFile, source, comments);
+
+    const orderedComments = [...comments].sort(([startA], [startB]) => startA - startB);
+    let stripped = "";
+    let cursor = 0;
+    for (const [start, end] of orderedComments) {
+      stripped += source.slice(cursor, start);
+      stripped += source.slice(start, end).replace(/[^\r\n]/gu, " ");
+      cursor = end;
+    }
+    return stripped + source.slice(cursor);
+  } finally {
+    lease.dispose();
+  }
 }
 
 // ---- check: noStealthPatterns (INV-004) -----------------------------------
@@ -141,15 +163,17 @@ function checkNoStealthPatterns(): void {
       !f.includes(`${sep}test${sep}`) &&
       !f.includes(`${sep}tests${sep}`),
   );
-  for (const f of harnessFiles) {
-    // eslint-disable-next-line security/detect-non-literal-fs-filename -- the walker emits only non-symlink files beneath repository roots
-    const lines = stripComments(f, readFileSync(f, "utf8")).split(/\r?\n/u);
-    lines.forEach((line, i) => {
-      for (const [re, label] of patterns) {
-        if (re.test(line)) addFinding("noStealthPatterns", `${rel(f)}:${i + 1} ${label}`);
-      }
-    });
-  }
+  withCompiler((api) => {
+    for (const f of harnessFiles) {
+      // eslint-disable-next-line security/detect-non-literal-fs-filename -- the walker emits only non-symlink files beneath repository roots
+      const lines = stripComments(api, f, readFileSync(f, "utf8")).split(/\r?\n/u);
+      lines.forEach((line, i) => {
+        for (const [re, label] of patterns) {
+          if (re.test(line)) addFinding("noStealthPatterns", `${rel(f)}:${i + 1} ${label}`);
+        }
+      });
+    }
+  });
 }
 
 // ---- check: noSecretLikeFiles (INV-005) ------------------------------------
