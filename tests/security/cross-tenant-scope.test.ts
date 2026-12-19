@@ -266,6 +266,50 @@ describe("the CLI data surface is tenant-scoped", () => {
     ).toBe(0);
     expect(list.stdout.join("\n")).not.toContain(requestId);
 
+    // JSON with the question un-redacted still cannot cross the tenant scope.
+    const jsonOther = deps();
+    expect(
+      await runCli(
+        [
+          "research",
+          "list",
+          "--owner",
+          GLOBEX_OWNER,
+          "--tenant",
+          "acme",
+          "--show-question",
+          "--format",
+          "json",
+        ],
+        jsonOther.deps,
+      ),
+    ).toBe(0);
+    expect(jsonOther.stdout).toEqual(['{"schemaVersion":1,"runs":[]}']);
+
+    const jsonOwn = deps();
+    expect(
+      await runCli(
+        [
+          "research",
+          "list",
+          "--owner",
+          GLOBEX_OWNER,
+          "--tenant",
+          "globex",
+          "--show-question",
+          "--format",
+          "json",
+        ],
+        jsonOwn.deps,
+      ),
+    ).toBe(0);
+    const ownEnvelope = JSON.parse(jsonOwn.stdout[0] ?? "") as {
+      runs: Array<{ id: string; question: string }>;
+    };
+    expect(ownEnvelope.runs).toHaveLength(1);
+    expect(ownEnvelope.runs[0]?.id).toBe(requestId);
+    expect(ownEnvelope.runs[0]?.question).toBe(QUESTION);
+
     const show = deps();
     expect(
       await runCli(

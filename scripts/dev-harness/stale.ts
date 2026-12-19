@@ -159,11 +159,14 @@ export function isSensorInput(sensorName: string, relPath: string): boolean {
       );
     }
     case "guardrails": {
-      // The Rego sync gate: its CLI + pure comparison, the policy JSON, and the export.
+      // The Rego sync gate plus the TypeScript policy floor: its CLI + pure
+      // comparison, the policy source it validates, and the export.
       return (
         norm === "scripts/guardrails-check.ts" ||
         norm.startsWith("scripts/guardrails/") ||
         norm === "packages/contracts/src/guardrails.json" ||
+        norm === "packages/contracts/src/guardrails.ts" ||
+        norm === "packages/contracts/src/sitepolicy.ts" ||
         norm === "policies/guardrails.rego" ||
         norm === "package.json"
       );
@@ -196,6 +199,9 @@ export function isSensorInput(sensorName: string, relPath: string): boolean {
         norm === "vitest.config.ts" ||
         norm === "package.json" ||
         norm === "package-lock.json" ||
+        // harness-config.test.ts parses this file, so a TOML-only edit must
+        // invalidate the sets that run the tests sensor.
+        norm === "do-harness.toml" ||
         norm.startsWith(".github/workflows/")
       ) {
         return true;

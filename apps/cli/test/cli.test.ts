@@ -1284,6 +1284,192 @@ describe("do-sift CLI (#67)", () => {
       expect(text).not.toContain("req3");
     });
 
+    it("emits research list as deterministic redacted JSON in table column order", async () => {
+      const args = [
+        "research",
+        "list",
+        "--owner",
+        "alice",
+        "--format",
+        "json",
+        "--since",
+        "2026-10-02",
+        "--until",
+        "2026-10-02",
+      ];
+      expect(await runCli(args, deps())).toBe(0);
+      expect(stdout).toHaveLength(1);
+      const first = stdout[0] ?? "";
+      const parsed = JSON.parse(first) as {
+        schemaVersion: number;
+        runs: Array<Record<string, unknown>>;
+      };
+      expect(parsed.schemaVersion).toBe(1);
+      expect(parsed.runs).toEqual([
+        {
+          id: "req1",
+          status: "completed",
+          created_at: "2026-10-02T10:00:00Z",
+          completed_at: "2026-10-02T10:00:05Z",
+          documents_stored: 1,
+          passages_stored: 1,
+          fetches: 2,
+          search_calls: 1,
+          question: "[REDACTED]",
+        },
+      ]);
+      expect(first).not.toContain("req4");
+      expect(first).not.toContain("Secret raw text content");
+      expect(first).not.toContain("Alpha excerpt text");
+
+      stdout = [];
+      expect(await runCli(args, deps())).toBe(0);
+      expect(stdout[0]).toBe(first); // byte-for-byte repeatable
+    });
+
+    it("round-trips a question containing quotes, tabs and a newline with --show-question", async () => {
+      const question = 'He said "hi"\tthen\nleft';
+      await client.execute({
+        sql: `INSERT INTO requests (id, owner_id, mode, question, status, created_at, completed_at)
+              VALUES ('req-quoted','alice','search',?,'completed','2026-10-06T00:00:00Z','2026-10-06T00:00:01Z')`,
+        args: [question],
+      });
+      expect(
+        await runCli(
+          [
+            "research",
+            "list",
+            "--owner",
+            "alice",
+            "--show-question",
+            "--format",
+            "json",
+            "--since",
+            "2026-10-06",
+            "--until",
+            "2026-10-06",
+          ],
+          deps(),
+        ),
+      ).toBe(0);
+      const parsed = JSON.parse(stdout[0] ?? "") as { runs: Array<{ question: string }> };
+      expect(parsed.runs).toHaveLength(1);
+      expect(parsed.runs[0]?.question).toBe(question);
+    });
+
+    it("orders mixed timestamp precisions by instant and applies one limit", async () => {
+      for (const [id, at] of [
+        ["req-zero", "2026-10-02T10:00:00.000Z"],
+        ["req-next-ms", "2026-10-02T10:00:00.001Z"],
+      ] as const) {
+        await client.execute({
+          sql: `INSERT INTO requests (id, owner_id, mode, question, status, created_at, completed_at)
+                VALUES (?, 'alice', 'search', 'q', 'completed', ?, ?)`,
+          args: [id, at, at],
+        });
+      }
+      const base = [
+        "research",
+        "list",
+        "--owner",
+        "alice",
+        "--since",
+        "2026-10-02T10:00:00Z",
+        "--until",
+        "2026-10-02T10:00:00.999Z",
+      ];
+      expect(await runCli([...base, "--format", "json"], deps())).toBe(0);
+      const listed = JSON.parse(stdout[0] ?? "") as { runs: Array<{ id: string }> };
+      const ids = listed.runs.map((r) => r.id);
+      expect(ids).toEqual(["req-next-ms", "req1", "req-zero"]);
+
+      stdout = [];
+      expect(await runCli(base, deps())).toBe(0);
+      expect(stdout.slice(1).map((line) => line.split("\t")[0])).toEqual(ids);
+
+      stdout = [];
+      expect(await runCli([...base, "--limit", "1", "--format", "json"], deps())).toBe(0);
+      const limitedEnvelope = JSON.parse(stdout[0] ?? "") as { runs: Array<{ id: string }> };
+      expect(limitedEnvelope.runs.map((r) => r.id)).toEqual(["req-next-ms"]);
+    });
+
+    it("keeps the degraded filter but the failed run's displayed status", async () => {
+      expect(
+        await runCli(
+          ["research", "list", "--owner", "alice", "--status", "degraded", "--format", "json"],
+          deps(),
+        ),
+      ).toBe(0);
+      const degraded = JSON.parse(stdout[0] ?? "") as {
+        runs: Array<{ id: string; status: string; completed_at: string | null }>;
+      };
+      expect(degraded.runs.map((r) => [r.id, r.status])).toEqual([
+        ["req3", "degraded"],
+        ["req2", "failed"],
+      ]);
+    });
+
+    it("emits an empty envelope and defaults to the table", async () => {
+      expect(
+        await runCli(
+          ["research", "list", "--owner", "alice", "--since", "2030-01-01", "--format", "json"],
+          deps(),
+        ),
+      ).toBe(0);
+      expect(stdout).toEqual(['{"schemaVersion":1,"runs":[]}']);
+
+      stdout = [];
+      expect(await runCli(["research", "list", "--owner", "alice"], deps())).toBe(0);
+      const fromDefault = stdout;
+      stdout = [];
+      expect(
+        await runCli(["research", "list", "--owner", "alice", "--format", "table"], deps()),
+      ).toBe(0);
+      expect(stdout[0]).toBe(
+        "id\tstatus\tcreated_at\tcompleted_at\tdocuments_stored\tpassages_stored\tfetches\tsearch_calls\tquestion",
+      );
+      expect(stdout).toEqual(fromDefault);
+    });
+
+    it("shows a pending run with a null completion in JSON", async () => {
+      await client.execute(
+        `INSERT INTO requests (id, owner_id, mode, question, status, created_at)
+         VALUES ('req-pending','alice','search','Waiting?','pending','2026-10-07T00:00:00Z')`,
+      );
+      expect(
+        await runCli(
+          ["research", "list", "--owner", "alice", "--status", "pending", "--format", "json"],
+          deps(),
+        ),
+      ).toBe(0);
+      const pending = JSON.parse(stdout[0] ?? "") as { runs: Array<Record<string, unknown>> };
+      expect(pending.runs[0]).toMatchObject({ id: "req-pending", completed_at: null });
+    });
+
+    it("rejects an invalid --format before querying", async () => {
+      const executeSpy = vi.spyOn(client, "execute");
+      executeSpy.mockClear();
+      expect(
+        await runCli(["research", "list", "--owner", "alice", "--format", "yaml"], deps()),
+      ).toBe(2);
+      expect(stderr.join("\n")).toContain("--format must be table or json");
+      expect(executeSpy).not.toHaveBeenCalled();
+      executeSpy.mockRestore();
+    });
+
+    it("rejects impossible usage days and accepts a leap day", async () => {
+      for (const day of ["2026-02-29", "2026-13-01", "2026-10-02T10:00:00Z"]) {
+        expect(await runCli(["usage", "show", "--owner", "alice", "--day", day], deps()), day).toBe(
+          2,
+        );
+        expect(stderr.join("\n")).toContain("--day must be YYYY-MM-DD");
+        stderr = [];
+      }
+      expect(
+        await runCli(["usage", "show", "--owner", "alice", "--day", "2028-02-29"], deps()),
+      ).toBe(0);
+    });
+
     it("shows detailed research run receipt without exposing raw text or passages", async () => {
       expect(
         await runCli(["research", "show", "--owner", "alice", "--request", "req1"], deps()),

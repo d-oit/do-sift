@@ -4,14 +4,18 @@
  * fails for exactly the drift it names. Pure: runs the same on Windows, Linux,
  * macOS, and WSL2.
  */
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { GuardrailsPolicy } from "@do-sift/contracts";
 import { checkGuardrailsSync } from "../sync.js";
 
 const ROOT = process.cwd();
 const REGO = readFileSync(join(ROOT, "policies", "guardrails.rego"), "utf8");
+const CHECK_SCRIPT = join(ROOT, "scripts", "guardrails-check.ts");
+const TSX_CLI = join(ROOT, "node_modules", "tsx", "dist", "cli.mjs");
 
 function loadPolicy(): GuardrailsPolicy {
   const path = join(ROOT, "packages", "contracts", "src", "guardrails.json");
@@ -128,5 +132,56 @@ describe("checkGuardrailsSync", () => {
     policy.capabilities.computer.consentRequired = false;
     const rego = regoWith(['consent_required := {"computer"}', "consent_required := set()"]);
     expect(checkGuardrailsSync(policy, rego)).toEqual([]);
+  });
+});
+
+describe("guardrails-check CLI (TypeScript floor)", () => {
+  const roots: string[] = [];
+  afterEach(() => {
+    for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+  });
+
+  function writeCheckout(policyJson: string, rego: string): string {
+    const root = mkdtempSync(join(tmpdir(), "do-sift-guardrails-check-"));
+    roots.push(root);
+    mkdirSync(join(root, "packages", "contracts", "src"), { recursive: true });
+    mkdirSync(join(root, "policies"), { recursive: true });
+    writeFileSync(join(root, "packages", "contracts", "src", "guardrails.json"), policyJson);
+    writeFileSync(join(root, "policies", "guardrails.rego"), rego);
+    return root;
+  }
+
+  function runCheck(root: string): { status: number | null; output: string } {
+    const result = spawnSync(process.execPath, [TSX_CLI, CHECK_SCRIPT], {
+      cwd: root,
+      encoding: "utf8",
+      timeout: 30_000,
+    });
+    return {
+      status: result.status,
+      output: [result.stdout, result.stderr, result.error?.message].filter(Boolean).join(""),
+    };
+  }
+
+  it("passes for the shipped policy and Rego pair", () => {
+    const shipped = readFileSync(
+      join(ROOT, "packages", "contracts", "src", "guardrails.json"),
+      "utf8",
+    );
+    const result = runCheck(writeCheckout(shipped, REGO));
+    expect(result.status, result.output).toBe(0);
+    expect(result.output).toContain("PASS");
+  });
+
+  it("fails when parity holds but the browser scope lost navigate (INV-007)", () => {
+    const policy = loadPolicy();
+    policy.capabilities.browser.siteScopedActions = [];
+    const rego = regoWith(["site_scoped_actions := {", "site_scoped_actions := set()\n#"]);
+    // parity alone passes: the JSON and the Rego agree on the empty set
+    expect(checkGuardrailsSync(policy, rego)).toEqual([]);
+    const result = runCheck(writeCheckout(JSON.stringify(policy), rego));
+    expect(result.status, result.output).toBe(1);
+    expect(result.output).toContain("INV-007");
+    expect(result.output).toContain("siteScopedActions must include navigate");
   });
 });

@@ -1,6 +1,8 @@
 # Plan 005 — BRW browser harness; 006 — CMP computer harness; 007 — later
 
-## 005 BRW — browser harness (proposed)
+Status: mixed — BRW/CMP implemented; later work open
+
+## 005 BRW — browser harness
 
 Playwright-based, human-paced, policy-gated. See ADR 0005 for the hard
 boundaries (no stealth, no CAPTCHA bypass, bot-prohibiting sites default-deny).
@@ -15,7 +17,7 @@ boundaries (no stealth, no CAPTCHA bypass, bot-prohibiting sites default-deny).
 
 Exit: deny enforcement provable; no stealth code exists; own-site tests green.
 
-## 006 CMP — computer harness (proposed)
+## 006 CMP — computer harness
 
 Local desktop automation via OS accessibility APIs.
 

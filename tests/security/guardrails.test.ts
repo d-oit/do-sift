@@ -200,6 +200,60 @@ describe("guardrails policy floor", () => {
     ).toThrow();
     expect(() => assertGuardrailsIntegrity({ ...SHIPPED_GUARDRAILS, extraRule: true })).toThrow();
   });
+
+  it("rejects a browser scope that no longer covers navigate (INV-007)", () => {
+    const browser = SHIPPED_GUARDRAILS.capabilities.browser;
+    const withScope = (patch: Record<string, unknown>): unknown =>
+      mutate({
+        capabilities: { ...SHIPPED_GUARDRAILS.capabilities, browser: { ...browser, ...patch } },
+      });
+
+    // omitted entirely: the schema default is [] and must still fail the floor
+    expect(() => assertGuardrailsIntegrity(withScope({ siteScopedActions: undefined }))).toThrow(
+      /siteScopedActions must include navigate \(INV-007\)/u,
+    );
+    expect(() => assertGuardrailsIntegrity(withScope({ siteScopedActions: [] }))).toThrow(
+      /siteScopedActions must include navigate \(INV-007\)/u,
+    );
+    expect(() => assertGuardrailsIntegrity(withScope({ siteScopedActions: ["click"] }))).toThrow(
+      /siteScopedActions must include navigate \(INV-007\)/u,
+    );
+    // a wider scope is allowed
+    expect(() =>
+      assertGuardrailsIntegrity(withScope({ siteScopedActions: ["click", "navigate"] })),
+    ).not.toThrow();
+  });
+
+  it("rejects a policy that drops a shipped prohibited action", () => {
+    const prohibited = SHIPPED_GUARDRAILS.prohibited;
+    expect(() =>
+      assertGuardrailsIntegrity(mutate({ prohibited: { ...prohibited, "credential-entry": [] } })),
+    ).toThrow(/credential-entry/u);
+    expect(() =>
+      assertGuardrailsIntegrity(
+        mutate({ prohibited: { ...prohibited, "credential-entry": ["paste-credential"] } }),
+      ),
+    ).toThrow(/prohibited\.credential-entry must include type-credential \(ADR 0005\)/u);
+    // a nonempty stealth category that lost one shipped action
+    expect(() =>
+      assertGuardrailsIntegrity(
+        mutate({
+          prohibited: {
+            ...prohibited,
+            stealth: prohibited.stealth.filter((a) => a !== "webdriver-masking"),
+          },
+        }),
+      ),
+    ).toThrow(/prohibited\.stealth must retain webdriver-masking/u);
+    // additional restrictions are allowed
+    expect(() =>
+      assertGuardrailsIntegrity(
+        mutate({
+          prohibited: { ...prohibited, captcha: [...prohibited.captcha, "captcha-farm"] },
+        }),
+      ),
+    ).not.toThrow();
+  });
 });
 
 describe("kernel consults the policy engine (issue #124)", () => {
@@ -232,6 +286,19 @@ describe("kernel consults the policy engine (issue #124)", () => {
           guardrails: { ...SHIPPED_GUARDRAILS, siteAccess: { defaultDenySites: ["example.com"] } },
         }),
     ).toThrow(/weakened/u);
+    const browser = SHIPPED_GUARDRAILS.capabilities.browser;
+    expect(
+      () =>
+        new Kernel("local", {
+          guardrails: {
+            ...SHIPPED_GUARDRAILS,
+            capabilities: {
+              ...SHIPPED_GUARDRAILS.capabilities,
+              browser: { ...browser, siteScopedActions: [] },
+            },
+          },
+        }),
+    ).toThrow(/siteScopedActions must include navigate/u);
   });
 
   it("injects a policy-bound engine and denies LinkedIn / prohibited actions", async () => {
@@ -251,6 +318,32 @@ describe("kernel consults the policy engine (issue #124)", () => {
     expect(() =>
       injected?.assertAllowed({ capability: "browser", action: "captcha-bypass" }),
     ).toThrow(GuardrailError);
+  });
+
+  it("still consults the site gate for an additional deny site", async () => {
+    const browser = fixture("guardrails-extra-site-fixture", ["browser"]);
+    const kernel = new Kernel("local", {
+      guardrails: {
+        ...SHIPPED_GUARDRAILS,
+        siteAccess: {
+          defaultDenySites: [...SHIPPED_GUARDRAILS.siteAccess.defaultDenySites, "example.com"],
+        },
+      },
+    });
+    kernel.register(browser.manifest, browser.factory);
+    await kernel.activate("guardrails-extra-site-fixture", { grants: ["browser"] });
+
+    const injected = browser.seen.ctx?.guardrails;
+    expect(
+      injected?.check({ capability: "browser", action: "navigate", host: "docs.example.com" }),
+    ).toMatchObject({ decision: "deny", rule: "site-default-deny" });
+    expect(
+      injected?.check({ capability: "browser", action: "navigate", host: "example.org" }),
+    ).toMatchObject({ decision: "allow" });
+    expect(injected?.check({ capability: "browser", action: "navigate" })).toMatchObject({
+      decision: "deny",
+      rule: "site-access-required",
+    });
   });
 
   it("denies capabilities the plugin does not declare", async () => {

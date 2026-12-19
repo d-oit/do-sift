@@ -113,6 +113,7 @@ export async function runSignalSet(options: RunSignalSetOptions): Promise<RunSig
           actor,
           sensor: name,
           detail,
+          set: setName,
         }),
       );
       continue;
@@ -143,6 +144,7 @@ export async function runSignalSet(options: RunSignalSetOptions): Promise<RunSig
         outputTail: run.outputTail,
         ...(run.detail === undefined ? {} : { detail: run.detail }),
         ...(workspaceSha256 === undefined ? {} : { workspaceSha256 }),
+        set: setName,
       }),
     );
     if (failFast && !run.ok) break;

@@ -142,23 +142,35 @@ export const WORKSPACES_PAGE = `<!doctype html>
     setStatus("auth-status", "Token forgotten.");
   });
 
+  // The server serializes errors as { error, requestId }. Read the body once:
+  // a non-JSON, empty or non-string error keeps the plain status line, so a
+  // proxy page or token is never echoed into the status element.
+  async function responseError(response) {
+    let message = "HTTP " + response.status;
+    const text = await response.text();
+    try {
+      const data = JSON.parse(text);
+      if (data && typeof data.error === "string" && data.error.trim()) message = data.error;
+    } catch {
+      // malformed or non-JSON body: keep the status line
+    }
+    return new Error(message);
+  }
+
   async function api(path, init) {
     const headers = Object.assign({}, init && init.headers);
     const token = $("token").value.trim();
     if (token) headers.authorization = "Bearer " + token;
     if (init && init.body !== undefined) headers["content-type"] = "application/json";
     const response = await fetch(path, Object.assign({}, init, { headers }));
+    if (!response.ok) throw await responseError(response);
     const text = await response.text();
-    let data = {};
+    if (!text) return {};
     try {
-      data = text ? JSON.parse(text) : {};
+      return JSON.parse(text);
     } catch {
-      data = { message: text };
+      return { message: text };
     }
-    if (!response.ok) {
-      throw new Error((data && data.message) || "HTTP " + response.status);
-    }
-    return data;
   }
 
   async function exportReport(body, format) {
@@ -171,16 +183,7 @@ export const WORKSPACES_PAGE = `<!doctype html>
       ),
       body: JSON.stringify(body),
     });
-    if (!response.ok) {
-      const text = await response.text();
-      let message = "HTTP " + response.status;
-      try {
-        message = JSON.parse(text).message || message;
-      } catch {
-        message = text || message;
-      }
-      throw new Error(message);
-    }
+    if (!response.ok) throw await responseError(response);
     const blob = await response.blob();
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");

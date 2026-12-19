@@ -23,13 +23,15 @@ function main(): number {
 
   let pkgVersion = "";
   try {
-    pkgVersion =
-      (JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as { version?: string })
-        .version ?? "";
+    pkgVersion = (
+      JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as { version?: unknown }
+    ).version as string;
   } catch {
-    errors.push("package.json version unreadable");
+    // reported below: a missing or unparsable manifest is the same failure
   }
-  if (pkgVersion && pinned && pkgVersion !== pinned) {
+  if (typeof pkgVersion !== "string" || pkgVersion === "") {
+    errors.push("package.json version unreadable");
+  } else if (pinned && pkgVersion !== pinned) {
     errors.push(`VERSION "${pinned}" != package.json "${pkgVersion}"`);
   }
 

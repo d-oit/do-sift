@@ -99,6 +99,8 @@ describe("isSensorInput filtering", () => {
     expect(isSensorInput("guardrails", "scripts/guardrails-check.ts")).toBe(true);
     expect(isSensorInput("guardrails", "scripts/guardrails/sync.ts")).toBe(true);
     expect(isSensorInput("guardrails", "packages/contracts/src/guardrails.json")).toBe(true);
+    expect(isSensorInput("guardrails", "packages/contracts/src/guardrails.ts")).toBe(true);
+    expect(isSensorInput("guardrails", "packages/contracts/src/sitepolicy.ts")).toBe(true);
     expect(isSensorInput("guardrails", "policies/guardrails.rego")).toBe(true);
     expect(isSensorInput("guardrails", "policies\\guardrails.rego")).toBe(true); // Windows separators
     expect(isSensorInput("guardrails", "src/index.ts")).toBe(false);
@@ -235,6 +237,23 @@ describe("computeSetFingerprint", () => {
     expect(computeSetFingerprint("feedback", repo)).not.toBe(fb3);
     expect(computeSetFingerprint("verification", repo)).not.toBe(ver3);
     expect(computeSetFingerprint("release", repo)).not.toBe(rel3);
+  });
+
+  it("invalidates verification (not feedback) on a TOML-only edit", async () => {
+    const repo = await makeDir();
+    spawnSync("git", ["init"], { cwd: repo });
+    await writeFile(join(repo, "package.json"), '{\n  "name": "demo"\n}\n');
+    await writeFile(join(repo, "do-harness.toml"), 'language = "node"\n');
+    spawnSync("git", ["add", "."], { cwd: repo });
+
+    const feedback = computeSetFingerprint("feedback", repo);
+    const verification = computeSetFingerprint("verification", repo);
+    const release = computeSetFingerprint("release", repo);
+
+    await writeFile(join(repo, "do-harness.toml"), 'language = "node"\n# edited\n');
+    expect(computeSetFingerprint("feedback", repo)).toBe(feedback);
+    expect(computeSetFingerprint("verification", repo)).not.toBe(verification);
+    expect(computeSetFingerprint("release", repo)).not.toBe(release);
   });
 
   it("is not affected by writes inside .do-harness/", async () => {

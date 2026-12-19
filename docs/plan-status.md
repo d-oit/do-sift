@@ -6,6 +6,7 @@ Every numbered plan with the status line it declares. Newest first.
 
 | Plan                                                       | Status                                         | Title                                                                                            |
 | ---------------------------------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| [118](../plans/118-product-and-workflow.md)                | in progress                                    | Plan 118 — Product and workflow improvements (prioritized slices)                                |
 | [117](../plans/117-research-fetch-budget-accounting.md)    | done                                           | Plan 117 — Research fetch budget accounting                                                      |
 | [116](../plans/116-budget-exhaustion-result.md)            | done                                           | Plan 116 — Budget exhaustion results                                                             |
 | [115](../plans/115-daily-budget-caps-entrypoint.md)        | done                                           | Plan 115 — Daily budget caps in the server entrypoint                                            |
@@ -115,7 +116,7 @@ Every numbered plan with the status line it declares. Newest first.
 | [010](../plans/010-dev-signal-staleness.md)                | done                                           | Plan 010 — dev-signal staleness + verify --only/--json coverage                                  |
 | [009](../plans/009-do-harness-cli.md)                      | done                                           | Plan 009 — do-harness as workflow CLI + agent skills (restructure)                               |
 | [008](../plans/008-dev-signal-harness.md)                  | done                                           | Plan 008 — Dev signal harness (do-harness concepts, first-party port)                            |
-| [005](../plans/005-007-brw-cmp-later.md)                   | proposed                                       | Plan 005 — BRW browser harness; 006 — CMP computer harness; 007 — later                          |
+| [005](../plans/005-007-brw-cmp-later.md)                   | mixed — BRW/CMP implemented; later work open   | Plan 005 — BRW browser harness; 006 — CMP computer harness; 007 — later                          |
 | [003](../plans/003-004-src-ans.md)                         | done                                           | Plan 003 — SRC: search vertical slice; 004 — ANS: grounded answers                               |
 | [002](../plans/002-contracts-storage-security.md)          | done                                           | Plan 002 — CORE: contracts, storage, auth, budgets, safe-fetch                                   |
 | [001](../plans/001-agent-foundation.md)                    | done                                           | Plan 001 — FND: foundation and plugin kernel                                                     |

@@ -30,9 +30,9 @@ fallback, or direct-URL intake.
 6. Keep telemetry minimal and structured. Never log bearer tokens, API keys,
    raw passages, prompts, or model responses. Readiness must not expose data
    or secrets; liveness may remain constant and unauthenticated.
-7. Verify with the focused test, `npm run check:fast`, the task-scoped
-   `do-harness verify --record --set verification --task <ID>`, and
-   `npm run check`. Run `review-security` before handoff.
+7. Verify with the focused test, `npm run check:fast`, `npm run check`, and
+   the task-scoped upstream record described in `dev-signals`. Run
+   `review-security` before handoff.
 8. Record changed files, exact commands, receipts, deployment assumptions,
    rollback/backup steps, and residual risks in the plan file.
 

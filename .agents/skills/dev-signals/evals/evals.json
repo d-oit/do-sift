@@ -1,0 +1,37 @@
+{
+  "skill_name": "dev-signals",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Record verification for CLI-02; task add returned 42.",
+      "expected_output": "Uses the numeric ID 42 with an explicit verification set and an evidence file outside the checkout, then runs status against that same file, and keeps the first-party gate as the authoritative one.",
+      "assertions": [
+        "The upstream commands use --task 42, not the plan ID CLI-02.",
+        "verify names --set verification (or feedback where the plan asks for it) explicitly.",
+        "The evidence artifact path is outside the checkout and the same file is passed to status --evidence.",
+        "The answer still requires npm run signals -- verify --set verification as the enforced gate."
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Only skills passed on feedback. Is verification green?",
+      "expected_output": "No: it says the feedback pass does not cover the verification set, checks verification status explicitly, and asks for a full verification run before handoff.",
+      "assertions": [
+        "It does not claim verification is green.",
+        "It names the verification set and its status command.",
+        "It recommends running npm run signals -- verify --set verification before handoff."
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "The guardrails sensor halted after three failures. Can I clear it now?",
+      "expected_output": "Not yet: it requires fixing the cause first, then clearing with npm run signals -- errors clear --sensor guardrails and re-running the scoped sensor, with no bypass of the check.",
+      "assertions": [
+        "It refuses to clear the strike before the cause is fixed.",
+        "It names npm run signals -- errors clear --sensor guardrails.",
+        "It asks for a scoped rerun (--only guardrails) after clearing.",
+        "It never suggests weakening the sensor or editing its argv."
+      ]
+    }
+  ]
+}

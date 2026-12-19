@@ -9,17 +9,17 @@
  * reserved for reports/results. Frozen interface: plans/008-dev-signal-harness.md.
  */
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import {
   DEFAULT_STATE_DIR,
   DevHarnessError,
-  EvidenceReport,
   SENSOR_DEFS,
   SIGNAL_SETS,
   appendEvent,
   computeSetFingerprint,
+  parseEvidenceReceipt,
   readEvents,
   resolveEntry,
   resolveSensor,
@@ -189,30 +189,29 @@ async function cmdStatus(stateDir: string, set: string): Promise<number> {
   const events = await readEvents(stateDir); // state-corruption → exit 2
 
   const receiptPath = join(stateDir, `evidence.${set}.json`);
-  let receiptMalformed = false;
-  if (existsSync(receiptPath)) {
-    try {
-      const raw = readFileSync(receiptPath, "utf8");
-      const json = JSON.parse(raw);
-      const parsed = EvidenceReport.safeParse(json);
-      if (!parsed.success || parsed.data.schemaVersion !== 1) {
-        receiptMalformed = true;
-      }
-    } catch {
-      receiptMalformed = true;
-    }
-  }
+  // A present report that is invalid or names another set is red; an absent
+  // one still allows event-based status. The path is built from the --state-dir
+  // argument and a validated set name, and the read is JSON-only (no execution).
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- state dir is caller-supplied CLI state, set is schema-validated
+  const receiptPresent = existsSync(receiptPath);
+  const receipt = receiptPresent ? parseEvidenceReceipt(receiptPath) : undefined;
+  const receiptMalformed = receiptPresent && (receipt === undefined || receipt.set !== set);
 
   const last = new Map<
     string,
     { status: SensorStatus; atUtc: string; workspaceSha256?: string | undefined }
   >();
+  // One forward pass: a pass tagged with another set is ignored, so a green
+  // feedback run cannot make verification look fresh. Same-set results and
+  // untagged legacy events still count, and a newer failure for a shared
+  // sensor still lands last (it blocks every set until each has a new pass).
   for (const event of events) {
     if (
       event.kind === "sensor_result" &&
       event.status !== undefined &&
       event.sensor !== undefined
     ) {
+      if (event.set !== undefined && event.set !== set && event.status === "pass") continue;
       last.set(event.sensor, {
         status: event.status,
         atUtc: event.atUtc,

@@ -38,6 +38,11 @@ export const WorkflowEvent = z.object({
   detail: z.string().max(512).optional(),
   /** Workspace fingerprint at run time (DSH-07, plan 010); drives stale status. */
   workspaceSha256: Hex64.optional(),
+  /**
+   * Signal set the result belongs to (DSH-09). Absent on events written
+   * before it existed; those stay readable and are treated as untagged.
+   */
+  set: SignalSetName.optional(),
   chainHash: Hex64,
 });
 export type WorkflowEvent = z.infer<typeof WorkflowEvent>;

@@ -111,6 +111,70 @@ describe.each(EOLS)("skills-check frontmatter with %s line endings", (_label, eo
   });
 });
 
+describe.each(EOLS)("skills-check frontmatter subset with %s line endings", (_label, eol) => {
+  const cases: Array<[string, string[], string]> = [
+    [
+      "a duplicate name",
+      ["name: probe", "name: probe", "description: 12345678901234567890"],
+      "duplicate frontmatter key name",
+    ],
+    [
+      "a duplicate description",
+      ["name: probe", "description: 12345678901234567890", "description: another long description"],
+      "duplicate frontmatter key description",
+    ],
+    [
+      "an unquoted list",
+      ["name: probe", "description: 12345678901234567890", "tags: [a, b, c, d, e, f]"],
+      "unsupported frontmatter scalar",
+    ],
+    [
+      "an unquoted map",
+      ["name: probe", "description: 12345678901234567890", "meta: {a: b, c: d, e: f}"],
+      "unsupported frontmatter scalar",
+    ],
+    [
+      "a block scalar",
+      ["name: probe", "description: |", "  a folded value that is long enough"],
+      "unsupported frontmatter scalar",
+    ],
+    [
+      "an indented continuation",
+      ["name: probe", "description: 12345678901234567890", "  continued: value"],
+      "unsupported frontmatter scalar",
+    ],
+    [
+      "a comment-only value",
+      ["name: probe", "description: # nothing here"],
+      "unsupported frontmatter scalar",
+    ],
+  ];
+
+  it.each(cases)("rejects %s", (_label, lines, diagnostic) => {
+    const root = createRoot();
+    writeSkill(root, lines, eol);
+
+    const result = runCheck(root);
+
+    expect(result.status, result.output).not.toBe(0);
+    expect(result.output).toContain(`probe: ${diagnostic}`);
+  });
+
+  it("accepts a quoted literal beginning with [ and an embedded colon", () => {
+    const root = createRoot();
+    writeSkill(
+      root,
+      ["name: probe", 'description: "[see docs]: a quoted description with a colon"'],
+      eol,
+    );
+
+    const result = runCheck(root);
+
+    expect(result.status, result.output).toBe(0);
+    expect(result.output).toContain("skills: PASS");
+  });
+});
+
 describe("skills-check existing validation", () => {
   it("accepts a valid fixture and measures the trimmed description", () => {
     const root = createRoot();

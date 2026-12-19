@@ -73,6 +73,13 @@ export const SHIPPED_GUARDRAILS: GuardrailsPolicy = GuardrailsPolicy.parse(polic
 const REQUIRED_PROHIBITED_CATEGORIES = ["stealth", "captcha"] as const;
 
 /**
+ * Shipped prohibited actions, read from the imported document rather than
+ * the mutable exported instance so a candidate policy is always measured
+ * against the original baseline.
+ */
+const SHIPPED_PROHIBITED: Record<string, string[]> = policyDocument.prohibited;
+
+/**
  * Validate a policy document and refuse any that weakens the shipped
  * guarantees. Returns the parsed policy so callers can use one call.
  *
@@ -104,6 +111,26 @@ export function assertGuardrailsIntegrity(input: unknown): GuardrailsPolicy {
     }
   }
 
+  const credentialEntry = policy.prohibited["credential-entry"] ?? [];
+  if (!credentialEntry.includes("type-credential")) {
+    problems.push("prohibited.credential-entry must include type-credential (ADR 0005)");
+  }
+
+  // A candidate may restrict further, reorder, or narrow allows, but it may
+  // never drop an action the shipped policy prohibits. Absent categories are
+  // already reported above (INV-004 or the credential-entry check).
+  const candidateByCategory = new Map(Object.entries(policy.prohibited));
+  for (const [category, actions] of Object.entries(SHIPPED_PROHIBITED)) {
+    const candidate = candidateByCategory.get(category);
+    if (candidate === undefined) continue;
+    for (const action of actions) {
+      if (candidate.includes(action)) continue;
+      // Already reported by the credential-entry check above.
+      if (category === "credential-entry" && action === "type-credential") continue;
+      problems.push(`prohibited.${category} must retain ${action}`);
+    }
+  }
+
   for (const capability of GuardrailCapability.options) {
     const section = policy.capabilities[capability];
     if (!section.grantRequired) {
@@ -111,6 +138,9 @@ export function assertGuardrailsIntegrity(input: unknown): GuardrailsPolicy {
     }
     if (capability === "browser" && !section.siteAccessRequired) {
       problems.push("capabilities.browser.siteAccessRequired must stay true (INV-007)");
+    }
+    if (capability === "browser" && !section.siteScopedActions.includes("navigate")) {
+      problems.push("capabilities.browser.siteScopedActions must include navigate (INV-007)");
     }
     if (capability === "computer" && !section.consentRequired) {
       problems.push("capabilities.computer.consentRequired must stay true (ADR 0005)");

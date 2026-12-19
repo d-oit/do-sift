@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -82,6 +82,63 @@ describe("release check modes", () => {
     expect(runPreflight(stale, "recovery").stderr).toContain(
       "does not point to the checked-out commit",
     );
+  });
+
+  describe("candidate pin agreement", () => {
+    function runTsPreflight(root: string) {
+      const env = { ...process.env };
+      delete env.DO_SIFT_RELEASE_MODE;
+      return spawnSync(process.execPath, [TSX_CLI, join(ROOT, "scripts/release-preflight.ts")], {
+        cwd: root,
+        encoding: "utf8",
+        env,
+      });
+    }
+
+    const both = (root: string) => [runPreflight(root), runTsPreflight(root)] as const;
+
+    it.each([
+      ["LF", "1.2.3\n"],
+      ["CRLF", "1.2.3\r\n"],
+      ["outer whitespace", "  1.2.3 \n"],
+    ])("accepts a valid pin with %s", (_label, version) => {
+      const root = releaseRepo("absent");
+      writeFileSync(join(root, "VERSION"), version);
+      for (const result of both(root)) expect(result.status, result.stderr).toBe(0);
+    });
+
+    it("rejects a four-part version even when package and changelog match it", () => {
+      const root = releaseRepo("absent");
+      for (const file of ["VERSION", "package.json", "CHANGELOG.md"]) {
+        const path = join(root, file);
+        const content = readFileSync(path, "utf8").replaceAll("1.2.3", "1.2.3.4");
+        writeFileSync(path, content);
+      }
+      for (const result of both(root)) {
+        expect(result.status, result.stderr).toBe(1);
+        expect(result.stderr).toContain("not plain MAJOR.MINOR.PATCH");
+      }
+    });
+
+    it("rejects interior whitespace in the pin", () => {
+      const root = releaseRepo("absent");
+      writeFileSync(join(root, "VERSION"), "1. 2.3\n");
+      for (const result of both(root)) {
+        expect(result.status, result.stderr).toBe(1);
+        expect(result.stderr).toContain("not plain MAJOR.MINOR.PATCH");
+      }
+    });
+
+    it("rejects a missing or empty package version", () => {
+      for (const manifest of ['{"name":"fixture"}\n', '{"name":"fixture","version":""}\n']) {
+        const root = releaseRepo("absent");
+        writeFileSync(join(root, "package.json"), manifest);
+        for (const result of both(root)) {
+          expect(result.status, result.stderr).toBe(1);
+          expect(result.stderr).toContain("package.json version unreadable");
+        }
+      }
+    });
   });
 
   it("allows dry runs with no tag or an exact tag and rejects unknown modes", () => {

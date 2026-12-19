@@ -304,6 +304,50 @@ afterAll(async () => {
 }, BROWSER_HOOK_TIMEOUT_MS);
 
 describe("workspaces console (real browser)", () => {
+  it("shows the server's API error for a bad token and for failed exports", async () => {
+    if (browser === undefined) return;
+    const page = await browser.newPage();
+    try {
+      await page.goto(`http://127.0.0.1:${port}/workspaces`);
+      await page.locator("#token").fill("wrong");
+      await page.getByRole("button", { name: "Load evidence" }).click();
+      await waitForText(page, "#evidence-status", "invalid-token: no usable token");
+
+      await page.locator("#token").fill("browser-token");
+      await page.getByRole("button", { name: "Load evidence" }).click();
+      await waitForText(page, "#evidence-status", "2 evidence row(s)");
+
+      // A later bad token must surface the export's API error, not a download.
+      await page.locator("#token").fill("wrong");
+      let downloaded = false;
+      const onDownload = () => {
+        downloaded = true;
+      };
+      page.on("download", onDownload);
+      await page.getByRole("button", { name: "Download report" }).click();
+      await waitForText(page, "#report-status", "invalid-token: no usable token");
+      page.off("download", onDownload);
+      expect(downloaded).toBe(false);
+
+      // Non-JSON, non-string and HTML-ish error bodies never reach the page.
+      for (const [body, expected] of [
+        ["<html><body>upstream proxy failure</body></html>", "HTTP 502"],
+        ['{"error":42}', "HTTP 502"],
+        ['{"error":"<b>example</b>"}', "<b>example</b>"],
+      ] as const) {
+        await page.route("**/api/evidence?limit=25", async (route) => {
+          await route.fulfill({ status: 502, contentType: "application/json", body });
+        });
+        await page.getByRole("button", { name: "Load evidence" }).click();
+        await waitForText(page, "#evidence-status", expected);
+        await page.unroute("**/api/evidence?limit=25");
+      }
+      expect(await page.locator("#evidence-status b").count()).toBe(0);
+      expect(await page.locator("#evidence-status").innerText()).toBe("<b>example</b>");
+    } finally {
+      await page.close();
+    }
+  }, 45_000);
   it("compares evidence, keeps a collection note, and downloads a report", async () => {
     if (browser === undefined) return;
     const page = await browser.newPage();
@@ -463,7 +507,7 @@ describe("workspaces console (real browser)", () => {
       await route.fulfill({
         status: 500,
         contentType: "application/json",
-        body: JSON.stringify({ message: "page unavailable" }),
+        body: JSON.stringify({ error: "page unavailable", requestId: "e2e-route" }),
       });
     });
     await page.getByRole("button", { name: "Load more collections" }).click();

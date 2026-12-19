@@ -25,8 +25,9 @@ in `do-harness.toml`.
 3. Implement the smallest slice that turns it green
    (`implement-slice` skill); do not refactor adjacent code.
 4. Run `npm run signals -- verify --set feedback`; a subtask pointer may
-   advance only on exit code 0. With upstream `do-harness`, use the numeric
-   task ID returned by `task add` and run task-scoped `verify --record`.
+   advance only on exit code 0. For upstream `do-harness` records, follow the
+   procedure in the `dev-signals` skill (numeric task ID, explicit `--set`,
+   evidence output outside the checkout).
 5. Before handoff run the `verification` set, record a trace for non-trivial
    recovery, and record evidence (commands + results) in the plan file.
 
