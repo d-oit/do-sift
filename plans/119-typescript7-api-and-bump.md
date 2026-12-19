@@ -35,9 +35,9 @@ keeping a TS 6 package for lint, and (b) delete the alias once
 
 | ID       | Task                                                                                                                                                                         | Status             |
 | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
-| TSAPI-01 | Spike (`.spikes/ts71/`): map each compiler-API call in `scripts/**` to its TS 7.1 equivalent and typecheck against `typescript@7.1.2`; record which calls have no equivalent | proposed           |
-| TSAPI-02 | Migrate `scripts/tenant-scope.ts` and `scripts/policy.ts` (and any other importer) to the 7.1 API, verified by their own tests plus the `policy`/`tenant-scope` sensors      | proposed           |
-| TSAPI-03 | Prove equivalence on a fixture tree: old vs new API scripts produce identical findings on the repo and on planted violations                                                 | proposed           |
+| TSAPI-01 | Spike (`.spikes/ts71/`): map each compiler-API call in `scripts/**` to its TS 7.1 equivalent and typecheck against `typescript@7.1.2`; record which calls have no equivalent | done (#306)        |
+| TSAPI-02 | Migrate `scripts/tenant-scope.ts` and `scripts/policy.ts` (and any other importer) to the 7.1 API, verified by their own tests plus the `policy`/`tenant-scope` sensors      | done (#306)        |
+| TSAPI-03 | Prove equivalence on a fixture tree: old vs new API scripts produce identical findings on the repo and on planted violations                                                 | done (#306)        |
 | TS7-02   | When `typescript-eslint` peers admit TS 7: drop the `typescript7` alias, set one `typescript` to 7.1.x, refresh the lockfile, and keep every sensor green                    | blocked (upstream) |
 | TS7-03   | Update `AGENTS.md` (the TS 7 note), `plans/README.md` and the CHANGELOG for the final state                                                                                  | proposed           |
 
