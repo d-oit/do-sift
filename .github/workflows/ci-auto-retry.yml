@@ -1,0 +1,90 @@
+name: ci-auto-retry
+
+# Issue #311: rerun the failed jobs of a CI run when the only non-success job is
+# `check (macos, fast + analytics)`, cancelled by the hosted macOS fleet before
+# its first step. Measured here (run 49843973676, dependabot semver 7.8.6): every
+# other job `success`, the macOS job `cancelled` with `steps: []`, and
+# `verify-gate` `failure` because a cancelled need is not `success` — the run was
+# red with nothing to fix, and a manual `gh run rerun --failed` was the only
+# recovery. GitHub's own limits explain the shape rather than a repo setting:
+# hosted macOS runners are capped at 5 concurrent jobs on Free/Pro/Team, and a
+# queued job is only auto-cancelled after 24 hours (docs.github.com/en/actions/
+# reference/limits), while the acquisition give-up window is far shorter
+# (actions/runner#4833) — so an unstarted cancellation is capacity, not code.
+#
+# The decision lives in `scripts/ci-auto-retry.ts` (`decideRetry`), which this
+# workflow only invokes; `scripts/test/ci-auto-retry.test.ts` replays it against a
+# stubbed `gh` in both directions. Nothing here waives the macOS check: a
+# genuinely failed job (run 49897043317's `container (build + smoke)`) and a
+# superseded run (49814432807: cancelled with steps executed) are refused with a
+# logged reason, and `run_attempt > 1` bounds the retry so the loop terminates.
+#
+# `workflow_run` cannot filter on the upstream conclusion, so the scope filter is
+# the job's `if:` plus the script's own checks: a fork-head PR, a foreign repo, a
+# green run or a genuine failure is refused instead of rerun.
+#
+# The scheduled tick covers a dropped `workflow_run` event, which cannot fire for
+# a run it never saw reported; the one-retry guard makes repeated sweeps
+# idempotent.
+
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+  schedule:
+    - cron: "23 */3 * * *"
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: ci-auto-retry-${{ github.event.workflow_run.id || 'sweep' }}
+  cancel-in-progress: false
+
+jobs:
+  retry:
+    if: >-
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The rerun is an Actions API POST; nothing is pushed here.
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+        env:
+          ONNXRUNTIME_NODE_INSTALL_CUDA: skip
+      - name: classify the run and rerun the failed jobs when it is the macOS capacity flake
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: npx tsx scripts/ci-auto-retry.ts "$RUN_ID"
+
+  sweep:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+        env:
+          ONNXRUNTIME_NODE_INSTALL_CUDA: skip
+      - name: classify recent failed runs (covers a dropped workflow_run event)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: npx tsx scripts/ci-auto-retry.ts --sweep

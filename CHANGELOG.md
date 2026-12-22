@@ -20,6 +20,14 @@ with an explicit 0.x compatibility policy (minor = breaking, patch = safe).
 
 ### Added
 
+- Automatic retry of a capacity-cancelled `check-macos` run (plan 120, issue
+  #311): a CI run whose only non-success job is `check (macos, fast +
+analytics)` cancelled before its first step (`steps: []`) is now requeued by
+  `ci-auto-retry.yml` within one trigger, so `verify-gate` re-evaluates without
+  a manual `gh run rerun`. A genuinely failed job and a superseded run are
+  refused with a logged reason, the retry is bounded by `run_attempt`, and an
+  unreadable Actions API fails closed. The macOS check is never waived.
+
 - Research history as JSON (plan 118, CLI-02): `research list --format json`
   prints one deterministic `{"schemaVersion":1,"runs":[…]}` envelope with
   redacted questions by default (opt in with `--show-question`), instead of
