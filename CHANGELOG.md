@@ -6,6 +6,16 @@ with an explicit 0.x compatibility policy (minor = breaking, patch = safe).
 
 ## [0.1.0] — UNRELEASED
 
+### Changed
+
+- macOS CI runs on a pinned arm64 image (plan 121, issue #312): `check-macos`
+  now uses `macos-26` (arm64, the current documented image) instead of the
+  `macos-15-intel` x86_64 pin, which retires in August 2027
+  (actions/runner-images#13045). The label stays pinned rather than
+  `macos-latest`, the standard arm64 specification is enough for the suite in
+  the measured time, and the CI contract now fails if the job drifts back to
+  `macos-latest` or an `-intel` label.
+
 ### Fixed
 
 - Workspace console errors (plan 118, WSE-01): a failed request now shows the
@@ -19,6 +29,14 @@ with an explicit 0.x compatibility policy (minor = breaking, patch = safe).
   `guardrails` check, not only when the JSON and the Rego export disagree.
 
 ### Added
+
+- Automatic retry of a capacity-cancelled `check-macos` run (plan 120, issue
+  #311): a CI run whose only non-success job is `check (macos, fast +
+analytics)` cancelled before its first step (`steps: []`) is now requeued by
+  `ci-auto-retry.yml` within one trigger, so `verify-gate` re-evaluates without
+  a manual `gh run rerun`. A genuinely failed job and a superseded run are
+  refused with a logged reason, the retry is bounded by `run_attempt`, and an
+  unreadable Actions API fails closed. The macOS check is never waived.
 
 - Research history as JSON (plan 118, CLI-02): `research list --format json`
   prints one deterministic `{"schemaVersion":1,"runs":[…]}` envelope with
