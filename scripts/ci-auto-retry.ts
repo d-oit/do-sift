@@ -24,9 +24,9 @@
  * with its reason, and reruns the failed jobs when it qualifies. Every API
  * read fails closed (exit 2): an unreadable run is never assumed retryable.
  *
- * Usage: npx tsx scripts/ci-auto-retry.ts <run-id>
- *        npx tsx scripts/ci-auto-retry.ts --sweep [--limit <n>]
- * Env:   GH_TOKEN (auth for gh), REPO or GITHUB_REPOSITORY, GITHUB_STEP_SUMMARY
+ * Usage: npx tsx scripts/ci-auto-retry.ts [run-id]
+ *        npx tsx scripts/ci-auto-retry.ts --sweep [--limit n]
+ * Env:   GH_TOKEN (auth for gh), REPO or GITHUB_REPOSITORY
  * Exit:  0 the decision was reached (a rerun happened, or the run was refused
  *        with a logged reason)
  *        2 the decision could not be reached, or the rerun itself failed
@@ -34,7 +34,6 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { appendFileSync } from "node:fs";
 
 /** The CI workflow whose runs are eligible (`name: ci` in ci.yml). */
 export const CI_WORKFLOW_FILE = "ci.yml";
@@ -203,11 +202,11 @@ export interface CommandResult {
 /** Runs `gh` from PATH. The fixture puts a stub there, so every call is recorded. */
 export function runGh(args: readonly string[]): CommandResult {
   const result = spawnSync("gh", [...args], { encoding: "utf8" });
-  return {
-    ok: result.status === 0,
-    stdout: result.stdout ?? "",
-    stderr: result.stderr ?? result.error?.message ?? "",
-  };
+  // `stderr` is already a string with `encoding: "utf8"`; a spawn failure puts
+  // its reason on `error` instead (gh missing from PATH), so that is the only
+  // fallback this needs.
+  const stderr = result.stderr === "" ? (result.error?.message ?? "") : result.stderr;
+  return { ok: result.status === 0, stdout: result.stdout, stderr };
 }
 
 function readJson(
@@ -265,10 +264,6 @@ function runDocuments(document: unknown): RunDocument[] {
 
 function log(line: string): void {
   console.log(line);
-  const summary = process.env["GITHUB_STEP_SUMMARY"];
-  if (summary !== undefined && summary !== "") {
-    appendFileSync(summary, `${line}\n`);
-  }
 }
 
 function requireRepo(): string | undefined {
@@ -287,7 +282,7 @@ function latestRunIdForHead(
   ]);
   if (!listing.ok) return { ok: false, error: listing.error };
   const newest = runDocuments(listing.value)[0];
-  if (newest?.id === undefined) return { ok: true };
+  if (newest === undefined || newest.id === undefined) return { ok: true };
   return { ok: true, id: newest.id };
 }
 
@@ -387,7 +382,7 @@ function main(argv: readonly string[]): number {
   const runIdArg = argv.find((arg) => !arg.startsWith("-"));
   const runId = runIdArg === undefined ? Number.NaN : Number(runIdArg);
   if (!Number.isSafeInteger(runId) || runId <= 0) {
-    console.error("usage: npx tsx scripts/ci-auto-retry.ts <run-id> | --sweep [--limit <n>]");
+    console.error("usage: npx tsx scripts/ci-auto-retry.ts [run-id] | --sweep [--limit n]");
     return 2;
   }
   return classify(repo, runId).ok ? 0 : 2;

@@ -70,8 +70,8 @@ Risks/open questions:
 
 - The retry cannot be end-to-end proven locally: the first real exercise is a
   capacity flake in CI after merge. The classifier is pinned to the measured
-  run shapes above, and a misclassification is visible in the retry run's log
-  and step summary (reason text), never silent.
+  run shapes above, and a misclassification is visible in the retry run's own
+  log (every decision and its reason is printed there), never silent.
 - `merge_group` runs are out of scope: the merge queue drops and reruns a
   dequeued entry itself, so retrying one there would fight the queue.
 - The scheduled sweep is a safety net for a dropped `workflow_run` event; the

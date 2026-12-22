@@ -198,7 +198,6 @@ describe("decideRetry", () => {
 interface Stub {
   readonly env: NodeJS.ProcessEnv;
   readonly log: string;
-  readonly summary: string;
   calls(): string[];
 }
 
@@ -210,7 +209,6 @@ interface Stub {
 function stubGh(routes: ReadonlyArray<readonly [string, unknown]>): Stub {
   const dir = mkdtempSync(join(tmpdir(), "ci-auto-retry-"));
   const log = join(dir, "calls.log");
-  const summary = join(dir, "summary.md");
   const routeLines: string[] = [];
   routes.forEach(([pattern, body], index) => {
     const file = join(dir, `body-${String(index)}.json`);
@@ -220,7 +218,6 @@ function stubGh(routes: ReadonlyArray<readonly [string, unknown]>): Stub {
   const routesFile = join(dir, "routes");
   writeFileSync(routesFile, `${routeLines.join("\n")}\n`);
   writeFileSync(log, "");
-  writeFileSync(summary, "");
 
   const ghPath = join(dir, "gh");
   writeFileSync(
@@ -248,12 +245,10 @@ function stubGh(routes: ReadonlyArray<readonly [string, unknown]>): Stub {
     REPO,
     GH_STUB_LOG: log,
     GH_STUB_ROUTES: routesFile,
-    GITHUB_STEP_SUMMARY: summary,
   };
   return {
     env,
     log,
-    summary,
     calls: () =>
       readFileSync(log, "utf8")
         .split("\n")
@@ -298,7 +293,7 @@ describe.skipIf(process.platform === "win32")("ci-auto-retry CLI", () => {
     expect(result.status).toBe(0);
     expect(result.output).toContain("retry —");
     expect(stub.calls()).toContain(`run rerun ${String(RUN_ID)} --failed --repo ${REPO}`);
-    expect(readFileSync(stub.summary, "utf8")).toContain("requeued failed jobs");
+    expect(result.output).toContain("requeued failed jobs");
   });
 
   it("never reruns a run with a genuinely failed job", () => {
