@@ -179,10 +179,13 @@ describe("real .github/workflows/ci.yml", () => {
     expect(auditCiYaml(text)).toEqual([]);
   });
 
-  it("pins macOS verification and analytics to one stable Intel macOS 15 job", () => {
-    expect(text.match(/runs-on: macos-15-intel/g)).toHaveLength(1);
+  it("pins macOS verification and analytics to one documented arm64 image (#312)", () => {
+    expect(text.match(/runs-on: macos-26\n/g)).toHaveLength(1);
     expect(text).not.toContain("runs-on: macos-latest");
-    expect(text).not.toContain("{ os: macos-15-intel");
+    // The x86_64 images are the ones with an announced end date
+    // (actions/runner-images#13045); the pinned job must not drift back to one.
+    expect(text).not.toMatch(/runs-on: macos-\d+-intel/);
+    expect(text).not.toContain("{ os: macos-26");
   });
 
   it("gate needs every deterministic job", () => {

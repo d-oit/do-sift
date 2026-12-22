@@ -6,6 +6,16 @@ with an explicit 0.x compatibility policy (minor = breaking, patch = safe).
 
 ## [0.1.0] — UNRELEASED
 
+### Changed
+
+- macOS CI runs on a pinned arm64 image (plan 121, issue #312): `check-macos`
+  now uses `macos-26` (arm64, the current documented image) instead of the
+  `macos-15-intel` x86_64 pin, which retires in August 2027
+  (actions/runner-images#13045). The label stays pinned rather than
+  `macos-latest`, the standard arm64 specification is enough for the suite in
+  the measured time, and the CI contract now fails if the job drifts back to
+  `macos-latest` or an `-intel` label.
+
 ### Fixed
 
 - Workspace console errors (plan 118, WSE-01): a failed request now shows the

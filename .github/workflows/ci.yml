@@ -191,12 +191,23 @@ jobs:
         if: always()
         run: docker rm -f do-sift-ci || true
 
-  # Pin macOS validation to the documented Intel macOS 15 image instead
-  # of the floating macos-latest ARM image. This makes the runner architecture
-  # explicit and uses the larger 4-core / 14-GB Intel runner specification.
+  # Issue #312: pin macOS validation to a documented, supported arm64 image
+  # instead of the floating macos-latest label — the floating label migrates
+  # underneath the workflow, so an OS update would change behaviour with no
+  # diff. `macos-26` is the pinned arm64 image (`macos-latest` currently
+  # resolves to it; runner-images also offers `macos-26-intel`, and
+  # `macos-15-intel` before it, for x86_64). The previous pin was the Intel
+  # macOS 15 image, whose label disappears in August 2027
+  # (actions/runner-images#13045: "the last available x86_64 image ... the
+  # x86_64 architecture will not be supported on GitHub Actions"), so the old
+  # pin turned a planned label edit into a red verify-gate on a fixed date.
+  # The arm64 standard runner is 3-core / 7 GB against the Intel image's
+  # 4-core / 14 GB (docs.github.com/en/actions/reference/runners/github-hosted-runners);
+  # the suite's measured duration on this image is recorded in
+  # plans/121-macos-26-arm64-migration-312.md and sets timeout-minutes.
   check-macos:
     name: check (macos, fast + analytics)
-    runs-on: macos-15-intel
+    runs-on: macos-26
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
