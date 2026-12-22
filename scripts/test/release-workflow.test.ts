@@ -75,16 +75,63 @@ describe("release workflow boundaries", () => {
     expect(shell).not.toMatch(/\bgh\s+release\s+(?:create|upload|edit|delete)\b/iu);
   });
 
-  it("keeps inputs out of shell source and performs no public release or publish writes", () => {
+  it("publishes only after candidate validation, scoped to candidate mode", () => {
+    const publish = jobBlock(RELEASE, "publish");
+    expect(publish).toContain("needs: [resolve, preflight, validate]");
+    expect(publish).toContain("needs.resolve.outputs.mode == 'candidate'");
+    expect(publish).toContain("needs.resolve.outputs.skip_validation != 'true'");
+    expect(publish).toContain("contents: write");
+    expect(publish).toContain("packages: write");
+    expect(publish).toContain("id-token: write");
+    expect(publish).toContain("ref: ${{ github.sha }}");
+    expect(publish).not.toContain("ref: ${{ needs.resolve.outputs.release_sha }}");
+  });
+
+  it("creates the tag, GitHub Release, and image from the validated commit", () => {
+    const publish = jobBlock(RELEASE, "publish");
+    const shell = runBodies(publish).join("\n");
+    expect(shell).not.toMatch(/\$\{\{\s*inputs\./u);
+    expect(shell).toContain("release-identity.ts require-main");
+    expect(shell).toContain("git archive");
+    expect(shell).toContain("release-assets.ts check");
+    expect(shell).toContain("/git/refs");
+    expect(shell).toContain("gh release create");
+    expect(shell).toContain("--verify-tag");
+    expect(shell).toContain("docker buildx build --push --provenance=mode=max");
+    expect(shell).not.toMatch(/--clobber|release edit|--force/iu);
+  });
+
+  it("keeps inputs out of shell source and publication out of validation jobs", () => {
     const shell = runBodies(RELEASE).join("\n");
     expect(shell).not.toMatch(/\$\{\{\s*inputs\./u);
-    expect(RELEASE).not.toMatch(
-      /^\s+(?:contents|actions|packages|deployments|id-token):\s*write\s*$/mu,
-    );
-    expect(shell).not.toMatch(/\b(?:npm\s+publish|docker\s+push|git\s+tag)\b/iu);
-    expect(shell).not.toMatch(/\bgh\s+release\s+(?:create|upload|edit|delete)\b/iu);
     expect(RELEASE).toContain("release-identity.ts resolve");
     expect(RELEASE).toContain("actions/upload-artifact@");
+    for (const name of ["resolve", "preflight", "validate"]) {
+      const block = jobBlock(RELEASE, name);
+      expect(block).not.toMatch(/^\s+(?:contents|packages|deployments|id-token):\s*write\s*$/mu);
+      const body = runBodies(block).join("\n");
+      expect(body).not.toMatch(/\b(?:npm\s+publish|docker\s+(?:push|buildx)|git\s+tag)\b/iu);
+      expect(body).not.toMatch(/\bgh\s+release\s+(?:create|upload|edit|delete)\b/iu);
+    }
+  });
+
+  it("publishes npm only through tokenless OIDC when explicitly enabled", () => {
+    const npm = jobBlock(RELEASE, "npm-publish");
+    expect(npm).toContain("vars.PUBLISH_NPM == 'true'");
+    expect(npm).toContain("id-token: write");
+    expect(npm).not.toMatch(/NPM_TOKEN|NODE_AUTH_TOKEN/u);
+    expect(RELEASE).not.toMatch(/NPM_TOKEN|NODE_AUTH_TOKEN/u);
+    const shell = runBodies(npm).join("\n");
+    expect(shell).toContain("npm publish --provenance --access public");
+    expect(shell).toContain("npm view");
+  });
+
+  it("requests post-publish verification after a published candidate", () => {
+    const receipt = jobBlock(RELEASE, "candidate-receipt");
+    expect(receipt).toContain("needs: [resolve, preflight, validate, publish, npm-publish]");
+    const shell = runBodies(receipt).join("\n");
+    expect(shell).toContain("release/candidate/$RELEASE_TAG");
+    expect(shell).toContain("event_type=verify-release");
   });
   it("verifies published releases through trusted default-branch dispatch", () => {
     const shell = runBodies(VERIFY_RELEASE).join("\n");

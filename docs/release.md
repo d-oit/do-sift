@@ -1,7 +1,9 @@
 # Release candidate v0.1.0 — checklist and receipts
 
-Status: **candidate assembled and validated; NOT published.** Publishing
-(git tag, GHCR push, npm publish, deployment) is a separate approval-gated
+Status: **candidate assembled and validated; publication runs from
+`release.yml` (plan 122).** Merging the bot release PR approves publication
+for that exact green `main` commit: git tag, GitHub Release, GHCR image, and
+optional tokenless npm publish. Deployment stays a separate approval-gated
 step per AGENTS.md. Prepared 2026-09-14 via the `prepare-release` skill
 (OPS-04, plans/005-007-brw-cmp-later.md).
 
@@ -16,13 +18,13 @@ step per AGENTS.md. Prepared 2026-09-14 via the `prepare-release` skill
 
 ## Artifacts (local, `dist/release/v0.1.0/` — gitignored)
 
-| Artifact        | Reference / digest                                                                                                                                                                                         |
-| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Container image | `do-sift:v0.1.0` — image ID `sha256:4f709352009e7ed767e4760ac0fb59fa01e8e3a6215666ac7bdfc5b4b4d149b7` (local build; registry digest materializes at push)                                                  |
-| Source archive  | `do-sift-v0.1.0-src.tar.gz` — `git archive` of the candidate SHA                                                                                                                                           |
-| SBOM            | `sbom-cdx-0.1.0.json` — CycloneDX 1.5 from `npm sbom` (lockfile-level)                                                                                                                                     |
-| Checksums       | `sha256sums.txt` (SHA-256 over the archive and the SBOM)                                                                                                                                                   |
-| Provenance      | Not recorded locally; SLSA/buildx provenance attestations are produced at the publish push (`docker buildx --provenance=mode=max`); npm provenance per the tokenless publication ritual below (issue #226) |
+| Artifact        | Reference / digest                                                                                                                                                                                              |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Container image | `do-sift:v0.1.0` — image ID `sha256:4f709352009e7ed767e4760ac0fb59fa01e8e3a6215666ac7bdfc5b4b4d149b7` (local build; registry digest materializes at push)                                                       |
+| Source archive  | `do-sift-v0.1.0-src.tar.gz` — `git archive` of the candidate SHA                                                                                                                                                |
+| SBOM            | `sbom-cdx-0.1.0.json` — CycloneDX 1.5 from `npm sbom` (lockfile-level)                                                                                                                                          |
+| Checksums       | `sha256sums.txt` (SHA-256 over the archive and the SBOM)                                                                                                                                                        |
+| Provenance      | SLSA/buildx provenance attestations are produced by the release workflow's image push (`docker buildx --provenance=mode=max`, plan 122); npm provenance per the tokenless publication ritual below (issue #226) |
 
 Image build detail: `npm run eval:offline` runs **inside** the image at
 build time and passed there — the deterministic suite (0 network, 0 model
@@ -77,31 +79,35 @@ candidate specifically:
 
 ## npm publication ritual (tokenless — issue #226)
 
-Nothing has published to npm yet (`package.json` is `private: true`). The
-first publish must not create a standing credential. The documented ritual,
-recorded in [`plans/adr/0012-tokenless-npm-publish.md`](../plans/adr/0012-tokenless-npm-publish.md)
+npm publication is implemented in `release.yml` (`npm-publish` job, plan 122)
+but stays **off by default**: the root `package.json` is `private: true` and
+the repository variable `PUBLISH_NPM` is unset. The publish must not create a
+standing credential. The documented ritual, recorded in
+[`plans/adr/0012-tokenless-npm-publish.md`](../plans/adr/0012-tokenless-npm-publish.md)
 (short form: [`docs/decisions/0015-tokenless-npm-publish.md`](decisions/0015-tokenless-npm-publish.md)):
 
-1. **Trusted publishing (OIDC), not tokens.** Configure the npm package to
-   publish from a dedicated GitHub Actions environment whose OIDC trust
-   policy is bound to the exact workflow and ref. No npm token — classic or
+1. **Trusted publishing (OIDC), not tokens.** Bootstrap the `do-sift` package
+   name once, configure its npm Trusted Publisher for repository
+   `d-oit/do-sift`, workflow `release.yml`, no environment, then set
+   `PUBLISH_NPM=true` and remove `"private": true`. No npm token — classic or
    granular — exists on the publishing account; a maintainer account holding
    both trusted publishing and a live token is still compromised by the token
-   (the March 2026 TeamPCP campaign failure mode). The GitHub-side
-   environment reuses the approval-gated pattern already used for releases.
-2. **Publish with provenance.** The publish step runs
-   `npm publish --provenance` from GitHub Actions on the exact released tag
-   (never `main` HEAD), so the registry records a SLSA-style attestation
+   (the March 2026 TeamPCP campaign failure mode).
+2. **Publish with provenance.** The `npm-publish` job runs
+   `npm publish --provenance --access public` from GitHub Actions on the
+   validated release commit, so the registry records a SLSA-style attestation
    linking tarball digest → commit SHA → workflow run, with a Rekor
-   transparency-log entry. Container-side symmetry: the image publish keeps
-   `docker buildx --provenance=mode=max` and its verification step, so both
-   artifact families carry the same evidence shape.
-3. **Post-publish verification receipt.** After publishing, verify and record:
-   `npm view <pkg>@<version>` (dist-tags + attestations present) and
-   `npm audit signatures`. The verification output is appended to the release
-   receipts — "published" is a claim with a stored check, not an exit status.
+   transparency-log entry. Container-side symmetry: the image publish uses
+   `docker buildx --provenance=mode=max`, so both artifact families carry the
+   same evidence shape. The job fails closed when `private` is not `false` or
+   the Node/npm versions lack trusted-publishing support, and skips a version
+   that already exists.
+3. **Post-publish verification receipt.** After publishing, the job verifies
+   `npm view do-sift@<version> version` matches the release tag. The output is
+   recorded in the workflow log — "published" is a claim with a stored check,
+   not an exit status.
 4. **No token fallback.** If trusted publishing is unavailable at publish
-   time, the publish waits; it is never done "just this once" with a token.
+   time, the publish fails; it is never done "just this once" with a token.
 
 ## CI evidence for the candidate (issue #230)
 
@@ -127,6 +133,12 @@ release receipt and skips execution of historical tag code.
 code comes from the default branch. It resolves the tag from the remote,
 checks the tag commit's `VERSION`, successful main CI, immutable Release
 metadata, exact asset names, and downloaded payload checksums before writing
-the completion receipt. No workflow creates or moves tags or GitHub Releases,
-publishes to npm/GHCR, or deploys. `release-preflight` remains part of the
-`do-harness.toml` release set.
+the completion receipt.
+
+Plan 122 extends the candidate path: after validation succeeds, `publish`
+re-verifies current green main, creates the tag without force at the validated
+commit, publishes the GitHub Release with the exact asset set, and pushes the
+GHCR image with provenance. `npm-publish` stays opt-in through
+`vars.PUBLISH_NPM`. `candidate-receipt` dispatches `verify-release` after a
+successful publish. Dry runs and recoveries never tag or publish, and no
+workflow deploys.

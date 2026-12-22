@@ -102,7 +102,7 @@ if (!commit) errors.push("not a git repository or no commits");
 
 if (errors.length === 0) {
   console.log(`release-check: PASS — candidate ${tag} @ ${commit.slice(0, 12)} (branch ${branch})`);
-  console.log("publishing remains a separate approval-gated step (AGENTS.md)");
+  console.log("publication runs only from release.yml after a merged release PR");
   process.exit(0);
 }
 console.error(`release-check: FAIL (${errors.length})`);

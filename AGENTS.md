@@ -192,7 +192,9 @@ is **not** in this list — see Approval boundaries.
 
 ## Approval boundaries (stop and ask)
 
-- Publishing packages/images, creating public repos or releases
+- Publishing packages/images, creating public repos or releases (merging the
+  bot release PR approves the publication that `release.yml` performs for that
+  exact green `main` commit; never run publish commands locally)
 - Enabling or spending on paid APIs; anything billable
 - Destructive migrations or data deletion
 - Granting new `paid`/`computer`/`browser` capabilities
