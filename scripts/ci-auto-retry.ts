@@ -271,6 +271,16 @@ function requireRepo(): string | undefined {
   return repo === "" ? undefined : repo;
 }
 
+/** The first run of a runs listing, without indexing (so both the repo's
+ * `noUncheckedIndexedAccess` and a plainer analysis see one optional value). */
+function firstRun(document: unknown): RunDocument | undefined {
+  for (const entry of asArray(asRecord(document)?.["workflow_runs"])) {
+    const run = asRecord(entry);
+    if (run !== undefined) return run as RunDocument;
+  }
+  return undefined;
+}
+
 function latestRunIdForHead(
   repo: string,
   run: RunDocument,
@@ -281,8 +291,8 @@ function latestRunIdForHead(
     `repos/${repo}/actions/workflows/${CI_WORKFLOW_FILE}/runs?head_sha=${run.head_sha}&per_page=1`,
   ]);
   if (!listing.ok) return { ok: false, error: listing.error };
-  const newest = runDocuments(listing.value)[0];
-  if (newest === undefined || newest.id === undefined) return { ok: true };
+  const newest = firstRun(listing.value);
+  if (newest?.id === undefined) return { ok: true };
   return { ok: true, id: newest.id };
 }
 
@@ -390,7 +400,8 @@ function main(argv: readonly string[]): number {
 
 /* CLI entrypoint: only when this file is run directly, so the module stays
  * importable by tests without executing a decision. */
+const entrypoint = process.argv.at(1);
 const isEntrypoint =
-  process.argv[1] !== undefined &&
-  (process.argv[1].endsWith("ci-auto-retry.ts") || process.argv[1].endsWith("ci-auto-retry.js"));
+  entrypoint !== undefined &&
+  (entrypoint.endsWith("ci-auto-retry.ts") || entrypoint.endsWith("ci-auto-retry.js"));
 if (isEntrypoint) process.exitCode = main(process.argv.slice(2));
