@@ -172,7 +172,7 @@ export function decideRetry(input: DecisionInput): Decision {
   }
   const macosJobs = nonSuccess.filter((job) => isMacosJob(job.name));
   if (macosJobs.length === 0) {
-    return refuse(`no ${MACOS_JOB_PREFIX}…) job in the run; not the capacity signature`);
+    return refuse(`no "${MACOS_JOB_PREFIX}…)" job in the run; not the capacity signature`);
   }
   const capacityCancelled = macosJobs.filter(
     (job) => job.conclusion === "cancelled" && (job.steps?.length ?? 0) === 0,
@@ -187,9 +187,10 @@ export function decideRetry(input: DecisionInput): Decision {
     );
   }
 
+  const cancelledName = capacityCancelled[0]?.name ?? `${MACOS_JOB_PREFIX}…)`;
   return {
     retry: true,
-    reason: `capacity-cancelled macOS job "${capacityCancelled[0]?.name ?? MACOS_JOB_PREFIX}…)" (cancelled, 0 steps) is the only non-success job besides ${GATE_JOB}`,
+    reason: `capacity-cancelled macOS job "${cancelledName}" (cancelled, 0 steps) is the only non-success job besides ${GATE_JOB}`,
   };
 }
 
