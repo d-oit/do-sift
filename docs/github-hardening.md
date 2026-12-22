@@ -77,6 +77,20 @@ runners and warns that starts can take longer during periods of high demand.
 This reduces this workflow's concurrent macOS demand without skipping tests
 or changing the strict gate.
 
+**Why a pinned arm64 macOS image (issue #312).** `check-macos` runs on the
+pinned `macos-26` arm64 image, not `macos-latest` (which migrates underneath
+the workflow) and not an x86_64 label. The x86_64 images (`macos-15-intel`,
+`macos-26-intel`) retire in August 2027 — actions/runner-images#13045 calls
+`macos-15-intel` "the last available x86_64 image" — so a pin to either would
+turn a planned label edit into a red `verify-gate` on a fixed date. The
+standard arm64 runner is 3-core / 7 GB against the Intel image's 4-core /
+14 GB (docs.github.com/en/actions/reference/runners/github-hosted-runners);
+the measured suite duration on the arm64 image and the `timeout-minutes` it
+justifies are recorded in `plans/121-macos-26-arm64-migration-312.md`, and
+`scripts/test/ci-contract.test.ts` fails if the job drifts back to
+`macos-latest` or an `-intel` label. A capacity-cancelled macOS job is
+retried, never waived — `docs/ci-failure-triage.md`.
+
 **Why an aggregate gate.** Matrix contexts (`check (linux, node 24)`) go
 stale silently when a workflow is renamed or a matrix changes, and GitHub
 then blocks every merge against a check that never reports again. The
