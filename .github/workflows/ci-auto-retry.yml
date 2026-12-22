@@ -17,15 +17,18 @@ name: ci-auto-retry
 # stubbed `gh` in both directions. Nothing here waives the macOS check: a
 # genuinely failed job (run 49897043317's `container (build + smoke)`) and a
 # superseded run (49814432807: cancelled with steps executed) are refused with a
-# logged reason, and `run_attempt > 1` bounds the retry so the loop terminates.
+# logged reason, and `MAX_RETRIES` bounds the attempt count so the loop
+# terminates.
 #
 # `workflow_run` cannot filter on the upstream conclusion, so the scope filter is
 # the job's `if:` plus the script's own checks: a fork-head PR, a foreign repo, a
 # green run or a genuine failure is refused instead of rerun.
 #
 # The scheduled tick covers a dropped `workflow_run` event, which cannot fire for
-# a run it never saw reported; the one-retry guard makes repeated sweeps
-# idempotent.
+# a run it never saw reported; the attempt ceiling makes repeated sweeps
+# idempotent. That ceiling covers a whole capacity window, not one attempt: run
+# 51141994504 lost the runner lottery four attempts in a row over an hour on
+# 2026-12-22, and a single retry left it permanently red.
 
 on:
   workflow_run:

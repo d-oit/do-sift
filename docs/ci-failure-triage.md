@@ -47,8 +47,12 @@ refuses it with a logged reason:
 - the run is `completed`/`failure` in this repository, its head lives in this
   repository (a fork head is never retried), and it is either this
   repository's own `push` to `main` or a `pull_request` run;
-- it is the newest CI run for its head SHA, and no run or job carries
-  `run_attempt > 1` — one retry per run, so the loop terminates;
+- it is the newest CI run for its head SHA, and neither the run nor any job has
+  spent more than `MAX_RETRIES` (5) attempts, so the loop terminates. The
+  ceiling covers a capacity window rather than a single attempt: run 51141994504
+  queued the macOS job four times over an hour on 2026-12-22 (18:55, 19:11,
+  19:26, 19:46 UTC) with no runner ever assigned, and a single retry left it
+  red until a human reran it;
 - the only non-success jobs are exactly one `check (macos…)` job that is
   `cancelled` with an empty `steps` array, plus `verify-gate` `failure`. A
   genuinely failed job, and a cancellation after steps executed (a superseded

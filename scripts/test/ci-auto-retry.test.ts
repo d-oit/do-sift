@@ -16,6 +16,7 @@ import {
   decideRetry,
   GATE_JOB,
   type JobDocument,
+  MAX_RETRIES,
   type RunDocument,
 } from "../ci-auto-retry.js";
 
@@ -66,6 +67,15 @@ function capacityJobs(): JobDocument[] {
     { name: "check (macos, fast + analytics)", conclusion: "cancelled", run_attempt: 1, steps: [] },
     { name: GATE_JOB, conclusion: "failure", run_attempt: 1, steps: [null, null, null] },
   ];
+}
+
+/**
+ * Run 51141994504 attempt 4: the same signature after three retries. GitHub
+ * re-ran every job, so the green jobs carry the run attempt too (measured:
+ * `check (linux, node 26) | attempt=4 | success | steps=16`).
+ */
+function retriedCapacityJobs(attempt: number): JobDocument[] {
+  return capacityJobs().map((job) => ({ ...job, run_attempt: attempt }));
 }
 
 describe("decideRetry", () => {
@@ -136,21 +146,52 @@ describe("decideRetry", () => {
     expect(decision.reason).toContain("not d-oit/do-sift");
   });
 
-  it("refuses a second retry at run and job level", () => {
-    const secondRun = decideRetry({
-      run: run({ run_attempt: 2 }),
-      jobs: capacityJobs(),
+  it("retries a capacity cancellation that already consumed earlier retries (run 51141994504)", () => {
+    // Attempt 4 of a run whose runner was never acquired on attempts 1-3
+    // either: the bound must outlast the capacity window, not one attempt.
+    const decision = decideRetry({
+      run: run({ run_attempt: 4 }),
+      jobs: retriedCapacityJobs(4),
       repo: REPO,
     });
-    expect(secondRun.retry).toBe(false);
-    expect(secondRun.reason).toContain("already retried");
+    expect(decision.retry).toBe(true);
+    expect(decision.reason).toContain("capacity-cancelled");
+  });
+
+  it("still refuses a genuine failure on a later attempt", () => {
+    const jobs = retriedCapacityJobs(4).map((job) =>
+      job.name === "check (linux, node 26)" ? { ...job, conclusion: "failure" } : job,
+    );
+    const decision = decideRetry({ run: run({ run_attempt: 4 }), jobs, repo: REPO });
+    expect(decision.retry).toBe(false);
+    expect(decision.reason).toContain("check (linux, node 26)");
+  });
+
+  it("refuses past the retry ceiling at run and job level", () => {
+    const terminal = MAX_RETRIES + 1;
+    const ceilingRun = decideRetry({
+      run: run({ run_attempt: terminal }),
+      jobs: retriedCapacityJobs(terminal),
+      repo: REPO,
+    });
+    expect(ceilingRun.retry).toBe(false);
+    expect(ceilingRun.reason).toContain("already retried");
 
     const jobs = capacityJobs().map((job) =>
-      job.name === "check (macos, fast + analytics)" ? { ...job, run_attempt: 2 } : job,
+      job.name === "check (macos, fast + analytics)" ? { ...job, run_attempt: terminal } : job,
     );
-    const secondJob = decideRetry({ run: run(), jobs, repo: REPO });
-    expect(secondJob.retry).toBe(false);
-    expect(secondJob.reason).toContain("already retried");
+    const ceilingJob = decideRetry({ run: run(), jobs, repo: REPO });
+    expect(ceilingJob.retry).toBe(false);
+    expect(ceilingJob.reason).toContain("already retried");
+  });
+
+  it("accepts the last attempt below the ceiling", () => {
+    const decision = decideRetry({
+      run: run({ run_attempt: MAX_RETRIES }),
+      jobs: retriedCapacityJobs(MAX_RETRIES),
+      repo: REPO,
+    });
+    expect(decision.retry).toBe(true);
   });
 
   it("refuses a run superseded for the same head", () => {
