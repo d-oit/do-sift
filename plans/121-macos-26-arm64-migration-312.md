@@ -1,6 +1,6 @@
 # Plan 121 — `check-macos` on a pinned arm64 image before the x86_64 retirement (issue #312)
 
-Status: in-progress
+Status: done
 
 Owner: maintainer (workflow change, see "Approval boundaries" in `AGENTS.md`).
 Method: `vertical-event-slice`.
@@ -62,19 +62,55 @@ Two decisions follow, and the issue asks for them separately:
 
 ## Measurement
 
-Recorded from this PR's own `check (macos, fast + analytics)` run on
-`macos-26` (arm64, 3-core / 7 GB) — see the evidence block.
+Re-measured from this PR's own `check (macos, fast + analytics)` run on
+`macos-26` (arm64, 3-core / 7 GB), run 51096338453, job 157779433372 — and the
+Intel reference from the same job on the image being retired:
 
-Prior reference on `macos-15-intel` (4-core / 14 GB): run 50743604588 measured
-2 min 27 s wall clock (06:31:27 → 06:33:54), run 50519787863 measured 2 min 00 s
-(17:51:32 → 17:53:32).
+| Image                     | Spec           | Job wall clock | `npm ci` | `verify:fast` | analytics suite |
+| ------------------------- | -------------- | -------------- | -------- | ------------- | --------------- |
+| `macos-26` (arm64)        | 3-core / 7 GB  | 38 s           | 5 s      | 15 s          | 1 s             |
+| `macos-15-intel` (x86_64) | 4-core / 14 GB | 2 m 21 s       | 46 s     | 45 s          | 4 s             |
 
-## MAC-01..MAC-04 evidence — TODO
+The Intel reference is run 50743604588 / job 157760683722 (06:31:27 → 06:33:54,
+`npm ci` 06:32:05 → 06:32:51, `verify:fast` 06:32:51 → 06:33:36, analytics
+06:33:36 → 06:33:40); run 50519787863 measured the same job at 2 m 00 s.
 
-Files: `.github/workflows/ci.yml`, `scripts/test/ci-contract.test.ts`,
+So the smaller arm64 specification is **not** a constraint for this suite: the
+whole job is faster than it was on the larger x86_64 runner, which settles the
+"does the analytics suite need the bigger spec" question in the issue and rules
+out a paid larger-runner tier. `timeout-minutes` drops from 30 to 15 — about
+23x the measured job, enough for a cold npm cache and a slow instance, and a
+hung job now fails the gate in half the time. Queue time is not part of
+`timeout-minutes`, so this does not interact with the capacity cancellations
+plan 120 retries.
+
+## MAC-01..MAC-04 evidence — 2026-12-22
+
+Files: `.github/workflows/ci.yml` (`runs-on: macos-26`, `timeout-minutes: 15`
+and the recorded decision), `scripts/test/ci-contract.test.ts`,
 `docs/github-hardening.md`, `plans/121-macos-26-arm64-migration-312.md`,
 `CHANGELOG.md`, `docs/plan-status.md`.
 
-Commands: TODO
+Commands:
 
-Status: TODO
+- `npx vitest run scripts/test/ci-contract.test.ts scripts/test/ci-auto-retry.test.ts`
+  → 37 passed (the contract test pins `macos-26` and refuses a drift back to
+  `macos-latest` or an `-intel` label).
+- `npm run check:fast` → green (11/11 sensors).
+- `npm run plan:status` → regenerated `docs/plan-status.md`.
+- CI on this PR: `check (macos, fast + analytics)` green on `macos-26` in 38 s,
+  `verify-gate` green. The measurement above is that run.
+
+Risks/open questions:
+
+- The pinned `macos-26` label is itself a moving image within a major version
+  (weekly image updates), which is the intended trade: an explicit, supported
+  image whose OS major version cannot change under the workflow without a diff.
+  When macOS 27 ships, the same rule applies — move to the new pinned label
+  deliberately rather than to `macos-latest`.
+- x86_64 macOS is no longer covered by hosted CI from this change onward. That
+  coverage could not have outlived August 2027 in any case; if an Intel-only
+  defect is ever suspected, the local `npm run verify` on an Intel Mac is the
+  available path.
+
+Status: done

@@ -202,13 +202,17 @@ jobs:
   # x86_64 architecture will not be supported on GitHub Actions"), so the old
   # pin turned a planned label edit into a red verify-gate on a fixed date.
   # The arm64 standard runner is 3-core / 7 GB against the Intel image's
-  # 4-core / 14 GB (docs.github.com/en/actions/reference/runners/github-hosted-runners);
-  # the suite's measured duration on this image is recorded in
-  # plans/121-macos-26-arm64-migration-312.md and sets timeout-minutes.
+  # 4-core / 14 GB (docs.github.com/en/actions/reference/runners/github-hosted-runners),
+  # so the suite was re-measured rather than assumed: this job took 38 s wall
+  # clock on `macos-26` (npm ci 5 s, `verify:fast` 15 s, analytics 1 s) against
+  # 2 m 21 s on `macos-15-intel` (46 s / 45 s / 4 s) — the smaller specification
+  # is already faster here. `timeout-minutes: 15` is ~23x the measured job, still
+  # covers a cold npm cache and a slow instance, and fails a hung job in half
+  # the time the old 30-minute ceiling did. Numbers and runs: plans/121.
   check-macos:
     name: check (macos, fast + analytics)
     runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
