@@ -31,6 +31,35 @@ The advisory classifier lives in `scripts/ci-diagnostics.ts`
    live job failing is an operational event, never a reason to convert a
    deterministic gate into a passing one or vice versa.
 
+## Automated capacity retry (issue #311)
+
+`check (macos, fast + analytics)` is sometimes cancelled by the hosted macOS
+fleet **before its first step runs** (`conclusion: cancelled`, `steps: []`,
+every other job green, `verify-gate` `failure`). That is
+`runner-infrastructure` in the table above, and it is the one class this
+repository retries without a human: `.github/workflows/ci-auto-retry.yml` runs
+on the `ci` workflow's completion and on a scheduled sweep, and delegates the
+whole decision to `scripts/ci-auto-retry.ts` (`decideRetry`).
+
+The classifier qualifies a run only when all of these hold, and otherwise
+refuses it with a logged reason:
+
+- the run is `completed`/`failure` in this repository, its head lives in this
+  repository (a fork head is never retried), and it is either this
+  repository's own `push` to `main` or a `pull_request` run;
+- it is the newest CI run for its head SHA, and no run or job carries
+  `run_attempt > 1` — one retry per run, so the loop terminates;
+- the only non-success jobs are exactly one `check (macos…)` job that is
+  `cancelled` with an empty `steps` array, plus `verify-gate` `failure`. A
+  genuinely failed job, and a cancellation after steps executed (a superseded
+  run), never match.
+
+On a match it reruns the failed jobs (`gh run rerun <id> --failed`, falling back
+to a whole-run rerun when GitHub refuses the job-level form) so `verify-gate`
+re-evaluates. An unreadable Actions API fails closed: nothing is rerun and the
+retry job goes red, because an unknown state is never assumed transient. The
+macOS check itself is never waived — capacity is retried, not bypassed.
+
 ## Required-check audit
 
 The merge-gating check names and this document's inventory must not drift.
