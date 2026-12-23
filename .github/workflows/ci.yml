@@ -22,6 +22,11 @@ jobs:
   check:
     name: check (linux, node ${{ matrix.node-version }})
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # The verified do-harness release download reads the upstream
+      # attestation store before the binary runs.
+      attestations: read
     strategy:
       fail-fast: false
       matrix:
@@ -43,6 +48,37 @@ jobs:
       # test fails rather than reporting a green pass in 0 ms (see
       # plans/044, DRV-05). --with-deps pulls the Linux shared libraries too.
       - run: npx playwright install --with-deps chromium
+      # Plan 122 (SKL-01): install the pinned upstream do-harness CLI from its
+      # GitHub Release with checksum and attestation verification, then use its
+      # skill commands in CI. The first-party `skills-check` sensor still runs
+      # inside `npm run verify`; this step adds the upstream guide lint and a
+      # deterministic discovery assertion.
+      - name: install do-harness (verified upstream release)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DO_HARNESS_VERSION: "0.12.0"
+        run: |
+          set -euo pipefail
+          version="${DO_HARNESS_VERSION#v}"
+          dir="$RUNNER_TEMP/do-harness"
+          asset="do-harness-v${version}-x86_64-unknown-linux-musl.tar.gz"
+          mkdir -p "$dir" "$RUNNER_TEMP/bin"
+          gh release download "v${version}" --repo d-o-hub/do-harness --dir "$dir" \
+            --pattern "$asset" --pattern checksums.txt
+          (cd "$dir" && grep -F "  $asset" checksums.txt | sha256sum -c -)
+          gh attestation verify "$dir/$asset" --repo d-o-hub/do-harness --format json >/dev/null
+          tar -xzf "$dir/$asset" -C "$dir"
+          install -m 0755 "$dir/do-harness-v${version}-x86_64-unknown-linux-musl/do-harness" \
+            "$RUNNER_TEMP/bin/do-harness"
+          printf '%s\n' "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: skill lint and discovery (do-harness)
+        run: |
+          set -euo pipefail
+          do-harness lint
+          rank="$(do-harness skills suggest \
+            --query "assemble and validate a release candidate" --limit 3 --format json)"
+          printf '%s\n' "$rank" | jq -e '.candidates[0].name == "prepare-release"' >/dev/null
+          printf 'skill discovery: prepare-release ranks first for the release query\n'
       # Issue #180: CI invokes the same canonical entry points contributors
       # run locally — `verify` = check (incl. build) + test:coverage. The
       # contract is pinned by scripts/test/ci-contract.test.ts. `shell: bash`

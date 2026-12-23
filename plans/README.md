@@ -37,6 +37,8 @@ historical evidence.
 
 **Recent closeouts (2026-12)**
 
+- `122-release-publish-skills-ci.md` — done (2026-12-22, REL-02/SKL-01/DOC-01): candidate releases publish tag, GitHub Release, GHCR image, and opt-in tokenless npm; CI installs the verified do-harness CLI for skill lint and discovery checks.
+
 - `117-research-fetch-budget-accounting.md` — done (2026-12-18, BUD-04): research runs count every started fetch attempt, including failed attempts, against `maxFetches` and the daily usage ledger.
 - `116-budget-exhaustion-result.md` — done (2026-12-18, BUD-03): budget exhaustion returns an evidence-only `budget-exhausted` answer (HTTP 200) and a typed SSE error event for research, with no extra model, search, or fetch calls.
 - `115-daily-budget-caps-entrypoint.md` — done (2026-12-18, BUD-02): per-owner UTC-day caps wired from env into `apps/server`; paid models require all four caps; malformed or partial values fail closed.

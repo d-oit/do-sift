@@ -47,6 +47,17 @@ analytics)` cancelled before its first step (`steps: []`) is now requeued by
   refused with a logged reason, the retry is bounded by `run_attempt`, and an
   unreadable Actions API fails closed. The macOS check is never waived.
 
+- Release publication and CI skill checks (plan 122): `release.yml` now
+  publishes a validated release candidate for the exact green `main` commit —
+  a non-force `vX.Y.Z` tag, an immutable GitHub Release with the source
+  archive, SBOM, and checksums, a GHCR image pushed with build provenance, and
+  an opt-in tokenless npm publish when `vars.PUBLISH_NPM` is `true`. The
+  candidate receipt dispatches `verify-release` after publication, and dry
+  runs or recoveries write nothing. The Linux CI check job also installs the
+  pinned upstream `do-harness` CLI after checksum and attestation
+  verification, then runs `do-harness lint` and a deterministic
+  `do-harness skills suggest` assertion for `prepare-release`.
+
 - Research history as JSON (plan 118, CLI-02): `research list --format json`
   prints one deterministic `{"schemaVersion":1,"runs":[…]}` envelope with
   redacted questions by default (opt in with `--show-question`), instead of
