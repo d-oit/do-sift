@@ -18,6 +18,17 @@ with an explicit 0.x compatibility policy (minor = breaking, patch = safe).
 
 ### Fixed
 
+- Live evaluation runs no longer erase each other (plan 124, issue #317):
+  `npm run eval:live` now gives every invocation its own run ID —
+  `live-run-<provider>-<model>-<UTC timestamp>-<suffix>.json` — and creates
+  generated filenames exclusively, retrying a collision with a fresh suffix
+  instead of truncating the file. A failing run followed by a same-day passing
+  retry of the same model therefore leaves both artifacts readable, and
+  `release:check` still reports the unresolved failure. `--output` keeps its
+  documented overwrite of an exact path, `--output-dir` relocates generated
+  filenames, and the runbook documents acknowledging a superseded failure by
+  archiving it without losing the evidence.
+
 - Capacity auto-retry no longer gives up after one retry (plan 123, plan 120
   follow-up): a run whose `check-macos` job is cancelled before its first step
   is requeued until it reaches `MAX_RETRIES` (5) attempts, because the hosted

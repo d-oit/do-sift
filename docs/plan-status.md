@@ -6,6 +6,7 @@ Every numbered plan with the status line it declares. Newest first.
 
 | Plan                                                       | Status                                         | Title                                                                                            |
 | ---------------------------------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| [124](../plans/124-live-run-artifact-identity-317.md)      | done                                           | Plan 124 — Distinct live-run artifact identity per invocation (#317)                             |
 | [123](../plans/123-macos-capacity-retry-ceiling.md)        | done                                           | Plan 123 — Retry ceiling for the macOS capacity flake (plan 120 follow-up)                       |
 | [122](../plans/122-release-publish-skills-ci.md)           | done                                           | Plan 122 — Release publication parity and do-harness skill checks in CI                          |
 | [121](../plans/121-macos-26-arm64-migration-312.md)        | done                                           | Plan 121 — `check-macos` on a pinned arm64 image before the x86_64 retirement (issue #312)       |

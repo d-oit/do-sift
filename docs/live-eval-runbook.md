@@ -45,6 +45,38 @@ npm run eval:live -- \
 
 If any model call fails (authentication or other HTTP error, rate limit, timeout, or transport failure), `eval:live` stops at the first failure and writes no output file. Earlier scored cases are discarded with the run. Fix the credential or endpoint and rerun; a failed call never leaves a scored artifact.
 
+### Artifact Identity and Naming
+
+Every invocation gets its own run ID, so a same-day retry of one model can never overwrite an earlier run:
+
+```
+evals/quality/live-run-<provider>-<model>-<UTC timestamp>-<suffix>.json
+```
+
+- **Slug segments:** provider and model are lowercased and reduced to `[a-z0-9-]`, so a slug such as `vendor/model@2026-1` stays a flat filename. The raw values stay unmodified in `providerMetadata`.
+- **Timestamp:** `executedAtUtc` compacted to a sortable stamp (`20261216T101530123Z`).
+- **Suffix:** 4 random bytes as 8 hex characters, per invocation.
+- **Exclusive creation:** generated filenames are created with `O_EXCL` (`wx`). A collision retries with a fresh suffix and never truncates an existing artifact. The artifact's `runId`, its filename, and the `artifact written to <path>` line the CLI prints always agree.
+
+### Explicit Output and Overwrite Semantics
+
+- `--output <path>` writes exactly that path and **overwrites** any existing file there. The artifact keeps its own unique `runId`, which need not appear in the path. Use it for a scratch or reviewed location, never to recycle a path that holds evidence.
+- `--output-dir <dir>` keeps the generated unique filename and places it in `<dir>` (created when missing). The default is `evals/quality`.
+- Without either flag the artifact lands in `evals/quality` under its generated name; nothing overwrites it.
+
+### Acknowledging or Archiving a Superseded Failure
+
+`npm run release:check` and the server's provider activation gate both scan the **flat** `evals/quality` directory for `live-run-*.json` files carrying `passed: false`, and neither is relaxed by a newer passing run — a passing retry does not clear an earlier failure.
+
+When a failure is superseded (for example the run failed on a mistyped key and the retry is green), acknowledge it without destroying the evidence:
+
+```bash
+mkdir -p evals/quality/archive
+git mv evals/quality/live-run-<...>.json evals/quality/archive/
+```
+
+The move is the acknowledgement: the artifact keeps its bytes, stays in git history, and leaves the strict flat scan. Never edit, truncate, or delete the artifact, and never rename it back into the flat directory. Record the date and reason for the move in the reviewing plan file or the `CHANGELOG.md` entry so the archive is auditable.
+
 ## 3. Evaluation Corpus & Metrics
 
 The live evaluation executes the versioned corpus defined in `evals/datasets/live-model-corpus.json`. The corpus covers:
