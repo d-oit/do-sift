@@ -4,7 +4,7 @@
  * dated sources.md entry, and owner approval.
  */
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { CitationError, SynthesisRequest, validateCitations } from "@do-sift/contracts";
@@ -13,6 +13,13 @@ import { CitationError, SynthesisRequest, validateCitations } from "@do-sift/con
 // invitation); pre-pr4 cached answers predate the conflict-flag contract.
 const PROMPT_REVISION = "pr4";
 import { createModelFixture } from "@do-sift/plugin-model-fixture";
+import {
+  createLiveRunIdBase,
+  createRunIdSuffix,
+  liveRunArtifactPath,
+  writeLiveRunArtifact,
+  type LiveRunArtifactLocation,
+} from "./live-run-artifacts.js";
 import { createOpenAICompatModel } from "@do-sift/plugin-model-openai-compat";
 
 const ROOT = process.cwd();
@@ -155,10 +162,18 @@ function parseCLIArgs() {
       "mock-provider": { type: "boolean", default: false },
       annotators: { type: "string" },
       output: { type: "string" },
+      "output-dir": { type: "string" },
     },
     allowPositionals: true,
   });
   return values;
+}
+
+function liveRunLocation(cliArgs: ReturnType<typeof parseCLIArgs>): LiveRunArtifactLocation {
+  const location: LiveRunArtifactLocation = { defaultDir: join(ROOT, "evals", "quality") };
+  if (cliArgs.output !== undefined) location.output = cliArgs.output;
+  if (cliArgs["output-dir"] !== undefined) location.outputDir = cliArgs["output-dir"];
+  return location;
 }
 
 function buildUnrunArtifact(input: {
@@ -223,7 +238,8 @@ export async function runLiveEval(
   const isMock = cliArgs["mock-provider"] || provider === "mock-openai";
 
   const executedAtUtc = new Date().toISOString();
-  const runId = `live-run-${provider || "unspecified"}-${modelId || "unknown"}-${executedAtUtc.slice(0, 10)}`;
+  const runIdBase = createLiveRunIdBase({ provider, modelId, executedAtUtc });
+  const runId = `${runIdBase}-${createRunIdSuffix()}`;
 
   const optInRecord = { ownerApproval, termsAcceptedAt, sourcesEntry };
   const providerMetadata = { provider, modelId, baseURL, promptRevision: PROMPT_REVISION };
@@ -603,9 +619,13 @@ export async function runLiveEval(
     passed,
   };
 
-  const outputPath = cliArgs.output || join(ROOT, "evals", "quality", `${runId}.json`);
-  writeFileSync(outputPath, JSON.stringify(artifact, null, 2), "utf8");
-  return artifact;
+  const written = writeLiveRunArtifact({
+    artifact,
+    rebuild: (nextRunId) => ({ ...artifact, runId: nextRunId }),
+    runIdBase,
+    location: liveRunLocation(cliArgs),
+  });
+  return written.artifact;
 }
 
 if (process.argv[1] && process.argv[1].endsWith("eval-live.ts")) {
@@ -615,8 +635,7 @@ if (process.argv[1] && process.argv[1].endsWith("eval-live.ts")) {
         console.error(`eval-live: FAIL — ${artifact.refusalReason || "Thresholds not met"}`);
         process.exit(1);
       }
-      const cli = parseCLIArgs();
-      const outputPath = cli.output || join(ROOT, "evals", "quality", `${artifact.runId}.json`);
+      const outputPath = liveRunArtifactPath(artifact.runId, liveRunLocation(parseCLIArgs()));
       console.log(`eval-live: PASS — artifact written to ${outputPath}`);
       process.exit(0);
     })

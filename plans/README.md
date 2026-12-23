@@ -37,6 +37,7 @@ historical evidence.
 
 **Recent closeouts (2026-12)**
 
+- `124-live-run-artifact-identity-317.md` — done (2026-12-23, LRA-01, issue #317): `eval:live` gives every invocation a unique filesystem-safe run ID and creates generated artifacts exclusively, so a same-day retry cannot erase a failed gate run; `--output`/`--output-dir` and the archive-an-acknowledged-failure procedure are documented, and `release:check` stays strict.
 - `122-release-publish-skills-ci.md` — done (2026-12-22, REL-02/SKL-01/DOC-01): candidate releases publish tag, GitHub Release, GHCR image, and opt-in tokenless npm; CI installs the verified do-harness CLI for skill lint and discovery checks.
 
 - `117-research-fetch-budget-accounting.md` — done (2026-12-18, BUD-04): research runs count every started fetch attempt, including failed attempts, against `maxFetches` and the daily usage ledger.

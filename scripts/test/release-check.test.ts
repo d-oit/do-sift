@@ -1,8 +1,18 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { createLiveRunIdBase } from "../live-run-artifacts.js";
 
 const ROOT = process.cwd();
 const CHECK_SCRIPT = join(ROOT, "scripts/release-check.ts");
@@ -151,5 +161,46 @@ describe("release check modes", () => {
     expect(runPreflight(tagged, "dry-run").status).toBe(0);
     expect(runCheck(untagged, "unknown").stderr).toContain("invalid DO_SIFT_RELEASE_MODE");
     expect(runPreflight(untagged, "unknown").status).toBe(2);
+  });
+});
+
+describe("release check live-run artifacts", () => {
+  it("fails on a recorded failure even when a later run passed", () => {
+    const root = releaseRepo("absent");
+    const qualityDir = join(root, "evals", "quality");
+    mkdirSync(qualityDir, { recursive: true });
+    const runIdBase = createLiveRunIdBase({
+      provider: "openai-compat",
+      modelId: "vendor/model",
+      executedAtUtc: "2026-12-16T10:15:30.123Z",
+    });
+    const failed = `${runIdBase}-aaaaaaaa.json`;
+    const passed = `${runIdBase}-bbbbbbbb.json`;
+    writeFileSync(join(qualityDir, failed), '{"runId":"x","passed":false}\n');
+    writeFileSync(join(qualityDir, passed), '{"runId":"y","passed":true}\n');
+
+    const result = runCheck(root);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(
+      `live evaluation artifact ${failed} indicates a failed gate run`,
+    );
+    expect(result.stderr).not.toContain(passed);
+  });
+
+  it("ignores an archived superseded failure but keeps it on disk", () => {
+    const root = releaseRepo("absent");
+    const qualityDir = join(root, "evals", "quality");
+    mkdirSync(join(qualityDir, "archive"), { recursive: true });
+    const archived = "live-run-openai-compat-vendor-model-20261216T101530123Z-aaaaaaaa.json";
+    writeFileSync(join(qualityDir, "archive", archived), '{"passed":false}\n');
+
+    expect(runCheck(root).status).toBe(0);
+    expect(existsSync(join(qualityDir, "archive", archived))).toBe(true);
+
+    renameSync(join(qualityDir, "archive", archived), join(qualityDir, archived));
+    const restored = runCheck(root);
+    expect(restored.status).toBe(1);
+    expect(restored.stderr).toContain(`live evaluation artifact ${archived}`);
   });
 });
