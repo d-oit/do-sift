@@ -44,8 +44,24 @@ export const MACOS_JOB_PREFIX = "check (macos";
 /** The aggregate gate job; its `failure` is the signature, not a cause. */
 export const GATE_JOB = "verify-gate";
 
-/** One retry per run: a rerun bumps `run_attempt`, so >1 is refused. */
-export const MAX_RUN_ATTEMPT = 1;
+/**
+ * Retries allowed per run. `run_attempt` counts attempts, so attempt N has
+ * already consumed N-1 retries: attempts 1..MAX_RETRIES may be retried, and the
+ * outcome of attempt `MAX_RETRIES + 1` is terminal, which is what ends the loop.
+ *
+ * The bound must outlast one capacity window, not one attempt. Run 51141994504
+ * (2026-12-22) lost the runner lottery four attempts in a row — queued at
+ * 18:55, 19:11, 19:26 and 19:46 UTC, each cancelled ~15 minutes later with no
+ * runner ever assigned (`labels: [macos-26]`, `runner_name: null`) while every
+ * other job stayed green. The crunch therefore outlasted an hour, so a single
+ * retry left the run permanently red and the only recovery was the manual
+ * `gh run rerun --failed` this workflow exists to remove.
+ *
+ * Six attempts cover the measured window plus margin. Raising the bound costs
+ * nothing in correctness: every attempt is re-classified from scratch, so a
+ * genuine failure is still refused at any attempt.
+ */
+export const MAX_RETRIES = 5;
 
 export interface RunDocument {
   id?: number;
@@ -102,7 +118,7 @@ function attemptOf(document: { run_attempt?: number }): number {
  * - the run is `completed`/`failure` in this repository;
  * - its head lives in this repository (a fork head is never retried) and it is
  *   either this repository's own `push` to `main` or a `pull_request` run;
- * - no run or job carries `run_attempt > 1` (one retry, so the loop ends);
+ * - no run or job has spent more than `MAX_RETRIES` attempts (so the loop ends);
  * - the run is the newest CI run for its head SHA (a superseded run is never
  *   retried);
  * - the only non-success jobs are exactly one `check (macos…)` job that is
@@ -136,18 +152,18 @@ export function decideRetry(input: DecisionInput): Decision {
       `event "${run.event ?? "unknown"}"${run.head_branch === null ? "" : ` on ${run.head_branch ?? "unknown branch"}`} is outside the push-to-main and pull_request scope`,
     );
   }
-  if (attemptOf(run) > MAX_RUN_ATTEMPT) {
+  if (attemptOf(run) > MAX_RETRIES) {
     return refuse(
-      `run attempt ${String(attemptOf(run))} > ${String(MAX_RUN_ATTEMPT)}; already retried`,
+      `run attempt ${String(attemptOf(run))} exceeds the ${String(MAX_RETRIES)} permitted retries; already retried`,
     );
   }
   if (latestRunId !== undefined && run.id !== undefined && latestRunId !== run.id) {
     return refuse(`superseded by run ${String(latestRunId)} for the same head`);
   }
-  const retriedJob = jobs.find((job) => attemptOf(job) > MAX_RUN_ATTEMPT);
+  const retriedJob = jobs.find((job) => attemptOf(job) > MAX_RETRIES);
   if (retriedJob !== undefined) {
     return refuse(
-      `job "${retriedJob.name ?? "unknown"}" already has run_attempt ${String(attemptOf(retriedJob))}; already retried`,
+      `job "${retriedJob.name ?? "unknown"}" is on attempt ${String(attemptOf(retriedJob))}, past the ${String(MAX_RETRIES)} permitted retries; already retried`,
     );
   }
 

@@ -18,6 +18,15 @@ with an explicit 0.x compatibility policy (minor = breaking, patch = safe).
 
 ### Fixed
 
+- Capacity auto-retry no longer gives up after one retry (plan 123, plan 120
+  follow-up): a run whose `check-macos` job is cancelled before its first step
+  is requeued until it reaches `MAX_RETRIES` (5) attempts, because the hosted
+  macOS capacity window can outlast a single attempt — run 51141994504 lost the
+  runner four times over an hour while every other job was green, leaving the
+  run permanently red. The bound still terminates, every attempt is
+  re-classified, a genuine failure is still refused, and the macOS check is
+  never waived.
+
 - Workspace console errors (plan 118, WSE-01): a failed request now shows the
   server's own error text (for example `invalid-token: no usable token`)
   instead of a generic status line. Non-JSON, empty or non-string error bodies

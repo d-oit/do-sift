@@ -6,6 +6,7 @@ Every numbered plan with the status line it declares. Newest first.
 
 | Plan                                                       | Status                                         | Title                                                                                            |
 | ---------------------------------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| [123](../plans/123-macos-capacity-retry-ceiling.md)        | done                                           | Plan 123 — Retry ceiling for the macOS capacity flake (plan 120 follow-up)                       |
 | [121](../plans/121-macos-26-arm64-migration-312.md)        | done                                           | Plan 121 — `check-macos` on a pinned arm64 image before the x86_64 retirement (issue #312)       |
 | [120](../plans/120-macos-capacity-auto-retry-311.md)       | done                                           | Plan 120 — macOS capacity auto-retry for `check-macos` (issue #311)                              |
 | [119](../plans/119-typescript7-api-and-bump.md)            | proposed                                       | Plan 119 — TypeScript 7.1 API adoption and the dependency bump (plan 104 TS7-01 follow-up)       |
