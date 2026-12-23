@@ -82,16 +82,19 @@ export function writeLiveRunArtifact<T extends { runId: string }>(
 ): LiveRunArtifactWriteResult<T> {
   const explicit = explicitOutputPath(input.location);
   if (explicit !== undefined) {
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- explicit --output is the documented caller-selected CLI path, written verbatim
     writeFileSync(explicit, serialize(input.artifact), "utf8");
     return { artifact: input.artifact, path: explicit };
   }
 
   const dir = outputDirFor(input.location);
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- directory is the caller-selected --output-dir or the fixed repository evals/quality path
   mkdirSync(dir, { recursive: true });
   let candidate = input.artifact;
   for (let attempt = 0; attempt < MAX_WRITE_ATTEMPTS; attempt += 1) {
     const path = join(dir, `${candidate.runId}${LIVE_RUN_FILE_SUFFIX}`);
     try {
+      // eslint-disable-next-line security/detect-non-literal-fs-filename -- slugged run ID plus fixed .json suffix under the selected directory; flag wx never overwrites
       writeFileSync(path, serialize(candidate), { encoding: "utf8", flag: "wx" });
       return { artifact: candidate, path };
     } catch (error) {

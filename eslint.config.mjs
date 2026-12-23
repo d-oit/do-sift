@@ -13,6 +13,7 @@ export default tseslint.config(
   {
     files: [
       "scripts/policy.ts",
+      "scripts/live-run-artifacts.ts",
       "scripts/release-assets.ts",
       "scripts/plan-status.ts",
       "scripts/retrieval/run.ts",

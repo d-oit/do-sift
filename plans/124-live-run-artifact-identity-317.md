@@ -70,6 +70,12 @@ scripts/test/release-check.test.ts` → PASS (25 tests). The frozen-clock test
 - `DO_SIFT_ALLOW_BROWSER_SKIP=1 npx vitest run --coverage` → PASS (lines
   88.25%, floor 85%).
 - `npm run plan:status` → wrote `docs/plan-status.md` (121 plans).
+- PR #318 Codacy follow-up (2026-12-23): Codacy reported 3 new
+  `security/detect-non-literal-fs-filename` findings in
+  `scripts/live-run-artifacts.ts` (both `writeFileSync` calls and `mkdirSync`).
+  Added narrow line-scoped suppressions with a bounded-path rationale (ADR 0014) and enabled the rule locally for the new file in `eslint.config.mjs`.
+- `npx eslint scripts/live-run-artifacts.ts scripts/eval-live.ts` → PASS;
+  `npm run check:fast` → PASS.
 
 Risks/open questions:
 
