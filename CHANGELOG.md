@@ -50,6 +50,24 @@ with an explicit 0.x compatibility policy (minor = breaking, patch = safe).
 
 ### Added
 
+- Plugin process isolation gate, R-04 (plan 125, issue #172; ADR 0017): the
+  new workspace package `@do-sift/isolation` runs one plugin inside its own
+  Node child process behind a versioned stdio JSON protocol (v1). The child is
+  launched with `--permission`, an fs-read allowlist for the plugin bundle
+  only, `--disallow-code-generation-from-strings`, a scrubbed environment (no
+  inherited variables, no secrets) and `--max-old-space-size`, so filesystem,
+  child processes, worker threads, addons and (on Node 26) sockets are denied.
+  Capabilities (`logger`, `events`, `network.assertHostAllowed`,
+  `secrets.resolve`, `guardrails.*`) are brokered request/response frames
+  authorized in the parent. Per-request wall clock, heap, output-byte and frame
+  caps kill the child and bound restarts; a crash rejects pending requests with
+  a typed `IsolationError`. Hostile fixtures cover each escape path in ADR 0014
+  (fs, dynamic import, process, secrets, prototype mutation, floods, CPU/heap,
+  forged frames) and `plugin-search-fixture` returns identical results through
+  the isolated host. Untrusted plugin loading stays disabled: nothing is wired
+  into `apps/server` and the residual platform gaps are named in
+  `docs/plugin-isolation.md`.
+
 - Automatic retry of a capacity-cancelled `check-macos` run (plan 120, issue
   #311): a CI run whose only non-success job is `check (macos, fast +
 analytics)` cancelled before its first step (`steps: []`) is now requeued by

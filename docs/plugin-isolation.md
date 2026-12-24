@@ -7,12 +7,12 @@ it does not have.
 
 ## Trust levels
 
-| Level                    | Example                                    | Current support        |
-| ------------------------ | ------------------------------------------ | ---------------------- |
-| First-party built-in     | `packages/plugins/plugin-search-wikipedia` | In-process, trusted    |
-| Operator-authored local  | A plugin committed by the operator         | In-process, trusted    |
-| Signed/approved external | Distributed plugin with a signature        | **Design target only** |
-| Untrusted third-party    | Arbitrary downloaded code                  | **Not supported**      |
+| Level                    | Example                                    | Current support                                          |
+| ------------------------ | ------------------------------------------ | -------------------------------------------------------- |
+| First-party built-in     | `packages/plugins/plugin-search-wikipedia` | In-process, trusted                                      |
+| Operator-authored local  | A plugin committed by the operator         | In-process, trusted; `@do-sift/isolation` exists (below) |
+| Signed/approved external | Distributed plugin with a signature        | **Design target only**                                   |
+| Untrusted third-party    | Arbitrary downloaded code                  | **Not supported** (gate mechanism exists, no load path)  |
 
 ## Ambient authority an in-process plugin can reach
 
@@ -30,18 +30,38 @@ make **intent** reviewable. They cannot stop hostile code.
 
 ## Gate before any untrusted execution
 
-1. Process boundary with a narrow versioned IPC protocol (request/response,
-   no host object handles).
-2. Deny filesystem, network, and secret access unless explicitly brokered.
-3. Wall-clock, memory, CPU, and output-size limits with kill/restart.
-4. Hostile fixtures that attempt each escape path in the table above.
-5. Platform limitations documented (Linux strongest; macOS/Windows gaps named).
-6. An ADR update and a security review before merge.
+1. **Passed** — process boundary with a narrow versioned IPC protocol (v1
+   stdio JSON frames, no host object handles): `packages/isolation/src/host.ts`,
+   `packages/isolation/src/protocol.ts`; hostile fixture
+   `forged-frames.test.ts` pins malformed/forged frames.
+2. **Passed on Node ≥ 26** — filesystem, child processes, workers, addons,
+   code generation and sockets are denied by Node's permission model, and the
+   environment is scrubbed; capabilities are brokered to the parent. Evidence:
+   `packages/isolation/test/hostile/` (fs, dynamic import, process, env). On
+   Node < 26 sockets remain reachable: `isolationSupport()` reports that as a
+   named gap and `untrusted: false`.
+3. **Passed** — wall-clock, heap (`--max-old-space-size`), output and frame
+   caps with kill and bounded restart: `exhaustion.test.ts`, `flood.test.ts`,
+   `host.test.ts`.
+4. **Passed** — hostile fixtures attempt every escape path in the table above:
+   `packages/isolation/test/hostile/` (8 suites, 43 isolation tests total on
+   Node 26.15.0 win32).
+5. **Documented** — the measured platform matrix and the residual gaps are in
+   [ADR 0017](decisions/0017-plugin-process-isolation.md); the same hostile
+   suite re-measures on each CI platform.
+6. **Recorded** — [ADR 0017](decisions/0017-plugin-process-isolation.md) and
+   the security review note in `plans/125-plugin-process-isolation.md`.
 
-Until 1–6 pass, the product must say **trusted plugins only**.
+Until a production composition actually wires an untrusted loading path, the
+product still says **trusted plugins only**.
 
 ## R-04 status
 
-Open. Mitigation: only first-party and operator-authored plugins execute;
-external distribution is blocked. This is an honest residual risk, not a
-claim of isolation.
+Open, narrowed 2026-12-23. The R-04 gate mechanism exists and is proven on Node
+≥ 26 (ADR 0017, plan 125): `@do-sift/isolation` runs one plugin per OS child
+process behind a bounded protocol with hostile-fixture evidence. Mitigation
+still in force: untrusted third-party execution stays disabled — there is no
+download, discovery or install path, and `apps/server/src/main.ts` still
+composes plugins in-process (trusted). Node < 26 keeps a named network gap
+(`isolationSupport()` → `untrusted: false`). This is an honest residual risk:
+the mechanism is not a claim that an untrusted plugin can be loaded yet.
