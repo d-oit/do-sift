@@ -6,6 +6,7 @@ Every numbered plan with the status line it declares. Newest first.
 
 | Plan                                                       | Status                                         | Title                                                                                            |
 | ---------------------------------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| [125](../plans/125-plugin-process-isolation.md)            | in-progress. Owner: agent                      | Plan 125 — Plugin process isolation gate (R-04, ADR 0014)                                        |
 | [124](../plans/124-live-run-artifact-identity-317.md)      | done                                           | Plan 124 — Distinct live-run artifact identity per invocation (#317)                             |
 | [123](../plans/123-macos-capacity-retry-ceiling.md)        | done                                           | Plan 123 — Retry ceiling for the macOS capacity flake (plan 120 follow-up)                       |
 | [122](../plans/122-release-publish-skills-ci.md)           | done                                           | Plan 122 — Release publication parity and do-harness skill checks in CI                          |

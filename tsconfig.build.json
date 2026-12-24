@@ -3,6 +3,7 @@
   "references": [
     { "path": "packages/contracts" },
     { "path": "packages/kernel" },
+    { "path": "packages/isolation" },
     { "path": "packages/safe-fetch" },
     { "path": "packages/fake-providers" },
     { "path": "packages/analytics" },

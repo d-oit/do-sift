@@ -177,6 +177,10 @@ is **not** in this list — see Approval boundaries.
   without an explicit recorded grant, and stays disabled in CI.
 - Plugins never get raw `fs`/`net`; they receive capability-checked services
   from the kernel context.
+- Untrusted plugins execute only through `@do-sift/isolation` (one plugin per
+  permission-restricted child process, brokered capabilities, limits - ADR
+  0017); in-process plugin composition means **trusted**. Never describe
+  in-process execution as a sandbox.
 - Browser harness actions go through the site-access policy plugin. Stealth,
   fingerprint spoofing, CAPTCHA solving, and default-enabled automation of
   bot-prohibiting sites (LinkedIn included) are out of scope and will not be
