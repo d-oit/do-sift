@@ -80,19 +80,23 @@ export type BrokerMethod = z.infer<typeof BrokerMethod>;
  * Mirrors the invokable provider methods the in-repo plugins expose; a caller
  * may narrow (never widen beyond its own explicit list) with `invokeAllowlist`.
  */
-export const DEFAULT_INVOKE_METHODS: Readonly<Record<PluginKind, readonly string[]>> = {
-  model: ["complete", "estimateInputTokens"],
-  search: ["search"],
-  harness: ["run"],
-  extractor: ["extract"],
-  storage: [],
-  policy: ["check", "assertAllowed"],
-  auth: ["authenticate"],
-  ui: [],
-};
+export const DEFAULT_INVOKE_METHODS: ReadonlyMap<PluginKind, readonly string[]> = new Map([
+  ["model", ["complete", "estimateInputTokens"]],
+  ["search", ["search"]],
+  ["harness", ["run"]],
+  ["extractor", ["extract"]],
+  ["storage", []],
+  ["policy", ["check", "assertAllowed"]],
+  ["auth", ["authenticate"]],
+  ["ui", []],
+]);
 
 export function defaultInvokeAllowlist(kind: PluginKind): readonly string[] {
-  return DEFAULT_INVOKE_METHODS[kind];
+  const methods = DEFAULT_INVOKE_METHODS.get(kind);
+  if (methods === undefined) {
+    throw new ProtocolError("invalid-frame", `no default invoke allowlist for plugin kind ${kind}`);
+  }
+  return methods;
 }
 
 export const FrameId = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);

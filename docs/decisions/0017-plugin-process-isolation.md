@@ -31,11 +31,13 @@ hostile fixtures before any documentation claims isolation.
    parent variable is inherited, so a credential exported by the host cannot
    reach plugin code. A planted `ISO_SPIKE_SECRET` was measured absent in ISO-02
    and is asserted as a hostile fixture.
-4. **Plugin and child entry are bundled before launch.** ISO-02 measured that a
-   repository TypeScript plugin cannot be imported natively under the
-   permission model (`.js` specifiers do not resolve to `.ts` and `tsx` needs
-   package.json reads that are denied). Both are bundled to one ESM `.mjs` each
-   in the parent, and the child imports nothing but its own bundle.
+4. **Plugin and child entry are bundled together before launch.** ISO-02
+   measured that a repository TypeScript plugin cannot be imported natively
+   under the permission model (`.js` specifiers do not resolve to `.ts` and
+   `tsx` needs package.json reads that are denied). esbuild bundles the child
+   host and the plugin module into one ESM `.mjs` in the parent; the generated
+   wrapper imports the factory by its validated static export name, so the
+   child imports nothing but its own bundle and never a path from the wire.
 5. **Capabilities are brokered, not delegated.** `logger.info`,
    `logger.warn`, `events.emit`, `network.assertHostAllowed`,
    `secrets.assertNameAllowed`, `secrets.resolve`, `guardrails.check` and

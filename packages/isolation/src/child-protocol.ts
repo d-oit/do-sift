@@ -14,7 +14,7 @@ import type { IsoErrorPayload } from "./protocol.js";
 
 const nativeParse = JSON.parse.bind(JSON);
 const nativeIsArray = Array.isArray;
-const nativeHasOwn = Object.prototype.hasOwnProperty;
+const nativeHasOwn = Object.hasOwn.bind(Object);
 const nativeIsFinite = Number.isFinite;
 const nativeFloor = Math.floor;
 
@@ -32,7 +32,7 @@ const ERROR_KINDS: readonly string[] = [
 ];
 
 function own(record: object, key: string): boolean {
-  return nativeHasOwn.call(record, key);
+  return nativeHasOwn(record, key);
 }
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
@@ -108,5 +108,6 @@ export function parseChildLine(line: string): ChildFrame | null {
 
 /** Own-property read for plugin-supplied params (never inherit from a polluted prototype). */
 export function ownParam(params: Record<string, unknown>, key: string): unknown {
-  return own(params, key) ? params[key] : undefined;
+  const descriptor = Object.getOwnPropertyDescriptor(params, key);
+  return descriptor === undefined ? undefined : descriptor.value;
 }

@@ -3,19 +3,19 @@
  *
  * Spawned by `IsolatedPluginHost` as
  * `node --permission --disallow-code-generation-from-strings
- *  --allow-fs-read=<plugin dir> --allow-fs-read=<isolation package>
- *  --allow-fs-read=<zod> --max-old-space-size=<n> child-main.ts|js`.
+ *  --allow-fs-read=<bundle dir> --max-old-space-size=<n> <bundle.mjs>`.
+ * The generated bundle imports the plugin factory statically and hands it to
+ * `runChild`, so the child never imports a path from the wire and never
+ * resolves a function by a dynamic property name.
  *
- * The child reads one bootstrap frame from stdin, imports the plugin module
- * from inside the allowlisted root, builds a `PluginContext` whose members are
- * broker proxies (every call is a request frame to the parent and a response
- * frame back — the child never sees a raw resolver, never reads
+ * The child reads one bootstrap frame from stdin, builds a `PluginContext`
+ * whose members are broker proxies (every call is a request frame to the parent
+ * and a response frame back — the child never sees a raw resolver, never reads
  * `process.env`), and then serves parent requests until EOF or `deactivate`.
  * Errors leave as typed frames with no stack trace and no host path.
  */
 import { readSync, writeSync } from "node:fs";
 import { dirname } from "node:path";
-import { pathToFileURL } from "node:url";
 import type { GuardrailDecision, GuardrailRequest, GuardrailsPolicy } from "@do-sift/contracts";
 import type { PluginContext, PluginFactory, PluginInstance } from "@do-sift/kernel";
 import {
@@ -27,10 +27,10 @@ import {
   requestFrame,
   type Frame,
   type IsoErrorPayload,
+  type IsoErrorKind,
   type RequestFrame,
 } from "./protocol.js";
 import { ownParam, parseChildLine } from "./child-protocol.js";
-import type { IsoErrorKind } from "./protocol.js";
 
 /** Captured at load time so plugin mutations of intrinsics cannot reach the host loop. */
 const nativeParse = JSON.parse.bind(JSON);
@@ -41,6 +41,8 @@ const STDIN_FD = 0;
 const FRAME_FD = 3;
 const CHUNK_BYTES = 65_536;
 const MAX_ERROR_MESSAGE = 500;
+
+const ABSOLUTE_PATH = /(?:[A-Za-z]:[\\/]|\/)[^\s"'`),]+/u;
 
 let pendingInput = "";
 let nextBrokerId = 1;
@@ -75,13 +77,24 @@ function writeFrame(frame: Frame): void {
   }
 }
 
+function scrubToken(token: string, entryModule: string, pluginDir: string): string {
+  let value = token;
+  if (entryModule.length > 0) value = value.split(entryModule).join("<plugin>");
+  if (pluginDir.length > 0) value = value.split(pluginDir).join("<plugin>");
+  if (ABSOLUTE_PATH.test(value)) return "<path>";
+  return value;
+}
+
 /** Replace host paths so no error message leaks the filesystem layout. */
 export function scrubMessage(message: string, entryModule: string): string {
   const pluginDir = dirname(entryModule);
-  let cleaned = message.split(entryModule).join("<plugin>");
-  cleaned = cleaned.split(pluginDir).join("<plugin>");
-  cleaned = cleaned.replace(/(?:[A-Za-z]:[\\/]|\/)[^\s"'`),]+/gu, "<path>");
-  return cleaned.replace(/\s+/gu, " ").trim().slice(0, MAX_ERROR_MESSAGE) || "plugin error";
+  const tokens: string[] = [];
+  for (const token of message.split(/\s+/u)) {
+    if (token.length === 0) continue;
+    tokens.push(scrubToken(token, entryModule, pluginDir));
+  }
+  const joined = tokens.join(" ");
+  return joined.slice(0, MAX_ERROR_MESSAGE) || "plugin error";
 }
 
 function errorPayload(error: unknown, kind: IsoErrorKind, entryModule: string): IsoErrorPayload {
@@ -139,39 +152,47 @@ function ignore(value: unknown): void {
 }
 
 function buildContext(bootstrap: BootstrapFrame): PluginContext {
-  const call = (method: string, params: Record<string, unknown>): unknown => {
+  function call(method: string, params: Record<string, unknown>): unknown {
     const outcome = brokerCall(method, params);
     if (!outcome.ok) throw brokerError(outcome.error);
     return outcome.result;
-  };
+  }
   const config = bootstrap.manifest.config;
   return {
     pluginName: bootstrap.manifest.name,
     kind: bootstrap.manifest.kind,
     config,
     logger: {
-      info: (message) => ignore(call("logger.info", { message: String(message) })),
-      warn: (message) => ignore(call("logger.warn", { message: String(message) })),
+      info: (message): void => {
+        ignore(call("logger.info", { message: String(message) }));
+      },
+      warn: (message): void => {
+        ignore(call("logger.warn", { message: String(message) }));
+      },
     },
     events: {
-      emit: (type, payload) =>
-        ignore(call("events.emit", { type: String(type), payload: { ...payload } })),
+      emit: (type, payload): void => {
+        ignore(call("events.emit", { type: String(type), payload: { ...payload } }));
+      },
     },
     network: {
-      assertHostAllowed: (host) =>
-        ignore(call("network.assertHostAllowed", { host: String(host) })),
+      assertHostAllowed: (host): void => {
+        ignore(call("network.assertHostAllowed", { host: String(host) }));
+      },
     },
     secrets: {
-      assertNameAllowed: (name) =>
-        ignore(call("secrets.assertNameAllowed", { name: String(name) })),
+      assertNameAllowed: (name): void => {
+        ignore(call("secrets.assertNameAllowed", { name: String(name) }));
+      },
       resolve: async (name) => String(call("secrets.resolve", { name: String(name) })),
     },
     guardrails: {
       policy: bootstrap.guardrailsPolicy as unknown as GuardrailsPolicy,
       check: (request: GuardrailRequest = {}) =>
         call("guardrails.check", { request: { ...request } }) as GuardrailDecision,
-      assertAllowed: (request: GuardrailRequest = {}) =>
-        ignore(call("guardrails.assertAllowed", { request: { ...request } })),
+      assertAllowed: (request: GuardrailRequest = {}): void => {
+        ignore(call("guardrails.assertAllowed", { request: { ...request } }));
+      },
     },
   };
 }
@@ -181,7 +202,30 @@ function respondHelloError(error: IsoErrorPayload): never {
   process.exit(1);
 }
 
-function respond(id: number, result: unknown, entryModule: string): void {
+/**
+ * Resolves once plugin output already buffered in stdout/stderr has been accepted
+ * by the parent's pipes. The parent meters those bytes and kills past the output
+ * cap; answering before the bytes are on the wire is a race the cap cannot win.
+ */
+function flushOutput(): Promise<void> {
+  const waits: Array<Promise<void>> = [];
+  for (const stream of [process.stdout, process.stderr]) {
+    if (stream.writableNeedDrain || stream.writableLength > 0) {
+      waits.push(waitForDrain(stream));
+    }
+  }
+  return Promise.all(waits).then(() => undefined);
+}
+
+function waitForDrain(stream: NodeJS.WriteStream): Promise<void> {
+  return new Promise<void>((resolve) => {
+    stream.once("drain", resolve);
+    stream.once("error", resolve);
+  });
+}
+
+async function respond(id: number, result: unknown, entryModule: string): Promise<void> {
+  await flushOutput();
   try {
     writeFrame(okResponse(id, result === undefined ? null : result));
   } catch (error) {
@@ -189,7 +233,18 @@ function respond(id: number, result: unknown, entryModule: string): void {
   }
 }
 
-async function main(): Promise<void> {
+/** Own-property lookup without dynamic indexing: only a string allowlist reaches here. */
+function findMethod(target: object, name: string): unknown {
+  let holder: object | null = target;
+  while (holder !== null) {
+    const descriptor = Object.getOwnPropertyDescriptor(holder, name);
+    if (descriptor !== undefined) return descriptor.value;
+    holder = Object.getPrototypeOf(holder) as object | null;
+  }
+  return undefined;
+}
+
+async function main(factory: unknown): Promise<void> {
   const bootstrapLine = takeLine();
   if (bootstrapLine === null) {
     writeFrame({
@@ -213,18 +268,11 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
-  const { entryModule, manifest } = bootstrap;
-  let module: Record<string, unknown>;
-  try {
-    module = (await import(pathToFileURL(entryModule).href)) as Record<string, unknown>;
-  } catch (error) {
-    respondHelloError(errorPayload(error, "import", entryModule));
-  }
-  const factory = module[manifest.entry];
+  const { entryModule } = bootstrap;
   if (typeof factory !== "function") {
     respondHelloError({
       kind: "import",
-      message: `entry export "${manifest.entry}" is not a factory function`,
+      message: `entry export "${bootstrap.manifest.entry}" is not a factory function`,
     });
   }
 
@@ -276,7 +324,7 @@ async function main(): Promise<void> {
     if (request.method === "activate") {
       try {
         await instance.activate(context);
-        respond(request.id, null, entryModule);
+        await respond(request.id, null, entryModule);
       } catch (error) {
         writeFrame(errorResponse(request.id, errorPayload(error, "plugin", entryModule)));
       }
@@ -286,7 +334,7 @@ async function main(): Promise<void> {
     if (request.method === "deactivate") {
       try {
         await instance.deactivate();
-        respond(request.id, null, entryModule);
+        await respond(request.id, null, entryModule);
       } catch (error) {
         writeFrame(errorResponse(request.id, errorPayload(error, "plugin", entryModule)));
       }
@@ -306,7 +354,7 @@ async function main(): Promise<void> {
       );
       continue;
     }
-    const fn = (instance as unknown as Record<string, unknown>)[method];
+    const fn = findMethod(instance as object, method);
     if (typeof fn !== "function") {
       writeFrame(
         errorResponse(request.id, {
@@ -318,11 +366,14 @@ async function main(): Promise<void> {
     }
     try {
       const result: unknown = await (fn as (...a: unknown[]) => unknown).apply(instance, argList);
-      respond(request.id, result, entryModule);
+      await respond(request.id, result, entryModule);
     } catch (error) {
       writeFrame(errorResponse(request.id, errorPayload(error, "plugin", entryModule)));
     }
   }
 }
 
-void main();
+/** Entry called by the generated bundle with the statically imported factory. */
+export function runChild(factory: unknown): void {
+  void main(factory);
+}

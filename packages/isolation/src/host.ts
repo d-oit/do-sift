@@ -29,7 +29,7 @@ import {
   type GuardrailsPolicy,
 } from "@do-sift/contracts";
 import { parseManifest, type PluginInstance, type PluginManifest } from "@do-sift/kernel";
-import { bundleModule, resolveChildEntrySource } from "./bundle.js";
+import { bundleChildWithPlugin } from "./bundle.js";
 import { IsolationError, toIsolationError } from "./errors.js";
 import {
   BrokerMethod,
@@ -278,19 +278,34 @@ export class IsolatedPluginInstance implements PluginInstance {
       this.exitResolvers.push(resolve);
     });
 
-    const frames = child.stdio[FRAME_FD] as Readable | null;
-    frames?.on("data", (chunk: Buffer) => {
-      this.onFrameBytes(chunk);
-    });
-    child.stdout?.on("data", (chunk: Buffer) => {
-      this.countOutput(chunk.length);
-    });
-    child.stderr?.on("data", (chunk: Buffer) => {
-      this.countOutput(chunk.length);
-    });
-    child.stdin?.on("error", () => {
-      // EPIPE after a child death is expected; the exit handler reports it.
-    });
+    const frames = child.stdio.at(FRAME_FD) as Readable | null | undefined;
+    if (frames !== null && frames !== undefined) {
+      frames.on("data", (chunk: Buffer) => {
+        this.onFrameBytes(chunk);
+      });
+    }
+    const stdout = child.stdout;
+    if (stdout !== null) {
+      stdout.on("data", (chunk: Buffer) => {
+        this.countOutput(chunk.length);
+      });
+    }
+    const stderr = child.stderr;
+    if (stderr !== null) {
+      stderr.on("data", (chunk: Buffer) => {
+        this.countOutput(chunk.length);
+      });
+    }
+    const stdin = child.stdin;
+    if (stdin !== null) {
+      // EPIPE after a child death is expected; the exit handler reports the cause.
+      stdin.on("error", (error: Error) => {
+        this.onChildGone(
+          child,
+          new IsolationError("crashed", `plugin child stdin failed: ${error.message}`),
+        );
+      });
+    }
     child.on("error", (error) => {
       this.onChildGone(
         child,
@@ -307,7 +322,7 @@ export class IsolatedPluginInstance implements PluginInstance {
       throw new IsolationError("crashed", "plugin child did not start");
     }
 
-    const helloPromise = this.waitForHello();
+    const helloPromise = this.waitForHello(child);
     this.writeFrame(
       bootstrapFrame(
         this.manifest,
@@ -316,23 +331,32 @@ export class IsolatedPluginInstance implements PluginInstance {
         this.host.guardrailsPolicy,
       ),
     );
-    const hello = await helloPromise;
-    if (!hello.ok) {
-      throw new IsolationError(
-        hello.error.kind,
-        `plugin child refused the handshake: ${hello.error.message}`,
-      );
+    try {
+      const hello = await helloPromise;
+      if (!hello.ok) {
+        throw new IsolationError(
+          hello.error.kind,
+          `plugin child refused the handshake: ${hello.error.message}`,
+        );
+      }
+      await this.send("activate", {}, {});
+    } catch (error) {
+      // A child that never finished starting must not outlive the failed attempt.
+      this.killCurrent(child, toIsolationError(error, "crashed"));
+      throw error;
     }
-    await this.send("activate", {}, {});
   }
 
-  private waitForHello(): Promise<HelloFrame> {
+  private waitForHello(child: ChildProcess): Promise<HelloFrame> {
     return new Promise<HelloFrame>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pendingHello = undefined;
-        reject(
-          new IsolationError("timeout", "plugin child did not complete the handshake in time"),
+        const error = new IsolationError(
+          "timeout",
+          "plugin child did not complete the handshake in time",
         );
+        reject(error);
+        this.killCurrent(child, error);
       }, this.limits.handshakeMs);
       this.pendingHello = { resolve, reject, timer };
     });
@@ -344,7 +368,11 @@ export class IsolatedPluginInstance implements PluginInstance {
     options: InvokeOptions,
   ): Promise<unknown> {
     const child = this.child;
-    if (child === undefined || child.stdin === null) {
+    if (child === undefined) {
+      return Promise.reject(new IsolationError("crashed", "plugin child is not running"));
+    }
+    const stdin = child.stdin;
+    if (stdin === null) {
       return Promise.reject(new IsolationError("crashed", "plugin child is not running"));
     }
     const timeoutMs = options.timeoutMs ?? this.limits.wallClockMs;
@@ -357,58 +385,55 @@ export class IsolatedPluginInstance implements PluginInstance {
       return Promise.reject(toIsolationError(error, "limit"));
     }
     return new Promise<unknown>((resolve, reject) => {
-      const fail = (error: IsolationError): void => {
-        const entry = this.pending.get(id);
-        if (entry === undefined) return;
-        this.pending.delete(id);
-        clearTimeout(entry.timer);
-        entry.signal?.removeEventListener("abort", entry.onAbort ?? (() => undefined));
-        entry.reject(error);
-      };
-      const onExpire = (): void => {
-        const error = new IsolationError(
-          "timeout",
-          `plugin did not answer "${method}" within ${timeoutMs} ms`,
-        );
-        fail(error);
-        this.killCurrent(child, new IsolationError("timeout", error.message));
-      };
-      const timer = setTimeout(onExpire, timeoutMs);
       const signal = options.signal;
+      if (signal !== undefined && signal.aborted) {
+        reject(new IsolationError("timeout", `request "${method}" was aborted by the caller`));
+        return;
+      }
+      const timer = setTimeout(() => {
+        this.onRequestExpire(id, method, timeoutMs, child);
+      }, timeoutMs);
       const onAbort =
         signal === undefined
           ? undefined
           : (): void => {
-              fail(new IsolationError("timeout", `request "${method}" was aborted by the caller`));
+              this.rejectPending(
+                id,
+                new IsolationError("timeout", `request "${method}" was aborted by the caller`),
+              );
             };
       if (signal !== undefined && onAbort !== undefined) {
-        if (signal.aborted) {
-          clearTimeout(timer);
-          reject(new IsolationError("timeout", `request "${method}" was aborted by the caller`));
-          return;
-        }
         signal.addEventListener("abort", onAbort, { once: true });
       }
-      this.pending.set(id, {
-        method,
-        resolve: (value) => {
-          const entry = this.pending.get(id);
-          if (entry !== undefined) {
-            this.pending.delete(id);
-            clearTimeout(entry.timer);
-            if (entry.signal !== undefined && entry.onAbort !== undefined) {
-              entry.signal.removeEventListener("abort", entry.onAbort);
-            }
-          }
-          resolve(value);
-        },
-        reject,
-        timer,
-        onAbort,
-        signal,
-      });
-      child.stdin?.write(line);
+      this.pending.set(id, { method, resolve, reject, timer, onAbort, signal });
+      stdin.write(line);
     });
+  }
+
+  private onRequestExpire(
+    id: number,
+    method: string,
+    timeoutMs: number,
+    child: ChildProcess,
+  ): void {
+    const error = new IsolationError(
+      "timeout",
+      `plugin did not answer "${method}" within ${timeoutMs} ms`,
+    );
+    this.rejectPending(id, error);
+    this.killCurrent(child, error);
+  }
+
+  /** Remove a pending request, stop its wall clock and abort listener, then reject it. */
+  private rejectPending(id: number, error: IsolationError): void {
+    const entry = this.pending.get(id);
+    if (entry === undefined) return;
+    this.pending.delete(id);
+    clearTimeout(entry.timer);
+    if (entry.signal !== undefined && entry.onAbort !== undefined) {
+      entry.signal.removeEventListener("abort", entry.onAbort);
+    }
+    entry.reject(error);
   }
 
   private writeFrame(frame: Frame): void {
@@ -470,6 +495,13 @@ export class IsolatedPluginInstance implements PluginInstance {
   private settle(frame: ResponseFrame): void {
     const entry = this.pending.get(frame.id);
     if (entry === undefined) return; // unsolicited or duplicate response: dropped
+    // Settle here, not in the timer: a refused request must not leave its wall
+    // clock running, or expiry would kill a healthy child afterwards.
+    this.pending.delete(frame.id);
+    clearTimeout(entry.timer);
+    if (entry.signal !== undefined && entry.onAbort !== undefined) {
+      entry.signal.removeEventListener("abort", entry.onAbort);
+    }
     if (frame.ok) {
       entry.resolve(frame.result);
       return;
@@ -618,7 +650,10 @@ export class IsolatedPluginInstance implements PluginInstance {
     this.exitError = reason;
     // The lifecycle flips here, not on the async exit event, so a caller that
     // sees the rejected request already sees the child as crashed.
-    if (this.state === "live") this.state = "crashed";
+    if (this.state === "live" || this.state === "starting") this.state = "crashed";
+    // Pending requests cannot be answered by a killed child: refuse them now,
+    // before a late frame already on the wire could resolve one.
+    this.rejectAll(reason);
     try {
       child.kill("SIGKILL");
     } catch {
@@ -630,6 +665,7 @@ export class IsolatedPluginInstance implements PluginInstance {
     if (this.child !== child) return; // stale event from a replaced child
     const reason = this.exitError ?? error;
     this.child = undefined;
+    this.pid = undefined;
     this.exitError = undefined;
     const resolvers = this.exitResolvers.splice(0);
     for (const resolve of resolvers) resolve();
@@ -672,8 +708,8 @@ export class IsolatedPluginInstance implements PluginInstance {
 }
 
 /**
- * The parent-side host: validates the manifest, bundles the child entry once,
- * bundles each plugin module, and hands out activated isolated instances.
+ * The parent-side host: validates the manifest, bundles the child entry and the
+ * plugin module into one file per activation, and hands out isolated instances.
  */
 export class IsolatedPluginHost {
   readonly limits: IsolationLimits;
@@ -686,8 +722,6 @@ export class IsolatedPluginHost {
   /** JSON-safe mirror of the validated document, shipped to the child once. */
   readonly guardrailsPolicy: Record<string, unknown>;
   private readonly scratchRoot: string;
-  private childEntry: Promise<string> | undefined;
-  private hostScratch: Promise<string> | undefined;
   private readonly instances = new Set<IsolatedPluginInstance>();
 
   constructor(options: IsolatedPluginHostOptions = {}) {
@@ -695,8 +729,12 @@ export class IsolatedPluginHost {
     this.platform = options.platform ?? process.platform;
     this.nodePath = options.nodePath ?? process.execPath;
     this.logger = options.logger ?? {
-      info: (message) => console.info(`[isolated] ${message}`),
-      warn: (message) => console.warn(`[isolated] ${message}`),
+      info: (message): void => {
+        console.info(`[isolated] ${message}`);
+      },
+      warn: (message): void => {
+        console.warn(`[isolated] ${message}`);
+      },
     };
     this.events = options.events ?? { emit: () => undefined };
     this.secretResolver = options.secretResolver;
@@ -707,41 +745,29 @@ export class IsolatedPluginHost {
     this.scratchRoot = options.scratchRoot ?? tmpdir();
   }
 
-  /** Bundle the child entry once per host into its own scratch directory. */
-  private async childEntryModule(): Promise<string> {
-    this.childEntry = this.childEntry ?? this.prepareChildEntry();
-    return this.childEntry;
-  }
-
-  private async prepareChildEntry(): Promise<string> {
-    this.hostScratch = mkdtemp(join(this.scratchRoot, "do-sift-iso-host-"));
-    const dir = await this.hostScratch;
-    const bundled = await bundleModule({
-      source: resolveChildEntrySource(),
-      outDir: join(dir, "child"),
-      name: "child-main",
-    });
-    return bundled.entryModule;
-  }
-
   async activate(
     manifestInput: unknown,
     activation: IsolatedActivationOptions,
   ): Promise<IsolatedPluginInstance> {
     const manifest = parseManifest(manifestInput);
-    const childEntry = await this.childEntryModule();
     const scratchDir = await mkdtemp(join(this.scratchRoot, "do-sift-iso-"));
-    const pluginDir = join(scratchDir, "plugin");
+    const bundleDir = join(scratchDir, "bundle");
+    let instance: IsolatedPluginInstance | undefined;
     try {
-      const bundled = await bundleModule({
-        source: activation.modulePath,
-        outDir: pluginDir,
-        name: "plugin",
+      const bundled = await bundleChildWithPlugin({
+        pluginSource: activation.modulePath,
+        entryExport: manifest.entry,
+        outDir: bundleDir,
+        name: "child",
       });
-      const instance = new IsolatedPluginInstance(
+      instance = new IsolatedPluginInstance(
         this,
         manifest,
-        { childEntry, pluginEntry: bundled.entryModule, pluginDir },
+        {
+          childEntry: bundled.entryModule,
+          pluginEntry: bundled.entryModule,
+          pluginDir: bundled.dir,
+        },
         scratchDir,
         activation,
       );
@@ -749,22 +775,19 @@ export class IsolatedPluginHost {
       this.instances.add(instance);
       return instance;
     } catch (error) {
+      // The failed instance was never handed out, so its child would be an
+      // unmanaged orphan: stop it before dropping the scratch directory.
+      if (instance !== undefined) await instance.deactivate().catch(() => undefined);
       await rm(scratchDir, { recursive: true, force: true }).catch(() => undefined);
       throw error;
     }
   }
 
-  /** Deactivate every instance and remove the host scratch directory. */
+  /** Deactivate every instance; each one removes its own scratch directory. */
   async close(): Promise<void> {
     for (const instance of [...this.instances]) {
       await instance.deactivate();
       this.instances.delete(instance);
-    }
-    if (this.hostScratch !== undefined) {
-      const dir = await this.hostScratch.catch(() => undefined);
-      if (dir !== undefined) await rm(dir, { recursive: true, force: true }).catch(() => undefined);
-      this.hostScratch = undefined;
-      this.childEntry = undefined;
     }
   }
 }

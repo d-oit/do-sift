@@ -47,7 +47,7 @@ export const DEFAULT_LIMITS: IsolationLimits = {
   shutdownGraceMs: 1_000,
 };
 
-const MINIMUM_LIMITS: Partial<Record<keyof IsolationLimits, number>> = {
+const MINIMUM_LIMITS: IsolationLimits = {
   wallClockMs: 1,
   handshakeMs: 50,
   maxHeapMb: 16,
@@ -57,20 +57,67 @@ const MINIMUM_LIMITS: Partial<Record<keyof IsolationLimits, number>> = {
   shutdownGraceMs: 1,
 };
 
+function checkedLimit(
+  name: string,
+  value: number | undefined,
+  fallback: number,
+  minimum: number,
+): number {
+  if (value === undefined) return fallback;
+  if (!Number.isSafeInteger(value) || value < minimum) {
+    throw new Error(
+      `isolation limit ${name} must be an integer >= ${minimum} (got ${String(value)})`,
+    );
+  }
+  return value;
+}
+
 /** Merge overrides onto the defaults, refusing anything unsafe. */
 export function resolveLimits(overrides: Partial<IsolationLimits> = {}): IsolationLimits {
-  const limits: IsolationLimits = { ...DEFAULT_LIMITS };
-  for (const key of Object.keys(DEFAULT_LIMITS) as Array<keyof IsolationLimits>) {
-    const value = overrides[key];
-    if (value === undefined) continue;
-    if (!Number.isSafeInteger(value) || value < (MINIMUM_LIMITS[key] ?? 0)) {
-      throw new Error(
-        `isolation limit ${key} must be an integer >= ${MINIMUM_LIMITS[key] ?? 0} (got ${String(value)})`,
-      );
-    }
-    limits[key] = value;
-  }
-  return limits;
+  return {
+    wallClockMs: checkedLimit(
+      "wallClockMs",
+      overrides.wallClockMs,
+      DEFAULT_LIMITS.wallClockMs,
+      MINIMUM_LIMITS.wallClockMs,
+    ),
+    handshakeMs: checkedLimit(
+      "handshakeMs",
+      overrides.handshakeMs,
+      DEFAULT_LIMITS.handshakeMs,
+      MINIMUM_LIMITS.handshakeMs,
+    ),
+    maxHeapMb: checkedLimit(
+      "maxHeapMb",
+      overrides.maxHeapMb,
+      DEFAULT_LIMITS.maxHeapMb,
+      MINIMUM_LIMITS.maxHeapMb,
+    ),
+    maxOutputBytes: checkedLimit(
+      "maxOutputBytes",
+      overrides.maxOutputBytes,
+      DEFAULT_LIMITS.maxOutputBytes,
+      MINIMUM_LIMITS.maxOutputBytes,
+    ),
+    maxFrameBytes: checkedLimit(
+      "maxFrameBytes",
+      overrides.maxFrameBytes,
+      DEFAULT_LIMITS.maxFrameBytes,
+      MINIMUM_LIMITS.maxFrameBytes,
+    ),
+    maxRestarts: checkedLimit(
+      "maxRestarts",
+      overrides.maxRestarts,
+      DEFAULT_LIMITS.maxRestarts,
+      MINIMUM_LIMITS.maxRestarts,
+    ),
+    shutdownGraceMs: checkedLimit(
+      "shutdownGraceMs",
+      overrides.shutdownGraceMs,
+      DEFAULT_LIMITS.shutdownGraceMs,
+      MINIMUM_LIMITS.shutdownGraceMs,
+    ),
+  };
 }
 
 export interface BuildChildLaunchInput {
@@ -117,11 +164,11 @@ export function buildChildLaunch(input: BuildChildLaunchInput): ChildLaunch {
   }
 
   const roots: string[] = [];
-  const addRoot = (root: string): void => {
+  function addRoot(root: string): void {
     const trimmed = root.trim();
     if (trimmed.length === 0) return;
     if (!roots.includes(trimmed)) roots.push(trimmed);
-  };
+  }
   addRoot(input.pluginDir);
   addRoot(dirname(input.entryModule));
   for (const extra of input.extraFsRead ?? []) addRoot(extra);
