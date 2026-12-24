@@ -18,6 +18,11 @@ with an explicit 0.x compatibility policy (minor = breaking, patch = safe).
 
 ### Fixed
 
+- Primary-only retrieval aggregate floors (plan 127): `npm run eval:offline`
+  now checks recall@k, MRR, and hit rate over primary queries separately from
+  paraphrase variants, so a paraphrase gain cannot hide a loss on a primary
+  query. The baseline format and all-query floors stay unchanged.
+
 - Live evaluation runs no longer erase each other (plan 124, issue #317):
   `npm run eval:live` now gives every invocation its own run ID —
   `live-run-<provider>-<model>-<UTC timestamp>-<suffix>.json` — and creates

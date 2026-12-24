@@ -59,6 +59,8 @@ export interface RetrievalEvidencePath {
   evaluatorDigest: string;
   metrics: RetrievalMetrics;
   floor: RetrievalMetrics;
+  primaryMetrics: RetrievalMetrics | null;
+  primaryFloor: RetrievalMetrics | null;
   transitions: QueryTransition[];
   losses: QueryTransition[];
   improvements: QueryTransition[];
@@ -193,6 +195,8 @@ function pathEvidence(
     evaluatorDigest: digest,
     metrics: evaluation.metrics,
     floor: evaluation.floor,
+    primaryMetrics: evaluation.primaryMetrics,
+    primaryFloor: evaluation.primaryFloor,
     transitions: evaluation.transitions,
     losses: evaluation.losses,
     improvements: evaluation.improvements,

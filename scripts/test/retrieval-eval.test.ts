@@ -410,6 +410,55 @@ describe("per-query retrieval gate", () => {
     expect(grouped.groups.find((group) => group.sourceQueryId === "q-b")).toBeDefined();
   });
 
+  it("fails a primary aggregate loss even when a paraphrase gain keeps all-query means above the floor", () => {
+    const miss: Partial<QueryMeasurement> = {
+      hit: false,
+      recallAtK: 0,
+      reciprocalRank: 0,
+      rankedEvidenceIds: [],
+    };
+    const baselineQueries = [
+      measure("q-a"),
+      measure("q-b", { recallAtK: 0.5, reciprocalRank: 0.5 }),
+      measure("q-paraphrase", {
+        required: false,
+        paraphraseOf: "q-a",
+        ...miss,
+      }),
+    ];
+    const actualQueries = [
+      measure("q-a", { recallAtK: 0.5, reciprocalRank: 1 }),
+      measure("q-b", { recallAtK: 0.5, reciprocalRank: 0.5 }),
+      measure("q-paraphrase", {
+        required: false,
+        paraphraseOf: "q-a",
+        recallAtK: 1,
+        reciprocalRank: 1,
+      }),
+    ];
+    const floor = aggregateMetrics(baselineQueries);
+    expect(aggregateMetrics(actualQueries).meanRecallAtK).toBeGreaterThanOrEqual(
+      floor.meanRecallAtK,
+    );
+    const evaluation = evaluatePath({
+      path: "hybrid",
+      baselineQueries,
+      actualQueries,
+      floor,
+      requiredIds: new Set(["q-b"]),
+    });
+    expect(evaluation.primaryFloor).toEqual(
+      aggregateMetrics([baselineQueries[0], baselineQueries[1]] as QueryMeasurement[]),
+    );
+    expect(evaluation.primaryMetrics).toEqual(
+      aggregateMetrics([actualQueries[0], actualQueries[1]] as QueryMeasurement[]),
+    );
+    expect(evaluation.checks.filter((check) => !check.ok).map((check) => check.name)).toEqual([
+      "hybrid: primary meanRecallAtK ≥ baseline",
+    ]);
+    expect(evaluation.passed).toBe(false);
+  });
+
   it("reports unchanged failures, missing pairs, duplicates, and empty results as failures", () => {
     const miss: Partial<QueryMeasurement> = {
       hit: false,
@@ -670,6 +719,99 @@ describe("retrieval evaluation runner and repository fixture", () => {
       expect(mismatchResult.checks.map((check) => check.detail).join("; ")).toContain(
         "dataset revision",
       );
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("fails primary aggregate floors in the runner when a paraphrase gain masks a primary loss", async () => {
+    const root = mkdtempSync(join(tmpdir(), "do-sift-retrieval-"));
+    try {
+      mkdirSync(join(root, "evals", "datasets"), { recursive: true });
+      mkdirSync(join(root, "evals", "baselines"), { recursive: true });
+      const dataset = makeDataset({
+        queries: [
+          makeQuery({
+            id: "q-a",
+            name: "query A",
+            question: "what is alpha?",
+            relevant: ["p1"],
+            required: false,
+          }),
+          makeQuery({
+            id: "q-b",
+            name: "query B",
+            question: "what is beta?",
+            relevant: ["p2"],
+            required: false,
+          }),
+          makeQuery({
+            id: "q-paraphrase",
+            name: "paraphrase of A",
+            question: "describe alpha",
+            relevant: ["p3"],
+            required: false,
+            paraphraseOf: "q-a",
+          }),
+        ],
+      });
+      const baselineQueries = [
+        measure("q-a", { required: false }),
+        measure("q-b", { required: false }),
+        measure("q-paraphrase", {
+          required: false,
+          paraphraseOf: "q-a",
+          hit: false,
+          recallAtK: 0,
+          reciprocalRank: 0,
+          rankedEvidenceIds: [],
+        }),
+      ];
+      const baseline = buildCandidateBaseline({
+        dataset,
+        bm25: baselineQueries,
+        hybrid: baselineQueries,
+        evaluatorDigests: {
+          bm25: evaluatorDigest(bm25EvaluatorIdentity()),
+          hybrid: evaluatorDigest(hybridEvaluatorIdentity(EMBEDDING_MODEL_ID, RRF_K)),
+        },
+        recordedAtUtc: "2026-12-24T00:00:00Z",
+      });
+      const baselinePath = join(root, "evals", "baselines", "retrieval-baseline.json");
+      writeFileSync(join(root, "evals", "datasets", "retrieval.json"), JSON.stringify(dataset));
+      writeFileSync(baselinePath, `${JSON.stringify(baseline, null, 2)}\n`);
+      const actualQueries = [
+        measure("q-a", { required: false, recallAtK: 0.5, reciprocalRank: 1 }),
+        measure("q-b", { required: false }),
+        measure("q-paraphrase", {
+          required: false,
+          paraphraseOf: "q-a",
+          recallAtK: 1,
+          reciprocalRank: 1,
+        }),
+      ];
+      const result = await runRetrievalEvaluation(root, {
+        measure: async () => ({
+          bm25: actualQueries,
+          hybrid: actualQueries,
+          evaluator: {
+            bm25: bm25EvaluatorIdentity(),
+            hybrid: hybridEvaluatorIdentity(EMBEDDING_MODEL_ID, RRF_K),
+          },
+        }),
+      });
+      expect(result.evidence?.passed).toBe(false);
+      expect(result.checks.filter((check) => !check.ok).map((check) => check.name)).toEqual([
+        "bm25: primary meanRecallAtK ≥ baseline",
+        "hybrid: primary meanRecallAtK ≥ baseline",
+      ]);
+      expect(result.evidence?.paths.bm25.primaryFloor).toEqual({
+        meanRecallAtK: 1,
+        meanMRR: 1,
+        meanHitRate: 1,
+      });
+      expect(result.evidence?.paths.bm25.primaryMetrics?.meanRecallAtK).toBeCloseTo(0.75, 12);
+      expect(result.evidence?.paths.hybrid.primaryMetrics?.meanRecallAtK).toBeCloseTo(0.75, 12);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

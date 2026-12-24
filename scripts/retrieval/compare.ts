@@ -5,7 +5,9 @@
  * keeps hit, recall@k, reciprocal rank, and ranked evidence IDs per path;
  * required query losses/regressions fail even when another query recovers.
  * Paraphrase variants are grouped under their source query and reported
- * separately so they cannot inflate the primary sample count.
+ * separately so they cannot inflate the primary sample count. Primary-only
+ * aggregate floors are checked too, so a paraphrase gain cannot mask a loss
+ * on a primary query.
  */
 import { compareIds, type RetrievalDataset, type RetrievalPath } from "./dataset.js";
 
@@ -71,6 +73,8 @@ export interface PathEvaluation {
   path: RetrievalPath;
   metrics: RetrievalMetrics;
   floor: RetrievalMetrics;
+  primaryMetrics: RetrievalMetrics | null;
+  primaryFloor: RetrievalMetrics | null;
   transitions: QueryTransition[];
   losses: QueryTransition[];
   improvements: QueryTransition[];
@@ -198,6 +202,10 @@ function metricsFloorCheck(
   };
 }
 
+function isPrimaryMeasurement(result: QueryMeasurement): boolean {
+  return result.paraphraseOf === undefined;
+}
+
 /** Compare one path's per-query results against the reviewed baseline. */
 export function evaluatePath(input: {
   path: RetrievalPath;
@@ -257,6 +265,15 @@ export function evaluatePath(input: {
     actualQueries.length === 0
       ? { meanRecallAtK: 0, meanMRR: 0, meanHitRate: 0 }
       : aggregateMetrics(actualQueries);
+  // The baseline decides which query ids are primary, so a mislabeled actual
+  // record cannot drop a primary query from the primary-only floor.
+  const primaryIds = new Set(
+    baselineQueries.filter(isPrimaryMeasurement).map((result) => result.queryId),
+  );
+  const baselinePrimary = baselineQueries.filter(isPrimaryMeasurement);
+  const actualPrimary = actualQueries.filter((result) => primaryIds.has(result.queryId));
+  const primaryFloor = baselinePrimary.length === 0 ? null : aggregateMetrics(baselinePrimary);
+  const primaryMetrics = actualPrimary.length === 0 ? null : aggregateMetrics(actualPrimary);
   const checks: RetrievalCheck[] = [];
   if (actualQueries.length === 0) {
     checks.push({
@@ -294,6 +311,40 @@ export function evaluatePath(input: {
       "",
     ),
   );
+  if (primaryFloor === null) {
+    checks.push({
+      name: `${path}: baseline primary query results present`,
+      ok: false,
+      detail: "no primary baseline queries",
+    });
+  } else if (primaryMetrics === null) {
+    checks.push({
+      name: `${path}: primary query results present`,
+      ok: false,
+      detail: "no primary query results were measured",
+    });
+  } else {
+    checks.push(
+      metricsFloorCheck(
+        `${path}: primary meanRecallAtK ≥ baseline`,
+        primaryMetrics.meanRecallAtK,
+        primaryFloor.meanRecallAtK,
+        "",
+      ),
+      metricsFloorCheck(
+        `${path}: primary meanMRR ≥ baseline`,
+        primaryMetrics.meanMRR,
+        primaryFloor.meanMRR,
+        "",
+      ),
+      metricsFloorCheck(
+        `${path}: primary meanHitRate ≥ baseline`,
+        primaryMetrics.meanHitRate,
+        primaryFloor.meanHitRate,
+        "",
+      ),
+    );
+  }
   for (const pair of missingPairs) {
     checks.push({
       name: `${path}: query ${pair.queryId} present in baseline and actual`,
@@ -312,6 +363,8 @@ export function evaluatePath(input: {
     path,
     metrics,
     floor,
+    primaryMetrics,
+    primaryFloor,
     transitions,
     losses,
     improvements,
