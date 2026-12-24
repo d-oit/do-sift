@@ -259,11 +259,43 @@ win32 path), `scripts/test/release-check.test.ts` and
 `scripts/test/release-manager.test.ts` (spawn `/bin/bash` with a win32 path),
 `packages/server/test/mcp.test.ts` and `packages/storage/test/jobs.test.ts`
 (`EBUSY` unlink on a locked Windows temp SQLite file). The isolation package
-itself: `npx vitest run packages/isolation/test` → 16 files, 127 tests, all
+itself: `npx vitest run packages/isolation/test` → 13 files, 43 tests, all
 pass on Node 26.15.0. The Linux CI `check` job is the authoritative verify.
 
-Handoff: branch `plan/125-plugin-process-isolation`, not committed; PR and CI
-run are the next step and merging is the user's call.
+PR: https://github.com/d-oit/do-sift/pull/319 on branch
+`plan/125-plugin-process-isolation`, commits `2a4e793` (gate), `db926d6`
+(flush child output before answering, static bundle import, supervisor lifetime
+fixes from the PR Lens review), `9747fcb` (remaining Codacy findings: scrub
+placeholders and typed stdio casts).
+
+First CI run on `2a4e793`: Codacy reported 32 issues and PR Lens 5 correctness
+findings; Linux `check (linux, node 26)` failed on one test because the hostile
+stderr flood raced the `activate` response. `db926d6` made the child flush
+buffered stdout/stderr before answering every frame, cleared pending entries
+and timers on every settle, killed the child on a failed handshake or failed
+activation, cleared the pid on child exit, and replaced the dynamic import in
+`child-main.ts` with a static-import esbuild wrapper. After `db926d6` PR Lens
+marked all five findings addressed and Codacy dropped to 6 issues (3 HTML
+false positives on the scrub placeholders, 3 unnecessary conditions in
+`host.ts`), cleared in `9747fcb`.
+
+CI on `9747fcb` (runs 51553495285 / 51553495365 / 51553488295): `ci / check
+(linux, node 26)` PASS (full `npm run verify` including coverage and the
+isolation suite), `ci / check (windows, build + fast)` PASS, `ci / container
+(build + smoke)` PASS, both `ci / analytics` PASS, CodeQL PASS, SBOM PASS,
+Codacy PASS (0 issues), PR Lens all five findings addressed. `ci / check
+(macos, fast + analytics)` was cancelled without running a step in both attempt
+1 (run 51553495285) and the automatic attempt 2, with the annotation `The job
+was not acquired by Runner of type hosted even after multiple attempts` and the
+notice `Due to capacity constraints, jobs targeting macOS arm64 runners may
+experience longer queue times`; its `timeout-minutes: 15` job timeout expired
+while the job sat queued for a `macos-26` runner, so the required `verify-gate`
+aggregate failed on `check-macos=abandoned`. That is a GitHub-hosted runner
+capacity problem, not a test or code failure; there is no macOS platform step
+in the job beyond `npm ci`, `npm run verify:fast` and
+`npx vitest run packages/analytics/test`. Fixing or bypassing it would mean
+editing `.github/workflows/ci.yml` (approval boundary) or re-running until a
+runner is free; merging is the user's call.
 
 ### Security review note (review-security skill, 2026-12-24)
 
