@@ -175,9 +175,11 @@ Before activating any live model provider (`DO_SIFT_MODEL_PROVIDER=openai-compat
 
   `npm run eval:offline` gates both retrieval paths (`bm25` and `hybrid`)
   per query against `evals/baselines/retrieval-baseline.json` (now baseline v4,
-  schemaVersion 2). The existing aggregate floors (recall@k, MRR, hit rate) are
-  still enforced for both paths. Per-query records retain `hit`, `recallAtK`,
-  `reciprocalRank`, `rankedEvidenceIds`, and `unmappedHits`; hits map to corpus
+  schemaVersion 2). Aggregate floors (recall@k, MRR, hit rate) are enforced
+  for both paths over all queries, and over primary queries only, so a
+  paraphrase gain cannot mask a loss on a primary query. Per-query records
+  retain `hit`, `recallAtK`, `reciprocalRank`, `rankedEvidenceIds`, and
+  `unmappedHits`; hits map to corpus
   IDs by unique passage ID so duplicate corpus text entries cannot collide.
   Comparison reports losses, improvements, unchanged failures, missing pairs,
   duplicate IDs, empty results, and missing query pairs.
@@ -208,8 +210,11 @@ Before activating any live model provider (`DO_SIFT_MODEL_PROVIDER=openai-compat
   Paraphrase variants declare `paraphraseOf` and are grouped under their source
   query. `grouped.primary` aggregates non-paraphrase queries and
   `grouped.paraphrases` aggregates variants separately, so variants cannot
-  inflate the primary sample count; the overall `metrics` block preserves the
-  legacy all-query averages used by the existing floors.
+  inflate the primary sample count. The overall `metrics` block preserves the
+  all-query averages used by the all-query floors; `primaryMetrics` compares
+  primary queries against `primaryFloor` (the baseline primary averages) with
+  the same epsilon tolerance. A paraphrase gain cannot raise the primary
+  means, so it cannot hide a primary recall, rank, or hit-rate loss.
 
   ### Baseline identity and reviewed migration
 
@@ -233,8 +238,8 @@ Before activating any live model provider (`DO_SIFT_MODEL_PROVIDER=openai-compat
   `evals/baselines/retrieval-baseline.json` as its own reviewed change. CI never
   accepts candidate output automatically. `npm run eval:offline` also prints a
   machine-readable `retrieval-evidence: <json>` line (dataset/baseline identity,
-  per-path metrics, transitions, required failures, and grouped reports) for
-  existing quality tooling.
+  per-path metrics, primary metrics and floors, transitions, required
+  failures, and grouped reports) for existing quality tooling.
 
   ### Optional paired-revision evaluation pilot
 

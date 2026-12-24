@@ -31,7 +31,9 @@ description: Run and interpret do-sift's fixed evaluation datasets for retrieval
   separately and still count against aggregate floors.
 - Paraphrase variants use `paraphraseOf` to group under their source query and
   are reported separately (`grouped.primary` vs `grouped.paraphrases`) so they
-  cannot inflate the primary sample count.
+  cannot inflate the primary sample count. Primary-only aggregate floors
+  compare recall@k, MRR, and hit rate over primary queries against the baseline
+  primary means, so a paraphrase gain cannot mask a primary loss.
 - Hits map to corpus IDs by their unique passage ID, so duplicate corpus text
   entries cannot collide. Every per-query measurement and `retrieval-evidence`
   record keeps `unmappedHits` beside `rankedEvidenceIds`; unmapped hits keep
