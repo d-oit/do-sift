@@ -79,9 +79,9 @@ function writeFrame(frame: Frame): void {
 
 function scrubToken(token: string, entryModule: string, pluginDir: string): string {
   let value = token;
-  if (entryModule.length > 0) value = value.split(entryModule).join("<plugin>");
-  if (pluginDir.length > 0) value = value.split(pluginDir).join("<plugin>");
-  if (ABSOLUTE_PATH.test(value)) return "<path>";
+  if (entryModule.length > 0) value = value.split(entryModule).join("[plugin]");
+  if (pluginDir.length > 0) value = value.split(pluginDir).join("[plugin]");
+  if (ABSOLUTE_PATH.test(value)) return "[path]";
   return value;
 }
 

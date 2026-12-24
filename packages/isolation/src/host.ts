@@ -18,7 +18,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Readable } from "node:stream";
+import type { Readable, Writable } from "node:stream";
 import {
   SHIPPED_GUARDRAILS,
   assertGuardrailsIntegrity,
@@ -284,28 +284,23 @@ export class IsolatedPluginInstance implements PluginInstance {
         this.onFrameBytes(chunk);
       });
     }
-    const stdout = child.stdout;
-    if (stdout !== null) {
-      stdout.on("data", (chunk: Buffer) => {
-        this.countOutput(chunk.length);
-      });
-    }
-    const stderr = child.stderr;
-    if (stderr !== null) {
-      stderr.on("data", (chunk: Buffer) => {
-        this.countOutput(chunk.length);
-      });
-    }
-    const stdin = child.stdin;
-    if (stdin !== null) {
-      // EPIPE after a child death is expected; the exit handler reports the cause.
-      stdin.on("error", (error: Error) => {
-        this.onChildGone(
-          child,
-          new IsolationError("crashed", `plugin child stdin failed: ${error.message}`),
-        );
-      });
-    }
+    // The child is always spawned with piped stdio, so these streams exist.
+    const stdout = child.stdout as Readable;
+    stdout.on("data", (chunk: Buffer) => {
+      this.countOutput(chunk.length);
+    });
+    const stderr = child.stderr as Readable;
+    stderr.on("data", (chunk: Buffer) => {
+      this.countOutput(chunk.length);
+    });
+    const stdin = child.stdin as Writable;
+    // EPIPE after a child death is expected; the exit handler reports the cause.
+    stdin.on("error", (error: Error) => {
+      this.onChildGone(
+        child,
+        new IsolationError("crashed", `plugin child stdin failed: ${error.message}`),
+      );
+    });
     child.on("error", (error) => {
       this.onChildGone(
         child,
