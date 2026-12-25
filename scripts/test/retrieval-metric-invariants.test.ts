@@ -379,6 +379,9 @@ describe("retrieval metric invariants", () => {
       expect(evaluation.requiredFailures.includes(transition)).toBe(
         !transition.actual.hit || transition.kind === "regressed",
       );
+      expect(evaluation.primaryFailures.includes(transition)).toBe(
+        transition.paraphraseOf === undefined && isLoss,
+      );
     }
     expect(evaluation.passed).toBe(false);
 
@@ -482,6 +485,7 @@ describe("retrieval metric invariants", () => {
     expect(atBaseline.metrics).toEqual(allFloor);
     expect(atBaseline.primaryFloor).toEqual(primaryFloor);
     expect(atBaseline.primaryMetrics).toEqual(primaryFloor);
+    expect(atBaseline.primaryFailures).toEqual([]);
     expect(atBaseline.passed).toBe(true);
 
     const paraphraseGain = measurement("q-a-1", {
@@ -509,6 +513,7 @@ describe("retrieval metric invariants", () => {
     expect(maskedRecall.passed).toBe(false);
     expect(maskedRecall.checks.filter((check) => !check.ok).map((check) => check.name)).toEqual([
       "bm25: primary meanRecallAtK ≥ baseline",
+      "bm25: primary query q-a keeps hit and rank",
     ]);
 
     const primaryRankLoss = [
@@ -521,6 +526,7 @@ describe("retrieval metric invariants", () => {
     expect(maskedRank.passed).toBe(false);
     expect(maskedRank.checks.filter((check) => !check.ok).map((check) => check.name)).toEqual([
       "bm25: primary meanMRR ≥ baseline",
+      "bm25: primary query q-a keeps hit and rank",
     ]);
 
     const primaryMiss = [
@@ -535,6 +541,7 @@ describe("retrieval metric invariants", () => {
       "bm25: primary meanRecallAtK ≥ baseline",
       "bm25: primary meanMRR ≥ baseline",
       "bm25: primary meanHitRate ≥ baseline",
+      "bm25: primary query q-a keeps hit and rank",
     ]);
 
     const changedParaphrase = evaluatePath({
@@ -546,6 +553,8 @@ describe("retrieval metric invariants", () => {
     });
     expect(changedParaphrase.primaryMetrics).toEqual(atBaseline.primaryMetrics);
     expect(changedParaphrase.primaryFloor).toEqual(atBaseline.primaryFloor);
+    expect(changedParaphrase.primaryFailures).toEqual([]);
+    expect(changedParaphrase.checks.every((check) => check.ok)).toBe(true);
     expect(
       changedParaphrase.checks
         .filter((check) => check.name.includes("primary mean"))
@@ -571,6 +580,7 @@ describe("retrieval metric invariants", () => {
     expect(beyondNoise.passed).toBe(false);
     expect(beyondNoise.checks.filter((check) => !check.ok).map((check) => check.name)).toEqual([
       "bm25: primary meanRecallAtK ≥ baseline",
+      "bm25: primary query q-a keeps hit and rank",
     ]);
 
     const paraphraseOnlyActual = evaluatePath({ ...base, actualQueries: [paraphraseGain] });
@@ -593,5 +603,59 @@ describe("retrieval metric invariants", () => {
     expect(noPrimaryBaseline.checks.map((check) => check.name)).toContain(
       "hybrid: baseline primary query results present",
     );
+  });
+
+  it("fails a non-required primary hit or rank loss even when every aggregate floor holds", () => {
+    const miss: Partial<QueryMeasurement> = {
+      hit: false,
+      recallAtK: 0,
+      reciprocalRank: 0,
+      rankedEvidenceIds: [],
+    };
+    const baselineQueries = [
+      measurement("q-a", { required: false, recallAtK: 0.5, reciprocalRank: 0.5 }),
+      measurement("q-b", { required: false, recallAtK: 0.5, reciprocalRank: 0.5 }),
+      measurement("q-c", { required: false, ...miss }),
+    ];
+    const floor = aggregateMetrics(baselineQueries);
+    const base = {
+      path: "bm25" as const,
+      baselineQueries,
+      floor,
+      requiredIds: new Set<string>(),
+    };
+    const hitLoss = [
+      measurement("q-a", { required: false, ...miss }),
+      measurement("q-b", { required: false, recallAtK: 1, reciprocalRank: 1 }),
+      measurement("q-c", { required: false, recallAtK: 1, reciprocalRank: 1 }),
+    ];
+    const hitMetrics = aggregateMetrics(hitLoss);
+    expect(hitMetrics.meanRecallAtK).toBeGreaterThanOrEqual(floor.meanRecallAtK);
+    expect(hitMetrics.meanMRR).toBeGreaterThanOrEqual(floor.meanMRR);
+    expect(hitMetrics.meanHitRate).toBeGreaterThanOrEqual(floor.meanHitRate);
+    const hitEvaluation = evaluatePath({ ...base, actualQueries: hitLoss });
+    expect(hitEvaluation.primaryFailures.map((transition) => transition.queryId)).toEqual(["q-a"]);
+    expect(hitEvaluation.requiredFailures).toEqual([]);
+    expect(hitEvaluation.checks.filter((check) => !check.ok).map((check) => check.name)).toEqual([
+      "bm25: primary query q-a keeps hit and rank",
+    ]);
+    expect(hitEvaluation.passed).toBe(false);
+
+    const rankLoss = [
+      measurement("q-a", { required: false, recallAtK: 0.5, reciprocalRank: 0.25 }),
+      measurement("q-b", { required: false, recallAtK: 1, reciprocalRank: 1 }),
+      measurement("q-c", { required: false, recallAtK: 1, reciprocalRank: 1 }),
+    ];
+    const rankMetrics = aggregateMetrics(rankLoss);
+    expect(rankMetrics.meanRecallAtK).toBeGreaterThanOrEqual(floor.meanRecallAtK);
+    expect(rankMetrics.meanMRR).toBeGreaterThanOrEqual(floor.meanMRR);
+    expect(rankMetrics.meanHitRate).toBeGreaterThanOrEqual(floor.meanHitRate);
+    const rankEvaluation = evaluatePath({ ...base, actualQueries: rankLoss });
+    expect(rankEvaluation.primaryFailures.map((transition) => transition.queryId)).toEqual(["q-a"]);
+    expect(rankEvaluation.requiredFailures).toEqual([]);
+    expect(rankEvaluation.checks.filter((check) => !check.ok).map((check) => check.name)).toEqual([
+      "bm25: primary query q-a keeps hit and rank",
+    ]);
+    expect(rankEvaluation.passed).toBe(false);
   });
 });

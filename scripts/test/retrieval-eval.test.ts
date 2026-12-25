@@ -397,7 +397,13 @@ describe("per-query retrieval gate", () => {
     expect(evaluation.transitions.find((t) => t.queryId === "q-a")?.kind).toBe("regressed");
     expect(evaluation.transitions.find((t) => t.queryId === "q-paraphrase")?.kind).toBe("lost-hit");
     expect(evaluation.requiredFailures.map((t) => t.queryId)).toEqual(["q-a"]);
+    expect(evaluation.primaryFailures.map((t) => t.queryId)).toEqual(["q-a"]);
     expect(evaluation.losses.map((t) => t.queryId)).toEqual(["q-a", "q-paraphrase"]);
+    expect(evaluation.checks.filter((check) => !check.ok).map((check) => check.name)).toEqual([
+      "hybrid: primary meanMRR ≥ baseline",
+      "hybrid: required query q-a keeps hit and rank",
+      "hybrid: primary query q-a keeps hit and rank",
+    ]);
     expect(evaluation.passed).toBe(false);
 
     const dataset = makeDataset();
@@ -455,6 +461,7 @@ describe("per-query retrieval gate", () => {
     );
     expect(evaluation.checks.filter((check) => !check.ok).map((check) => check.name)).toEqual([
       "hybrid: primary meanRecallAtK ≥ baseline",
+      "hybrid: primary query q-a keeps hit and rank",
     ]);
     expect(evaluation.passed).toBe(false);
   });
@@ -803,7 +810,9 @@ describe("retrieval evaluation runner and repository fixture", () => {
       expect(result.evidence?.passed).toBe(false);
       expect(result.checks.filter((check) => !check.ok).map((check) => check.name)).toEqual([
         "bm25: primary meanRecallAtK ≥ baseline",
+        "bm25: primary query q-a keeps hit and rank",
         "hybrid: primary meanRecallAtK ≥ baseline",
+        "hybrid: primary query q-a keeps hit and rank",
       ]);
       expect(result.evidence?.paths.bm25.primaryFloor).toEqual({
         meanRecallAtK: 1,
@@ -812,6 +821,110 @@ describe("retrieval evaluation runner and repository fixture", () => {
       });
       expect(result.evidence?.paths.bm25.primaryMetrics?.meanRecallAtK).toBeCloseTo(0.75, 12);
       expect(result.evidence?.paths.hybrid.primaryMetrics?.meanRecallAtK).toBeCloseTo(0.75, 12);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("fails a non-required primary hit or rank loss in the runner when floors hold", async () => {
+    const root = mkdtempSync(join(tmpdir(), "do-sift-retrieval-"));
+    try {
+      mkdirSync(join(root, "evals", "datasets"), { recursive: true });
+      mkdirSync(join(root, "evals", "baselines"), { recursive: true });
+      const dataset = makeDataset({
+        queries: [
+          makeQuery({
+            id: "q-a",
+            name: "query A",
+            question: "what is alpha?",
+            relevant: ["p1"],
+            required: false,
+          }),
+          makeQuery({
+            id: "q-b",
+            name: "query B",
+            question: "what is beta?",
+            relevant: ["p2"],
+            required: false,
+          }),
+          makeQuery({
+            id: "q-c",
+            name: "query C",
+            question: "what is gamma?",
+            relevant: ["p3"],
+            required: false,
+          }),
+        ],
+      });
+      const miss: Partial<QueryMeasurement> = {
+        hit: false,
+        recallAtK: 0,
+        reciprocalRank: 0,
+        rankedEvidenceIds: [],
+      };
+      const baselineQueries = [
+        measure("q-a", { required: false, recallAtK: 0.5, reciprocalRank: 0.5 }),
+        measure("q-b", { required: false, recallAtK: 0.5, reciprocalRank: 0.5 }),
+        measure("q-c", { required: false, ...miss }),
+      ];
+      const baseline = buildCandidateBaseline({
+        dataset,
+        bm25: baselineQueries,
+        hybrid: baselineQueries,
+        evaluatorDigests: {
+          bm25: evaluatorDigest(bm25EvaluatorIdentity()),
+          hybrid: evaluatorDigest(hybridEvaluatorIdentity(EMBEDDING_MODEL_ID, RRF_K)),
+        },
+        recordedAtUtc: "2026-12-24T00:00:00Z",
+      });
+      writeFileSync(join(root, "evals", "datasets", "retrieval.json"), JSON.stringify(dataset));
+      writeFileSync(
+        join(root, "evals", "baselines", "retrieval-baseline.json"),
+        `${JSON.stringify(baseline, null, 2)}\n`,
+      );
+      const measureActual = async (actualQueries: QueryMeasurement[]) => ({
+        bm25: actualQueries,
+        hybrid: actualQueries,
+        evaluator: {
+          bm25: bm25EvaluatorIdentity(),
+          hybrid: hybridEvaluatorIdentity(EMBEDDING_MODEL_ID, RRF_K),
+        },
+      });
+      const hitLoss = await runRetrievalEvaluation(root, {
+        measure: () =>
+          measureActual([
+            measure("q-a", { required: false, ...miss }),
+            measure("q-b", { required: false, recallAtK: 1, reciprocalRank: 1 }),
+            measure("q-c", { required: false, recallAtK: 1, reciprocalRank: 1 }),
+          ]),
+      });
+      expect(hitLoss.evidence?.passed).toBe(false);
+      expect(hitLoss.checks.filter((check) => !check.ok).map((check) => check.name)).toEqual([
+        "bm25: primary query q-a keeps hit and rank",
+        "hybrid: primary query q-a keeps hit and rank",
+      ]);
+      for (const path of ["bm25", "hybrid"] as const) {
+        expect(hitLoss.evidence?.paths[path].primaryFailures).toEqual(["q-a"]);
+        expect(hitLoss.evidence?.paths[path].requiredFailures).toEqual([]);
+      }
+
+      const rankLoss = await runRetrievalEvaluation(root, {
+        measure: () =>
+          measureActual([
+            measure("q-a", { required: false, recallAtK: 0.5, reciprocalRank: 0.25 }),
+            measure("q-b", { required: false, recallAtK: 1, reciprocalRank: 1 }),
+            measure("q-c", { required: false, recallAtK: 1, reciprocalRank: 1 }),
+          ]),
+      });
+      expect(rankLoss.evidence?.passed).toBe(false);
+      expect(rankLoss.checks.filter((check) => !check.ok).map((check) => check.name)).toEqual([
+        "bm25: primary query q-a keeps hit and rank",
+        "hybrid: primary query q-a keeps hit and rank",
+      ]);
+      for (const path of ["bm25", "hybrid"] as const) {
+        expect(rankLoss.evidence?.paths[path].primaryFailures).toEqual(["q-a"]);
+        expect(rankLoss.evidence?.paths[path].requiredFailures).toEqual([]);
+      }
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

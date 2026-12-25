@@ -67,6 +67,7 @@ export interface RetrievalEvidencePath {
   unchangedFailures: QueryTransition[];
   missingPairs: MissingPair[];
   requiredFailures: string[];
+  primaryFailures: string[];
   grouped: GroupedRetrievalMetrics;
   passed: boolean;
 }
@@ -203,6 +204,7 @@ function pathEvidence(
     unchangedFailures: evaluation.unchangedFailures,
     missingPairs: evaluation.missingPairs,
     requiredFailures: evaluation.requiredFailures.map((failure) => failure.queryId),
+    primaryFailures: evaluation.primaryFailures.map((failure) => failure.queryId),
     grouped: summarizeGroups(dataset, actual),
     passed: evaluation.passed,
   };
