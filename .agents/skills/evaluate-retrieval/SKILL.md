@@ -54,9 +54,13 @@ description: Run and interpret do-sift's fixed evaluation datasets for retrieval
   model change fail closed with a migration message.
 - Never edit `evals/baselines/retrieval-baseline.json` by hand or let CI
   auto-write it. Generate a candidate from a trusted reference revision with
-  `npm run eval:retrieval-baseline > /tmp/candidate.json`, review its aggregate
-  metrics and per-query records, then commit the replacement as its own
-  reviewed change. Legacy v2 baselines and baseline v3 records without
+  `npm --silent run eval:retrieval-baseline > /tmp/candidate.json`. The command
+  prints a review diff against the current baseline to stderr: identity,
+  metadata, aggregate metric deltas, and added, removed, or changed per-query
+  records, with `unchanged` for sections that match. `--silent` keeps npm's
+  script banner out of the candidate JSON. Review the diff and per-query
+  records, then commit the replacement as its own reviewed change. Legacy v2
+  baselines and baseline v3 records without
   `unmappedHits` fail closed until migrated; the prior version stays in git
   history.
 - `npm run eval:offline` prints a machine-readable `retrieval-evidence: <json>`

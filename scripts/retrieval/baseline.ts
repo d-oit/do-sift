@@ -328,6 +328,175 @@ function sortMeasurementsById(entries: readonly QueryMeasurement[]): QueryMeasur
   return [...entries].sort((a, b) => compareIds(a.queryId, b.queryId));
 }
 
+interface QueryFieldDescriptor {
+  label: string;
+  value: (measurement: QueryMeasurement) => string | number | boolean;
+}
+
+const QUERY_FIELD_DESCRIPTORS: readonly QueryFieldDescriptor[] = [
+  { label: "k", value: (measurement) => measurement.k },
+  { label: "required", value: (measurement) => measurement.required },
+  { label: "paraphraseOf", value: (measurement) => measurement.paraphraseOf ?? "(none)" },
+  { label: "hit", value: (measurement) => measurement.hit },
+  { label: "recallAtK", value: (measurement) => measurement.recallAtK },
+  { label: "reciprocalRank", value: (measurement) => measurement.reciprocalRank },
+  {
+    label: "rankedEvidenceIds",
+    value: (measurement) => JSON.stringify(measurement.rankedEvidenceIds),
+  },
+  { label: "unmappedHits", value: (measurement) => measurement.unmappedHits },
+];
+
+function pushChangedLine(
+  lines: string[],
+  label: string,
+  before: string | number,
+  after: string | number,
+): void {
+  if (before !== after) lines.push(`  ${label}: ${String(before)} -> ${String(after)}`);
+}
+
+function pushMetricChange(lines: string[], label: string, before: number, after: number): void {
+  if (before === after) return;
+  const delta = Math.round((after - before) * 1_000_000) / 1_000_000;
+  const signed = delta > 0 ? `+${String(delta)}` : String(delta);
+  lines.push(`  ${label}: ${String(before)} -> ${String(after)} (${signed})`);
+}
+
+function identityDiffLines(existing: RetrievalBaseline, candidate: RetrievalBaseline): string[] {
+  const lines: string[] = [];
+  pushChangedLine(lines, "schemaVersion", existing.schemaVersion, candidate.schemaVersion);
+  pushChangedLine(lines, "baselineVersion", existing.baselineVersion, candidate.baselineVersion);
+  pushChangedLine(lines, "dataset", existing.dataset, candidate.dataset);
+  pushChangedLine(
+    lines,
+    "datasetSchemaVersion",
+    existing.datasetSchemaVersion,
+    candidate.datasetSchemaVersion,
+  );
+  pushChangedLine(lines, "datasetRevision", existing.datasetRevision, candidate.datasetRevision);
+  pushChangedLine(lines, "datasetDigest", existing.datasetDigest, candidate.datasetDigest);
+  pushChangedLine(
+    lines,
+    "evaluatorDigests.bm25",
+    existing.evaluatorDigests.bm25,
+    candidate.evaluatorDigests.bm25,
+  );
+  pushChangedLine(
+    lines,
+    "evaluatorDigests.hybrid",
+    existing.evaluatorDigests.hybrid,
+    candidate.evaluatorDigests.hybrid,
+  );
+  return lines;
+}
+
+function metadataDiffLines(existing: RetrievalBaseline, candidate: RetrievalBaseline): string[] {
+  const lines: string[] = [];
+  pushChangedLine(lines, "recordedAtUtc", existing.recordedAtUtc, candidate.recordedAtUtc);
+  pushChangedLine(lines, "retrieval", existing.retrieval, candidate.retrieval);
+  pushChangedLine(lines, "note", existing.note, candidate.note);
+  return lines;
+}
+
+function metricDiffLines(existing: RetrievalBaseline, candidate: RetrievalBaseline): string[] {
+  const lines: string[] = [];
+  const bm25Before = existing.metrics.bm25;
+  const bm25After = candidate.metrics.bm25;
+  pushMetricChange(lines, "bm25.meanRecallAtK", bm25Before.meanRecallAtK, bm25After.meanRecallAtK);
+  pushMetricChange(lines, "bm25.meanMRR", bm25Before.meanMRR, bm25After.meanMRR);
+  pushMetricChange(lines, "bm25.meanHitRate", bm25Before.meanHitRate, bm25After.meanHitRate);
+  const hybridBefore = existing.metrics.hybrid;
+  const hybridAfter = candidate.metrics.hybrid;
+  pushMetricChange(
+    lines,
+    "hybrid.meanRecallAtK",
+    hybridBefore.meanRecallAtK,
+    hybridAfter.meanRecallAtK,
+  );
+  pushMetricChange(lines, "hybrid.meanMRR", hybridBefore.meanMRR, hybridAfter.meanMRR);
+  pushMetricChange(lines, "hybrid.meanHitRate", hybridBefore.meanHitRate, hybridAfter.meanHitRate);
+  return lines;
+}
+
+function measurementSummary(measurement: QueryMeasurement): string {
+  const parts = [
+    `hit=${String(measurement.hit)}`,
+    `recallAtK=${String(measurement.recallAtK)}`,
+    `reciprocalRank=${String(measurement.reciprocalRank)}`,
+    `rankedEvidenceIds=${JSON.stringify(measurement.rankedEvidenceIds)}`,
+    `unmappedHits=${String(measurement.unmappedHits)}`,
+    `k=${String(measurement.k)}`,
+    `required=${String(measurement.required)}`,
+  ];
+  if (measurement.paraphraseOf !== undefined) {
+    parts.push(`paraphraseOf=${measurement.paraphraseOf}`);
+  }
+  return parts.join(" ");
+}
+
+function queryDiffLines(
+  path: RetrievalPath,
+  existingQueries: readonly QueryMeasurement[],
+  candidateQueries: readonly QueryMeasurement[],
+): string[] {
+  const existingById = new Map<string, QueryMeasurement>();
+  for (const entry of existingQueries) existingById.set(entry.queryId, entry);
+  const candidateById = new Map<string, QueryMeasurement>();
+  for (const entry of candidateQueries) candidateById.set(entry.queryId, entry);
+  const ids = [...new Set([...existingById.keys(), ...candidateById.keys()])].sort(compareIds);
+  const lines: string[] = [];
+  for (const queryId of ids) {
+    const before = existingById.get(queryId);
+    const after = candidateById.get(queryId);
+    if (before === undefined) {
+      if (after !== undefined) {
+        lines.push(`  ${path}/${queryId}: added (${measurementSummary(after)})`);
+      }
+      continue;
+    }
+    if (after === undefined) {
+      lines.push(`  ${path}/${queryId}: removed (${measurementSummary(before)})`);
+      continue;
+    }
+    const changes: string[] = [];
+    for (const field of QUERY_FIELD_DESCRIPTORS) {
+      const beforeValue = field.value(before);
+      const afterValue = field.value(after);
+      if (beforeValue !== afterValue) {
+        changes.push(`    ${field.label}: ${String(beforeValue)} -> ${String(afterValue)}`);
+      }
+    }
+    if (changes.length > 0) lines.push(`  ${path}/${queryId}:`, ...changes);
+  }
+  return lines;
+}
+
+function appendDiffSection(lines: string[], heading: string, entries: readonly string[]): void {
+  if (entries.length === 0) {
+    lines.push(`${heading}: unchanged`);
+    return;
+  }
+  lines.push(`${heading}:`, ...entries);
+}
+
+/** Format a readable review diff between the current baseline and a candidate. */
+export function formatBaselineCandidateDiff(
+  existing: RetrievalBaseline,
+  candidate: RetrievalBaseline,
+): string {
+  const lines = ["retrieval baseline candidate diff:"];
+  appendDiffSection(lines, "identity", identityDiffLines(existing, candidate));
+  appendDiffSection(lines, "metadata", metadataDiffLines(existing, candidate));
+  appendDiffSection(lines, "metrics", metricDiffLines(existing, candidate));
+  const queryEntries = [
+    ...queryDiffLines("bm25", existing.queries.bm25, candidate.queries.bm25),
+    ...queryDiffLines("hybrid", existing.queries.hybrid, candidate.queries.hybrid),
+  ];
+  appendDiffSection(lines, "queries", queryEntries);
+  return lines.join("\n");
+}
+
 /** Build a candidate baseline object; never writes and never auto-accepts it. */
 export function buildCandidateBaseline(input: CandidateBaselineInput): RetrievalBaseline {
   const bm25 = sortMeasurementsById(input.bm25);

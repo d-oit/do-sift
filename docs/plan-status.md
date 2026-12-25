@@ -6,6 +6,7 @@ Every numbered plan with the status line it declares. Newest first.
 
 | Plan                                                       | Status                                         | Title                                                                                            |
 | ---------------------------------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| [130](../plans/130-baseline-candidate-diff.md)             | done                                           | Plan 130 — Baseline candidate diff for review                                                    |
 | [129](../plans/129-paraphrase-aggregate-floors.md)         | done                                           | Plan 129 — Paraphrase-only retrieval aggregate floors                                            |
 | [128](../plans/128-primary-query-loss-gate.md)             | done                                           | Plan 128 — Primary per-query loss gate                                                           |
 | [127](../plans/127-primary-retrieval-floors.md)            | done                                           | Plan 127 — Primary-only retrieval aggregate floors                                               |

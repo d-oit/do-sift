@@ -1,10 +1,11 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { EMBEDDING_MODEL_ID, RRF_K } from "@do-sift/storage";
 import { describe, expect, it } from "vitest";
 import {
   buildCandidateBaseline,
+  formatBaselineCandidateDiff,
   identityMismatches,
   validateBaseline,
   type RetrievalBaseline,
@@ -26,6 +27,7 @@ import {
   type RetrievalDataset,
   type RetrievalQuery,
 } from "../retrieval/dataset.js";
+import { runRetrievalBaselineCandidate } from "../retrieval-baseline.js";
 import { runRetrievalEvaluation } from "../retrieval/run.js";
 
 const ROOT = process.cwd();
@@ -110,6 +112,26 @@ function makeBaseline(dataset: RetrievalDataset): RetrievalBaseline {
       hybrid: evaluatorDigest(hybridEvaluatorIdentity(EMBEDDING_MODEL_ID, RRF_K)),
     },
     recordedAtUtc: "2026-12-16T00:00:00Z",
+  });
+}
+
+function buildBaselineWith(
+  dataset: RetrievalDataset,
+  bm25: QueryMeasurement[],
+  hybrid: QueryMeasurement[],
+  recordedAtUtc = "2026-12-16T00:00:00Z",
+  baselineVersion?: number,
+): RetrievalBaseline {
+  return buildCandidateBaseline({
+    dataset,
+    bm25,
+    hybrid,
+    evaluatorDigests: {
+      bm25: evaluatorDigest(bm25EvaluatorIdentity()),
+      hybrid: evaluatorDigest(hybridEvaluatorIdentity(EMBEDDING_MODEL_ID, RRF_K)),
+    },
+    recordedAtUtc,
+    ...(baselineVersion === undefined ? {} : { baselineVersion }),
   });
 }
 
@@ -1104,6 +1126,241 @@ describe("retrieval evaluation runner and repository fixture", () => {
       expect(evaluation.missingPairs).toEqual([]);
       expect(evaluation.requiredFailures).toEqual([]);
       expect(evaluation.passed).toBe(true);
+    }
+  });
+});
+
+describe("retrieval baseline candidate review diff", () => {
+  it("shows identity, metadata, metric deltas, and per-query changes", () => {
+    const dataset = makeDataset();
+    const existing = makeBaseline(dataset);
+    const candidateDataset = makeDataset({ revision: 3 });
+    const miss: Partial<QueryMeasurement> = {
+      hit: false,
+      recallAtK: 0,
+      reciprocalRank: 0,
+      rankedEvidenceIds: [],
+    };
+    const candidate = buildBaselineWith(
+      candidateDataset,
+      [
+        measure("q-a", { ...miss, unmappedHits: 1 }),
+        measure("q-b", { recallAtK: 0.5, reciprocalRank: 0.5, rankedEvidenceIds: ["p2", "p1"] }),
+        measure("q-c"),
+      ],
+      [measure("q-a"), measure("q-b")],
+      "2026-12-25T12:00:00.000Z",
+      5,
+    );
+    expect(formatBaselineCandidateDiff(existing, candidate)).toBe(
+      [
+        "retrieval baseline candidate diff:",
+        "identity:",
+        "  baselineVersion: 4 -> 5",
+        "  datasetRevision: 2 -> 3",
+        "metadata:",
+        "  recordedAtUtc: 2026-12-16T00:00:00Z -> 2026-12-25T12:00:00.000Z",
+        "metrics:",
+        "  bm25.meanRecallAtK: 1 -> 0.5 (-0.5)",
+        "  bm25.meanMRR: 1 -> 0.5 (-0.5)",
+        "  bm25.meanHitRate: 1 -> 0.6666666666666666 (-0.333333)",
+        "queries:",
+        "  bm25/q-a:",
+        "    hit: true -> false",
+        "    recallAtK: 1 -> 0",
+        "    reciprocalRank: 1 -> 0",
+        '    rankedEvidenceIds: ["p1"] -> []',
+        "    unmappedHits: 0 -> 1",
+        "  bm25/q-b:",
+        "    recallAtK: 1 -> 0.5",
+        "    reciprocalRank: 1 -> 0.5",
+        '    rankedEvidenceIds: ["p1"] -> ["p2","p1"]',
+        '  bm25/q-c: added (hit=true recallAtK=1 reciprocalRank=1 rankedEvidenceIds=["p1"] unmappedHits=0 k=2 required=true)',
+      ].join("\n"),
+    );
+  });
+
+  it("reports k, required, paraphrase, added, and removed query changes", () => {
+    const dataset = makeDataset();
+    const existing = buildBaselineWith(
+      dataset,
+      [measure("q-b", { rankedEvidenceIds: ["p2"] }), measure("q-a")],
+      [measure("q-a"), measure("q-b")],
+    );
+    const candidate = buildBaselineWith(
+      dataset,
+      [measure("q-a", { k: 4, required: false, paraphraseOf: "q-b" }), measure("q-c")],
+      [measure("q-a"), measure("q-b")],
+    );
+    expect(formatBaselineCandidateDiff(existing, candidate)).toBe(
+      [
+        "retrieval baseline candidate diff:",
+        "identity: unchanged",
+        "metadata: unchanged",
+        "metrics: unchanged",
+        "queries:",
+        "  bm25/q-a:",
+        "    k: 2 -> 4",
+        "    required: true -> false",
+        "    paraphraseOf: (none) -> q-b",
+        '  bm25/q-b: removed (hit=true recallAtK=1 reciprocalRank=1 rankedEvidenceIds=["p2"] unmappedHits=0 k=2 required=true)',
+        '  bm25/q-c: added (hit=true recallAtK=1 reciprocalRank=1 rankedEvidenceIds=["p1"] unmappedHits=0 k=2 required=true)',
+      ].join("\n"),
+    );
+  });
+
+  it("reports every section unchanged when the candidate content matches", () => {
+    const dataset = makeDataset();
+    const baseline = makeBaseline(dataset);
+    expect(formatBaselineCandidateDiff(baseline, makeBaseline(dataset))).toBe(
+      [
+        "retrieval baseline candidate diff:",
+        "identity: unchanged",
+        "metadata: unchanged",
+        "metrics: unchanged",
+        "queries: unchanged",
+      ].join("\n"),
+    );
+  });
+
+  it("prints the candidate JSON to stdout and the review diff to stderr without writing the baseline", async () => {
+    const root = mkdtempSync(join(tmpdir(), "do-sift-retrieval-baseline-"));
+    try {
+      mkdirSync(join(root, "evals", "datasets"), { recursive: true });
+      mkdirSync(join(root, "evals", "baselines"), { recursive: true });
+      const dataset = makeDataset({
+        queries: [
+          makeQuery({
+            id: "q-a",
+            name: "query A",
+            question: "what is alpha?",
+            relevant: ["p1"],
+            required: true,
+          }),
+          makeQuery({
+            id: "q-b",
+            name: "query B",
+            question: "what is beta?",
+            relevant: ["p2"],
+            required: true,
+          }),
+        ],
+      });
+      const existing = buildBaselineWith(
+        dataset,
+        [measure("q-a"), measure("q-b")],
+        [measure("q-a"), measure("q-b")],
+      );
+      const existingText = `${JSON.stringify(existing, null, 2)}\n`;
+      const baselinePath = join(root, "evals", "baselines", "retrieval-baseline.json");
+      writeFileSync(join(root, "evals", "datasets", "retrieval.json"), JSON.stringify(dataset));
+      writeFileSync(baselinePath, existingText);
+      const miss: Partial<QueryMeasurement> = {
+        hit: false,
+        recallAtK: 0,
+        reciprocalRank: 0,
+        rankedEvidenceIds: [],
+      };
+      const measurements = {
+        bm25: [measure("q-a", miss), measure("q-b")],
+        hybrid: [measure("q-a"), measure("q-b")],
+        evaluator: {
+          bm25: bm25EvaluatorIdentity(),
+          hybrid: hybridEvaluatorIdentity(EMBEDDING_MODEL_ID, RRF_K),
+        },
+      };
+      const result = await runRetrievalBaselineCandidate(root, {
+        measure: async () => measurements,
+        recordedAtUtc: "2026-12-25T12:00:00.000Z",
+      });
+      expect(result.exitCode).toBe(0);
+      const parsed = JSON.parse(result.stdout) as unknown;
+      const validation = validateBaseline(parsed);
+      expect(validation.ok).toBe(true);
+      if (validation.ok) {
+        expect(validation.baseline.recordedAtUtc).toBe("2026-12-25T12:00:00.000Z");
+        expect(validation.baseline.metrics.bm25).toEqual({
+          meanRecallAtK: 0.5,
+          meanMRR: 0.5,
+          meanHitRate: 0.5,
+        });
+      }
+      expect(result.stderr).toContain("retrieval baseline candidate diff:");
+      expect(result.stderr).toContain("  bm25.meanRecallAtK: 1 -> 0.5 (-0.5)");
+      expect(result.stderr).toContain("  bm25/q-a:");
+      expect(result.stderr).toContain('    rankedEvidenceIds: ["p1"] -> []');
+      expect(readFileSync(baselinePath, "utf8")).toBe(existingText);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("still emits the candidate when the existing baseline is missing or legacy", async () => {
+    const root = mkdtempSync(join(tmpdir(), "do-sift-retrieval-baseline-"));
+    try {
+      mkdirSync(join(root, "evals", "datasets"), { recursive: true });
+      mkdirSync(join(root, "evals", "baselines"), { recursive: true });
+      const dataset = makeDataset({
+        queries: [
+          makeQuery({
+            id: "q-a",
+            name: "query A",
+            question: "what is alpha?",
+            relevant: ["p1"],
+            required: true,
+          }),
+          makeQuery({
+            id: "q-b",
+            name: "query B",
+            question: "what is beta?",
+            relevant: ["p2"],
+            required: true,
+          }),
+        ],
+      });
+      const baselinePath = join(root, "evals", "baselines", "retrieval-baseline.json");
+      writeFileSync(join(root, "evals", "datasets", "retrieval.json"), JSON.stringify(dataset));
+      const measurements = {
+        bm25: [measure("q-a"), measure("q-b")],
+        hybrid: [measure("q-a"), measure("q-b")],
+        evaluator: {
+          bm25: bm25EvaluatorIdentity(),
+          hybrid: hybridEvaluatorIdentity(EMBEDDING_MODEL_ID, RRF_K),
+        },
+      };
+      const measureActual = async () => measurements;
+      const missing = await runRetrievalBaselineCandidate(root, {
+        measure: measureActual,
+        recordedAtUtc: "2026-12-25T12:00:00.000Z",
+      });
+      expect(missing.exitCode).toBe(0);
+      expect(validateBaseline(JSON.parse(missing.stdout) as unknown).ok).toBe(true);
+      expect(missing.stderr).toContain("no existing baseline");
+      expect(missing.stderr).toContain("candidate is new");
+      expect(existsSync(baselinePath)).toBe(false);
+
+      const legacyText = JSON.stringify({
+        schemaVersion: 1,
+        baselineVersion: 2,
+        dataset: "retrieval.json",
+        datasetVersion: 1,
+        metrics: {
+          bm25: { meanRecallAtK: 1, meanMRR: 1, meanHitRate: 1 },
+          hybrid: { meanRecallAtK: 1, meanMRR: 1, meanHitRate: 1 },
+        },
+      });
+      writeFileSync(baselinePath, legacyText);
+      const legacy = await runRetrievalBaselineCandidate(root, {
+        measure: measureActual,
+        recordedAtUtc: "2026-12-25T12:00:00.000Z",
+      });
+      expect(legacy.exitCode).toBe(0);
+      expect(validateBaseline(JSON.parse(legacy.stdout) as unknown).ok).toBe(true);
+      expect(legacy.stderr).toContain("legacy");
+      expect(legacy.stderr).toContain("emitting candidate without a diff");
+      expect(readFileSync(baselinePath, "utf8")).toBe(legacyText);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
     }
   });
 });
