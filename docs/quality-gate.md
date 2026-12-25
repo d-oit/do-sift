@@ -263,7 +263,25 @@ Before activating any live model provider (`DO_SIFT_MODEL_PROVIDER=openai-compat
   is available. The command never writes the baseline. Review the diff and
   per-query records, then commit the replacement
   `evals/baselines/retrieval-baseline.json` as its own reviewed change. CI never
-  accepts candidate output automatically. `npm run eval:offline` also prints a
+  accepts candidate output automatically.
+
+  To apply a saved candidate without copying files by hand, run the guarded
+  apply command:
+
+  ```bash
+  npm --silent run eval:retrieval-baseline:apply -- /tmp/retrieval-candidate.json
+  npm --silent run eval:retrieval-baseline:apply -- /tmp/retrieval-candidate.json --apply
+  ```
+
+  The command validates the saved candidate, re-measures the frozen dataset,
+  and requires every field except `recordedAtUtc` to match the fresh
+  measurement. It prints the review diff against the current baseline, or
+  explains why no diff is available. Without `--apply` it is a dry run and
+  writes nothing. With `--apply` it writes the saved candidate JSON through a
+  temp file in the same directory and renames it into place, so a failed write
+  cannot leave a partial baseline. A stale, invalid, or legacy candidate, a
+  dataset or evaluator change, or a measurement mismatch exits non-zero and
+  leaves the baseline unchanged. `eval:retrieval-baseline` stays read-only. `npm run eval:offline` also prints a
   machine-readable `retrieval-evidence: <json>` line (dataset/baseline identity,
   per-path metrics, primary and paraphrase metrics and floors, transitions,
   required failures, primary failures, and grouped reports) for existing quality

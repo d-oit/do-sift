@@ -1,4 +1,12 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { EMBEDDING_MODEL_ID, RRF_K } from "@do-sift/storage";
@@ -7,6 +15,7 @@ import {
   buildCandidateBaseline,
   formatBaselineCandidateDiff,
   identityMismatches,
+  reconfirmMismatches,
   validateBaseline,
   type RetrievalBaseline,
 } from "../retrieval/baseline.js";
@@ -27,6 +36,10 @@ import {
   type RetrievalDataset,
   type RetrievalQuery,
 } from "../retrieval/dataset.js";
+import {
+  parseRetrievalBaselineApplyArgs,
+  runRetrievalBaselineApply,
+} from "../retrieval-baseline-apply.js";
 import { runRetrievalBaselineCandidate } from "../retrieval-baseline.js";
 import { runRetrievalEvaluation } from "../retrieval/run.js";
 
@@ -1497,6 +1510,378 @@ describe("retrieval baseline candidate review diff", () => {
       expect(legacy.stderr).toContain("legacy");
       expect(legacy.stderr).toContain("emitting candidate without a diff");
       expect(readFileSync(baselinePath, "utf8")).toBe(legacyText);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("retrieval baseline guarded apply", () => {
+  it("reports reconfirm mismatches for changed measurements and identity but ignores recordedAtUtc", () => {
+    const dataset = makeDataset();
+    const saved = buildBaselineWith(
+      dataset,
+      [measure("q-a"), measure("q-b")],
+      [measure("q-a"), measure("q-b")],
+      "2026-12-25T12:00:00.000Z",
+    );
+    const measured = buildBaselineWith(
+      dataset,
+      [measure("q-a"), measure("q-b")],
+      [measure("q-a"), measure("q-b")],
+      "2026-12-26T12:00:00.000Z",
+    );
+    expect(reconfirmMismatches(saved, measured)).toEqual([]);
+
+    const changed = buildBaselineWith(
+      dataset,
+      [
+        measure("q-a", {
+          hit: false,
+          recallAtK: 0,
+          reciprocalRank: 0,
+          rankedEvidenceIds: [],
+        }),
+        measure("q-b"),
+      ],
+      [measure("q-a"), measure("q-b")],
+      "2026-12-25T12:00:00.000Z",
+    );
+    const otherDigest = "0".repeat(64);
+    changed.evaluatorDigests.hybrid = otherDigest;
+    changed.note = "edited after measuring";
+    const mismatches = reconfirmMismatches(saved, changed);
+    expect(mismatches).toContain(
+      `evaluatorDigests.hybrid: saved=${saved.evaluatorDigests.hybrid} measured=${otherDigest}`,
+    );
+    expect(mismatches).toContain(`note: saved=${saved.note} measured=edited after measuring`);
+    expect(mismatches).toContain("metrics.bm25.meanRecallAtK: saved=1 measured=0.5");
+    expect(mismatches).toContain("metrics.bm25.meanMRR: saved=1 measured=0.5");
+    expect(mismatches).toContain("metrics.bm25.meanHitRate: saved=1 measured=0.5");
+    expect(mismatches).toContain("queries.bm25/q-a.hit: saved=true measured=false");
+    expect(mismatches).toContain('queries.bm25/q-a.rankedEvidenceIds: saved=["p1"] measured=[]');
+    expect(mismatches.some((line) => line.includes("recordedAtUtc"))).toBe(false);
+  });
+
+  it("requires a candidate path and only enables writes with --apply", () => {
+    expect(parseRetrievalBaselineApplyArgs(["candidate.json", "--apply"])).toEqual({
+      ok: true,
+      candidatePath: "candidate.json",
+      apply: true,
+    });
+    expect(parseRetrievalBaselineApplyArgs(["--apply", "candidate.json"])).toEqual({
+      ok: true,
+      candidatePath: "candidate.json",
+      apply: true,
+    });
+    expect(parseRetrievalBaselineApplyArgs(["candidate.json"])).toEqual({
+      ok: true,
+      candidatePath: "candidate.json",
+      apply: false,
+    });
+    const missing = parseRetrievalBaselineApplyArgs(["--apply"]);
+    expect(missing.ok).toBe(false);
+    if (!missing.ok) expect(missing.error).toContain("usage:");
+    const unknown = parseRetrievalBaselineApplyArgs(["candidate.json", "--force"]);
+    expect(unknown.ok).toBe(false);
+    if (!unknown.ok) expect(unknown.error).toContain("unknown argument --force");
+    const extra = parseRetrievalBaselineApplyArgs(["one.json", "two.json"]);
+    expect(extra.ok).toBe(false);
+    if (!extra.ok) expect(extra.error).toContain("extra argument two.json");
+  });
+
+  it("dry-runs by default, shows the diff, and writes atomically only with --apply", async () => {
+    const root = mkdtempSync(join(tmpdir(), "do-sift-retrieval-apply-"));
+    try {
+      mkdirSync(join(root, "evals", "datasets"), { recursive: true });
+      mkdirSync(join(root, "evals", "baselines"), { recursive: true });
+      const dataset = makeDataset();
+      writeFileSync(join(root, "evals", "datasets", "retrieval.json"), JSON.stringify(dataset));
+      const existing = buildBaselineWith(
+        dataset,
+        [measure("q-a"), measure("q-b")],
+        [measure("q-a"), measure("q-b")],
+      );
+      const existingText = `${JSON.stringify(existing, null, 2)}\n`;
+      const baselinePath = join(root, "evals", "baselines", "retrieval-baseline.json");
+      writeFileSync(baselinePath, existingText);
+      const measurements = {
+        bm25: [measure("q-a"), measure("q-b")],
+        hybrid: [measure("q-a", { recallAtK: 0.5, reciprocalRank: 0.5 }), measure("q-b")],
+        evaluator: {
+          bm25: bm25EvaluatorIdentity(),
+          hybrid: hybridEvaluatorIdentity(EMBEDDING_MODEL_ID, RRF_K),
+        },
+      };
+      const measureActual = async () => measurements;
+      const candidateRun = await runRetrievalBaselineCandidate(root, {
+        measure: measureActual,
+        recordedAtUtc: "2026-12-25T12:00:00.000Z",
+      });
+      expect(candidateRun.exitCode).toBe(0);
+      writeFileSync(join(root, "candidate.json"), candidateRun.stdout);
+
+      const dryRun = await runRetrievalBaselineApply(root, "candidate.json", {
+        measure: measureActual,
+      });
+      expect(dryRun.exitCode).toBe(0);
+      expect(dryRun.stderr).toBe("");
+      expect(dryRun.stdout).toContain("retrieval baseline candidate diff:");
+      expect(dryRun.stdout).toContain("  hybrid.meanRecallAtK: 1 -> 0.75 (-0.25)");
+      expect(dryRun.stdout).toContain("  hybrid.primary.meanMRR: 1 -> 0.75 (-0.25)");
+      expect(dryRun.stdout).toContain("pass --apply to write");
+      expect(readFileSync(baselinePath, "utf8")).toBe(existingText);
+      expect(readdirSync(join(root, "evals", "baselines"))).toEqual(["retrieval-baseline.json"]);
+
+      const applied = await runRetrievalBaselineApply(root, "candidate.json", {
+        apply: true,
+        measure: measureActual,
+      });
+      expect(applied.exitCode).toBe(0);
+      expect(applied.stderr).toBe("");
+      expect(applied.stdout).toContain("retrieval baseline candidate diff:");
+      expect(applied.stdout).toContain("retrieval baseline apply: wrote");
+      expect(readFileSync(baselinePath, "utf8")).toBe(candidateRun.stdout);
+      expect(readdirSync(join(root, "evals", "baselines"))).toEqual(["retrieval-baseline.json"]);
+      const validation = validateBaseline(
+        JSON.parse(readFileSync(baselinePath, "utf8")) as unknown,
+      );
+      expect(validation.ok).toBe(true);
+      if (validation.ok) {
+        expect(validation.baseline.recordedAtUtc).toBe("2026-12-25T12:00:00.000Z");
+        expect(validation.baseline.queries.hybrid[0]).toMatchObject({
+          queryId: "q-a",
+          recallAtK: 0.5,
+          reciprocalRank: 0.5,
+        });
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("applies a confirmed candidate when no baseline exists yet", async () => {
+    const root = mkdtempSync(join(tmpdir(), "do-sift-retrieval-apply-new-"));
+    try {
+      mkdirSync(join(root, "evals", "datasets"), { recursive: true });
+      mkdirSync(join(root, "evals", "baselines"), { recursive: true });
+      const dataset = makeDataset();
+      writeFileSync(join(root, "evals", "datasets", "retrieval.json"), JSON.stringify(dataset));
+      const measurements = {
+        bm25: [measure("q-a"), measure("q-b")],
+        hybrid: [measure("q-a"), measure("q-b")],
+        evaluator: {
+          bm25: bm25EvaluatorIdentity(),
+          hybrid: hybridEvaluatorIdentity(EMBEDDING_MODEL_ID, RRF_K),
+        },
+      };
+      const measureActual = async () => measurements;
+      const candidateRun = await runRetrievalBaselineCandidate(root, {
+        measure: measureActual,
+        recordedAtUtc: "2026-12-25T12:00:00.000Z",
+      });
+      expect(candidateRun.stderr).toContain("no existing baseline");
+      writeFileSync(join(root, "candidate.json"), candidateRun.stdout);
+      const baselinePath = join(root, "evals", "baselines", "retrieval-baseline.json");
+
+      const dryRun = await runRetrievalBaselineApply(root, "candidate.json", {
+        measure: measureActual,
+      });
+      expect(dryRun.exitCode).toBe(0);
+      expect(dryRun.stdout).toContain("retrieval baseline apply: no existing baseline");
+      expect(dryRun.stdout).toContain("pass --apply to write");
+      expect(existsSync(baselinePath)).toBe(false);
+
+      const applied = await runRetrievalBaselineApply(root, "candidate.json", {
+        apply: true,
+        measure: measureActual,
+      });
+      expect(applied.exitCode).toBe(0);
+      expect(applied.stdout).toContain("retrieval baseline apply: wrote");
+      expect(readFileSync(baselinePath, "utf8")).toBe(candidateRun.stdout);
+      expect(readdirSync(join(root, "evals", "baselines"))).toEqual(["retrieval-baseline.json"]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("refuses to apply a stale candidate when measurements or identity no longer match", async () => {
+    const root = mkdtempSync(join(tmpdir(), "do-sift-retrieval-apply-stale-"));
+    try {
+      mkdirSync(join(root, "evals", "datasets"), { recursive: true });
+      mkdirSync(join(root, "evals", "baselines"), { recursive: true });
+      const dataset = makeDataset();
+      const datasetPath = join(root, "evals", "datasets", "retrieval.json");
+      writeFileSync(datasetPath, JSON.stringify(dataset));
+      const existing = buildBaselineWith(
+        dataset,
+        [measure("q-a"), measure("q-b")],
+        [measure("q-a"), measure("q-b")],
+      );
+      const existingText = `${JSON.stringify(existing, null, 2)}\n`;
+      const baselinePath = join(root, "evals", "baselines", "retrieval-baseline.json");
+      writeFileSync(baselinePath, existingText);
+      const savedMeasurements = {
+        bm25: [measure("q-a"), measure("q-b")],
+        hybrid: [measure("q-a"), measure("q-b")],
+        evaluator: {
+          bm25: bm25EvaluatorIdentity(),
+          hybrid: hybridEvaluatorIdentity(EMBEDDING_MODEL_ID, RRF_K),
+        },
+      };
+      const candidateRun = await runRetrievalBaselineCandidate(root, {
+        measure: async () => savedMeasurements,
+        recordedAtUtc: "2026-12-25T12:00:00.000Z",
+      });
+      writeFileSync(join(root, "candidate.json"), candidateRun.stdout);
+
+      const miss: Partial<QueryMeasurement> = {
+        hit: false,
+        recallAtK: 0,
+        reciprocalRank: 0,
+        rankedEvidenceIds: [],
+      };
+      const changedMeasurement = await runRetrievalBaselineApply(root, "candidate.json", {
+        apply: true,
+        measure: async () => ({
+          ...savedMeasurements,
+          bm25: [measure("q-a", miss), measure("q-b")],
+        }),
+      });
+      expect(changedMeasurement.exitCode).toBe(1);
+      expect(changedMeasurement.stdout).toBe("");
+      expect(changedMeasurement.stderr).toContain(
+        "saved candidate does not match a fresh measurement",
+      );
+      expect(changedMeasurement.stderr).toContain(
+        "queries.bm25/q-a.hit: saved=true measured=false",
+      );
+      expect(readFileSync(baselinePath, "utf8")).toBe(existingText);
+
+      writeFileSync(datasetPath, JSON.stringify({ ...dataset, revision: dataset.revision + 1 }));
+      const staleDataset = await runRetrievalBaselineApply(root, "candidate.json", {
+        apply: true,
+        measure: async () => savedMeasurements,
+      });
+      expect(staleDataset.exitCode).toBe(1);
+      expect(staleDataset.stderr).toContain("datasetRevision: saved=2 measured=3");
+      expect(readFileSync(baselinePath, "utf8")).toBe(existingText);
+
+      writeFileSync(datasetPath, JSON.stringify(dataset));
+      const staleEvaluator = await runRetrievalBaselineApply(root, "candidate.json", {
+        apply: true,
+        measure: async () => ({
+          ...savedMeasurements,
+          evaluator: {
+            bm25: bm25EvaluatorIdentity(),
+            hybrid: hybridEvaluatorIdentity("other-model", RRF_K),
+          },
+        }),
+      });
+      expect(staleEvaluator.exitCode).toBe(1);
+      expect(staleEvaluator.stderr).toContain("evaluatorDigests.hybrid: saved=");
+      expect(readFileSync(baselinePath, "utf8")).toBe(existingText);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("rejects missing, malformed, legacy, and invalid saved candidates without writing", async () => {
+    const root = mkdtempSync(join(tmpdir(), "do-sift-retrieval-apply-reject-"));
+    try {
+      mkdirSync(join(root, "evals", "datasets"), { recursive: true });
+      mkdirSync(join(root, "evals", "baselines"), { recursive: true });
+      const dataset = makeDataset();
+      const datasetPath = join(root, "evals", "datasets", "retrieval.json");
+      writeFileSync(datasetPath, JSON.stringify(dataset));
+      const existing = buildBaselineWith(
+        dataset,
+        [measure("q-a"), measure("q-b")],
+        [measure("q-a"), measure("q-b")],
+      );
+      const existingText = `${JSON.stringify(existing, null, 2)}\n`;
+      const baselinePath = join(root, "evals", "baselines", "retrieval-baseline.json");
+      writeFileSync(baselinePath, existingText);
+      const mustNotMeasure = async (): Promise<never> => {
+        throw new Error("measurement must not run for a rejected candidate");
+      };
+
+      const missing = await runRetrievalBaselineApply(root, "missing.json", {
+        apply: true,
+        measure: mustNotMeasure,
+      });
+      expect(missing.exitCode).toBe(1);
+      expect(missing.stderr).toContain("candidate file missing");
+      expect(readFileSync(baselinePath, "utf8")).toBe(existingText);
+
+      writeFileSync(join(root, "malformed.json"), "{not json");
+      const malformed = await runRetrievalBaselineApply(root, "malformed.json", {
+        apply: true,
+        measure: mustNotMeasure,
+      });
+      expect(malformed.exitCode).toBe(1);
+      expect(malformed.stderr).toContain("candidate is not valid JSON");
+      expect(readFileSync(baselinePath, "utf8")).toBe(existingText);
+
+      writeFileSync(
+        join(root, "legacy.json"),
+        JSON.stringify({
+          schemaVersion: 1,
+          baselineVersion: 2,
+          dataset: "retrieval.json",
+          datasetVersion: 1,
+          metrics: {
+            bm25: { meanRecallAtK: 1, meanMRR: 1, meanHitRate: 1 },
+            hybrid: { meanRecallAtK: 1, meanMRR: 1, meanHitRate: 1 },
+          },
+        }),
+      );
+      const legacy = await runRetrievalBaselineApply(root, "legacy.json", {
+        apply: true,
+        measure: mustNotMeasure,
+      });
+      expect(legacy.exitCode).toBe(1);
+      expect(legacy.stderr).toContain("saved candidate is a legacy baseline");
+      expect(readFileSync(baselinePath, "utf8")).toBe(existingText);
+
+      const invalid = {
+        ...existing,
+        metrics: {
+          ...existing.metrics,
+          bm25: { meanRecallAtK: 0, meanMRR: 0, meanHitRate: 0 },
+        },
+      };
+      writeFileSync(join(root, "invalid.json"), JSON.stringify(invalid));
+      const invalidResult = await runRetrievalBaselineApply(root, "invalid.json", {
+        apply: true,
+        measure: mustNotMeasure,
+      });
+      expect(invalidResult.exitCode).toBe(1);
+      expect(invalidResult.stderr).toContain("saved candidate is an invalid baseline");
+      expect(invalidResult.stderr).toContain("does not reproduce");
+      expect(readFileSync(baselinePath, "utf8")).toBe(existingText);
+
+      const validCandidate = await runRetrievalBaselineCandidate(root, {
+        measure: async () => ({
+          bm25: [measure("q-a"), measure("q-b")],
+          hybrid: [measure("q-a"), measure("q-b")],
+          evaluator: {
+            bm25: bm25EvaluatorIdentity(),
+            hybrid: hybridEvaluatorIdentity(EMBEDDING_MODEL_ID, RRF_K),
+          },
+        }),
+        recordedAtUtc: "2026-12-25T12:00:00.000Z",
+      });
+      writeFileSync(join(root, "valid.json"), validCandidate.stdout);
+      rmSync(datasetPath);
+      const datasetMissing = await runRetrievalBaselineApply(root, "valid.json", {
+        apply: true,
+        measure: mustNotMeasure,
+      });
+      expect(datasetMissing.exitCode).toBe(1);
+      expect(datasetMissing.stderr).toContain("dataset missing");
+      expect(readFileSync(baselinePath, "utf8")).toBe(existingText);
+      expect(readdirSync(join(root, "evals", "baselines"))).toEqual(["retrieval-baseline.json"]);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

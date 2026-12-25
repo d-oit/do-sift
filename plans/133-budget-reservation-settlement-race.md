@@ -1,4 +1,4 @@
-# Plan 132 — Budget reservation expiry and settlement race
+# Plan 133 — Budget reservation expiry and settlement race
 
 Status: done (2026-12-25; BUD-05). Owner: agent.
 
@@ -53,7 +53,7 @@ Files: `packages/storage/src/budget.ts`,
 `packages/server/test/answer.core.test.ts`,
 `packages/plugins/plugin-harness-research/test/research-harness.pipeline.test.ts`,
 `tests/security/budget.test.ts`, `docs/deployment.md`, `CHANGELOG.md`,
-`plans/README.md`, `plans/132-budget-reservation-settlement-race.md`,
+`plans/README.md`, `plans/133-budget-reservation-settlement-race.md`,
 `docs/plan-status.md` (generated).
 
 - Red: `npx vitest run packages/storage/test/budget.test.ts
@@ -69,7 +69,8 @@ tests/security/budget.test.ts` → FAIL (1 failed | 5 passed; same error).
   fetch, and cap holding plus double-settle refusal after late settlement.
 - `npm run check:fast` → PASS 11/11 (prettier, eslint, typecheck, policy,
   staged-ts-size, tenant-scope, guardrails, skills, governance, links, deps).
-- `npm run plan:status` → wrote `docs/plan-status.md` (129 plans);
+- `npm run plan:status` → wrote `docs/plan-status.md` (130 plans after the
+  branch merge);
   `npm run plan:status -- --check` → PASS.
 - `DO_SIFT_ALLOW_BROWSER_SKIP=1 npm run verify`: the first run failed only on
   stale `docs/plan-status.md` (new plan file); after regenerating the index →
@@ -81,6 +82,12 @@ tests/security/budget.test.ts` → FAIL (1 failed | 5 passed; same error).
 feedback` → green (11/11); `DO_SIFT_ALLOW_BROWSER_SKIP=1 npm run signals --
 verify --set verification` → green (14/14); `npm run signals -- status --set
 verification` → green, halted: none.
+- Branch sync: `main` advanced with plan 132 (`caf4317`); merged `main` into
+  the branch and renumbered this plan to 133. Re-ran checks on the merged tree:
+  `npm run check:fast` → PASS 11/11; `DO_SIFT_ALLOW_BROWSER_SKIP=1 npm run
+verify` → PASS (check 14/14; test pool 143 files / 1416 tests; unit pool 16
+  files / 127 tests; coverage statements 83.53%, branches 77.82%, functions
+  83.94%, lines 85.48%).
 
 Risks/open questions: see below. Late settlement records actual usage but can
 push held usage above the cap when a competing reservation already opened

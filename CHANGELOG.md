@@ -18,7 +18,7 @@ with an explicit 0.x compatibility policy (minor = breaking, patch = safe).
 
 ### Fixed
 
-- Budget reservation expiry and settlement race (plan 132, BUD-05): a slow
+- Budget reservation expiry and settlement race (plan 133, BUD-05): a slow
   answer or research run that finishes after its reservation deadline now
   settles its actual token, search, and fetch usage instead of failing with
   `reservation-not-open`. Expired reservations stay settleable, late actual
@@ -73,6 +73,8 @@ with an explicit 0.x compatibility policy (minor = breaking, patch = safe).
   `guardrails` check, not only when the JSON and the Rego export disagree.
 
 ### Added
+
+- Guarded baseline candidate apply (plan 132): `npm run eval:retrieval-baseline:apply -- <candidate.json>` validates a saved candidate, re-measures the frozen dataset to confirm it still matches, and prints the review diff. It writes `evals/baselines/retrieval-baseline.json` atomically only with `--apply`; without the flag it is a dry run. Stale, invalid, or legacy candidates fail without writing, and `eval:retrieval-baseline` stays read-only.
 
 - Baseline group metrics in the candidate diff (plan 131): `npm run eval:retrieval-baseline` now reports primary-only and paraphrase-only recall@k, MRR, and hit-rate changes beside the all-query metric deltas. A loss in one group stays visible even when the all-query average holds, and a group missing from one baseline prints `(none)`. The baseline format, dataset, and gate stay unchanged.
 
