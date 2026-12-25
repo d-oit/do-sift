@@ -25,6 +25,7 @@
     "eval:offline": "tsx scripts/eval.ts",
     "typecheck": "node node_modules/typescript7/bin/tsc -p tsconfig.json --noEmit",
     "eval:retrieval-baseline": "tsx scripts/retrieval-baseline.ts",
+    "eval:retrieval-baseline:apply": "tsx scripts/retrieval-baseline-apply.ts",
     "eval:live": "tsx scripts/eval-live.ts",
     "eval:e2e": "tsx scripts/eval-e2e.ts",
     "evals:degradation": "tsx scripts/evals-degradation.ts",
