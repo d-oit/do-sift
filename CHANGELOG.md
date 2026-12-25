@@ -67,6 +67,8 @@ with an explicit 0.x compatibility policy (minor = breaking, patch = safe).
 
 ### Added
 
+- Baseline candidate review diff (plan 130): `npm run eval:retrieval-baseline` now prints a readable diff against the current baseline on stderr while candidate JSON stays on stdout. Reviewers see identity and metadata changes, aggregate metric deltas, and added, removed, or changed per-query records; the command still never writes the baseline, and missing or legacy baselines still emit the candidate without a diff.
+
 - Plugin process isolation gate, R-04 (plan 125, issue #172; ADR 0017): the
   new workspace package `@do-sift/isolation` runs one plugin inside its own
   Node child process behind a versioned stdio JSON protocol (v1). The child is

@@ -247,11 +247,18 @@ Before activating any live model provider (`DO_SIFT_MODEL_PROVIDER=openai-compat
   revision on the frozen dataset:
 
   ```bash
-  npm run eval:retrieval-baseline > /tmp/retrieval-candidate.json
+  npm --silent run eval:retrieval-baseline > /tmp/retrieval-candidate.json
   ```
 
-  The command prints candidate JSON to stdout and never writes the baseline.
-  Review its aggregate metrics and per-query records, then commit the replacement
+  The command prints candidate JSON to stdout and a readable review diff
+  against the current baseline to stderr; `--silent` keeps npm's script banner
+  out of the candidate file. The diff reports `identity`, `metadata`,
+  `metrics`, and `queries` changes as `old -> new` (aggregate metrics include a
+  delta), lists added, removed, and changed query records, and prints
+  `unchanged` for sections with no changes. A missing, unreadable, legacy, or
+  invalid existing baseline still emits the candidate and explains why no diff
+  is available. The command never writes the baseline. Review the diff and
+  per-query records, then commit the replacement
   `evals/baselines/retrieval-baseline.json` as its own reviewed change. CI never
   accepts candidate output automatically. `npm run eval:offline` also prints a
   machine-readable `retrieval-evidence: <json>` line (dataset/baseline identity,
