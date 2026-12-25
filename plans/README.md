@@ -38,6 +38,7 @@ historical evidence.
 
 **Recent closeouts (2026-12)**
 
+- `134-research-partial-fetch-quota.md` — BUD-06 done (2026-12-25): research runs reserve only the fetch quota that remains today (atomically clamped to the daily fetch cap), cap fetch attempts at the effective reservation, and still return `budget-exhausted` before any call when no fetch quota remains.
 - `133-budget-reservation-settlement-race.md` — BUD-05 done (2026-12-25): `BudgetService.settle` no longer expires the reservation it settles, so slow answers and research runs record actual usage instead of failing with `reservation-not-open`; double settlement stays refused.
 - `132-baseline-candidate-apply.md` — BCA-01 done (2026-12-25): `eval:retrieval-baseline:apply` validates a saved candidate, re-measures to confirm it matches, shows the review diff, and writes the baseline atomically only with `--apply`; `eval:retrieval-baseline` stays read-only.
 - `131-baseline-group-metric-diff.md` — BGM-01 done (2026-12-25): the `eval:retrieval-baseline` review diff now reports primary-only and paraphrase-only group metric changes beside the all-query deltas, with `(none)` transitions when a group appears or disappears; the baseline format and gate stay unchanged.

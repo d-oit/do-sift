@@ -39,6 +39,7 @@ const OWNER_IDS = [
   "auto-settle-owner",
   "slow-race-owner",
   "auto-report-owner",
+  "clamp-owner",
 ] as const;
 
 beforeAll(async () => {
@@ -151,6 +152,56 @@ describe("reserve", () => {
     expect(Number(open.rows[0]?.n)).toBe(1);
     const held = await svc.heldForDay("race-owner", T0);
     expect(held.inputTokens).toBe(4_000);
+  });
+
+  it("clamps a fetch reservation to the remaining daily fetch quota", async () => {
+    const svc = new BudgetService(client, {
+      maxInputTokens: 10_000,
+      maxOutputTokens: 10_000,
+      maxSearchCalls: 100,
+      maxFetches: 3,
+    });
+    const request = { ...REQUEST, maxInputTokens: 100, maxOutputTokens: 10 };
+    const first = await svc.reserve({
+      ownerId: "clamp-owner",
+      request: { ...request, maxFetches: 2 },
+      estimatedInputTokens: 1,
+      nowMs: T0,
+      clampFetchesToRemaining: true,
+    });
+    expect(first.reservation.fetches).toBe(2);
+    // Strict reservations keep their all-or-nothing fetch check.
+    await expect(
+      svc.reserve({
+        ownerId: "clamp-owner",
+        request: { ...request, maxFetches: 2 },
+        estimatedInputTokens: 1,
+        nowMs: T0,
+      }),
+    ).rejects.toMatchObject({ kind: "cap-exceeded" });
+    const second = await svc.reserve({
+      ownerId: "clamp-owner",
+      request: { ...request, maxFetches: 2 },
+      estimatedInputTokens: 1,
+      nowMs: T0,
+      clampFetchesToRemaining: true,
+    });
+    expect(second.reservation.fetches).toBe(1);
+    // Zero fetch quota left: a clamped positive fetch request is still refused.
+    await expect(
+      svc.reserve({
+        ownerId: "clamp-owner",
+        request: { ...request, maxFetches: 1 },
+        estimatedInputTokens: 1,
+        nowMs: T0,
+        clampFetchesToRemaining: true,
+      }),
+    ).rejects.toMatchObject({ kind: "cap-exceeded" });
+    const rows = await client.execute({
+      sql: "SELECT fetches FROM usage_ledger WHERE owner_id = ? AND kind = 'reservation' ORDER BY fetches DESC",
+      args: ["clamp-owner"],
+    });
+    expect(rows.rows.map((row) => Number(row.fetches))).toEqual([2, 1]);
   });
 });
 

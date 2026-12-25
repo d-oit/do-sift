@@ -171,9 +171,12 @@ export function createResearchHarness(
         task.question,
       );
       summary.requestId = requestId;
+      let fetchBudget = maxFetches;
       try {
         if (deps.budget !== undefined) {
-          const { id } = await deps.budget.reserve({
+          // BUD-06: reserve only the fetch quota that remains today (up to
+          // maxFetches); the returned reservation bounds the fetch loop.
+          const { id, reservation } = await deps.budget.reserve({
             ownerId: task.ownerId,
             requestId,
             request: {
@@ -185,8 +188,10 @@ export function createResearchHarness(
             },
             estimatedInputTokens: 0,
             nowMs: Date.now(),
+            clampFetchesToRemaining: true,
           });
           summary.budgetReservationId = id;
+          fetchBudget = reservation.fetches;
         }
 
         try {
@@ -217,7 +222,7 @@ export function createResearchHarness(
 
           for (const hit of hits) {
             throwIfAborted(signal);
-            if (summary.fetches >= maxFetches) {
+            if (summary.fetches >= fetchBudget) {
               summary.skippedBudget++;
               continue;
             }
