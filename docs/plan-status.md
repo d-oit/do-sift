@@ -6,6 +6,7 @@ Every numbered plan with the status line it declares. Newest first.
 
 | Plan                                                       | Status                                         | Title                                                                                            |
 | ---------------------------------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| [134](../plans/134-research-partial-fetch-quota.md)        | done                                           | Plan 134 — Research partial fetch quota                                                          |
 | [133](../plans/133-budget-reservation-settlement-race.md)  | done                                           | Plan 133 — Budget reservation expiry and settlement race                                         |
 | [132](../plans/132-baseline-candidate-apply.md)            | done                                           | Plan 132 — Guarded apply command for retrieval baseline candidates                               |
 | [131](../plans/131-baseline-group-metric-diff.md)          | done                                           | Plan 131 — Primary and paraphrase group metrics in the baseline candidate diff                   |

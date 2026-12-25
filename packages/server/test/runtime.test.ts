@@ -6,7 +6,7 @@
  */
 import { createClient, type Client } from "@libsql/client";
 import { beforeEach, describe, expect, it } from "vitest";
-import type { SearchProvider } from "@do-sift/contracts";
+import type { SearchHit, SearchProvider } from "@do-sift/contracts";
 import { FakeModelProvider, FakeSearchProvider } from "@do-sift/fake-providers";
 import {
   applyMigrations,
@@ -278,6 +278,111 @@ describe("createRuntime (RET-04)", () => {
     expect(fetchCalls).toBe(0);
     const requests = await client.execute("SELECT status FROM requests WHERE owner_id = 'owner-a'");
     expect(requests.rows.map((row) => String(row.status))).toEqual(["failed"]);
+  });
+
+  it("uses only the remaining fetch quota instead of refusing when fewer fetches remain", async () => {
+    let searchCalls = 0;
+    const fetchLog: string[] = [];
+    const hitsByCall: SearchHit[][] = [
+      [
+        {
+          url: "https://first-a.test/page",
+          title: "First A",
+          snippet: "fts5",
+          provider: "partial-fetch-test",
+          rank: 0,
+        },
+        {
+          url: "https://first-b.test/page",
+          title: "First B",
+          snippet: "fts5",
+          provider: "partial-fetch-test",
+          rank: 1,
+        },
+      ],
+      [
+        {
+          url: "https://second-a.test/page",
+          title: "Second A",
+          snippet: "fts5",
+          provider: "partial-fetch-test",
+          rank: 0,
+        },
+        {
+          url: "https://second-b.test/page",
+          title: "Second B",
+          snippet: "fts5",
+          provider: "partial-fetch-test",
+          rank: 1,
+        },
+      ],
+      [
+        {
+          url: "https://third-a.test/page",
+          title: "Third A",
+          snippet: "fts5",
+          provider: "partial-fetch-test",
+          rank: 0,
+        },
+      ],
+    ];
+    const search: SearchProvider = {
+      name: "partial-fetch-test",
+      async search() {
+        const hits = hitsByCall[searchCalls] ?? [];
+        searchCalls += 1;
+        return hits;
+      },
+    };
+    const runtime = await createRuntime({
+      ...baseOptions(),
+      search,
+      fetchPage: async (url) => {
+        fetchLog.push(url);
+        return { text: [KEYWORD_A, KEYWORD_B].join("\n\n"), contentType: "text/html" };
+      },
+      budgetCaps: {
+        maxInputTokens: 10_000,
+        maxOutputTokens: 10_000,
+        maxSearchCalls: 100,
+        maxFetches: 3,
+      },
+      maxFetches: 2,
+    });
+
+    const first = await runtime.runResearch("owner-a", "first question");
+    expect(first).toMatchObject({ fetches: 2, documentsStored: 2, skippedBudget: 0 });
+    const second = await runtime.runResearch("owner-a", "second question");
+    expect(second).toMatchObject({ fetches: 1, documentsStored: 1, skippedBudget: 1 });
+    expect(fetchLog).toEqual([
+      "https://first-a.test/page",
+      "https://first-b.test/page",
+      "https://second-a.test/page",
+    ]);
+
+    await expect(runtime.runResearch("owner-a", "third question")).rejects.toMatchObject({
+      name: "BudgetServiceError",
+      kind: "cap-exceeded",
+    });
+    expect(searchCalls).toBe(2);
+    expect(fetchLog).toHaveLength(3);
+    const ledger = await client.execute(
+      "SELECT kind, fetches FROM usage_ledger WHERE owner_id = 'owner-a' ORDER BY kind, fetches",
+    );
+    expect(ledger.rows.map((row) => `${String(row.kind)}:${Number(row.fetches)}`)).toEqual([
+      "reservation:1",
+      "reservation:2",
+      "settlement:1",
+      "settlement:2",
+    ]);
+    const requests = await client.execute(
+      "SELECT status FROM requests WHERE owner_id = 'owner-a' ORDER BY status",
+    );
+    expect(requests.rows.map((row) => String(row.status))).toEqual([
+      "completed",
+      "completed",
+      "failed",
+    ]);
   });
 
   it("propagates a cancellation signal to fetch work", async () => {

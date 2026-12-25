@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { FakeSearchProvider } from "@do-sift/fake-providers";
 import { Kernel } from "@do-sift/kernel";
-import { searchByEmbedding, type TextEmbedder } from "@do-sift/storage";
+import { BudgetService, searchByEmbedding, type TextEmbedder } from "@do-sift/storage";
 import harnessJson from "../plugin.json" with { type: "json" };
 import {
   createResearchHarness,
@@ -108,6 +108,40 @@ describe("research pipeline (SRC-01)", () => {
     const settlement = rows.rows.find((r) => String(r.kind) === "settlement");
     expect(Number(settlement?.search_calls)).toBe(1);
     expect(Number(settlement?.fetches)).toBe(2);
+  });
+
+  it("reserves only the remaining daily fetch quota and caps the run at it", async () => {
+    const fetchBudget = new BudgetService(client, {
+      maxInputTokens: 10_000,
+      maxOutputTokens: 10_000,
+      maxSearchCalls: 100,
+      maxFetches: 1,
+    });
+    const { harness, ownerId } = await makeDeps({
+      ownerId: "owner-partial-fetch",
+      budget: fetchBudget,
+    });
+    await harness.activate({
+      events: { emit: () => {} },
+      config: { maxHits: 6, maxFetches: 2 },
+    } as unknown as Parameters<typeof createResearchHarness>[0]);
+    const summary = await harness.run({ ownerId, question: "q" });
+    expect(summary).toMatchObject({
+      hits: 4,
+      fetches: 1,
+      fetchErrors: 0,
+      documentsStored: 1,
+      documentsReused: 0,
+      denied: 0,
+      skippedBudget: 3,
+    });
+    const rows = await client.execute({
+      sql: "SELECT kind, state, fetches FROM usage_ledger WHERE owner_id = ? ORDER BY kind",
+      args: [ownerId],
+    });
+    expect(
+      rows.rows.map((row) => `${String(row.kind)}:${String(row.state)}:${Number(row.fetches)}`),
+    ).toEqual(["reservation:settled:1", "settlement:settled:1"]);
   });
 
   it("settles actual fetches when a slow run finishes after the reservation deadline", async () => {

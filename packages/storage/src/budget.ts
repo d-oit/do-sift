@@ -49,6 +49,13 @@ export interface ReserveInput {
   request: BudgetRequest;
   estimatedInputTokens: number;
   nowMs: number;
+  /**
+   * BUD-06: research runs may use only the fetch quota that remains today.
+   * Clamp the reservation's fetch count to the remaining daily fetch quota
+   * inside the write transaction. A positive fetch request is still refused
+   * with cap-exceeded when no fetch quota remains.
+   */
+  clampFetchesToRemaining?: boolean | undefined;
 }
 
 export interface SettleInput {
@@ -175,19 +182,33 @@ export class BudgetService {
   /**
    * Atomically reserve budget. Throws the contracts' estimate-exceeds-budget
    * error before touching the ledger, and BudgetServiceError('cap-exceeded')
-   * when the reservation would exceed the owner's daily caps. Open
-   * reservations hold their maxima until settled or expired.
+   * when the reservation would exceed the owner's daily caps. With
+   * `clampFetchesToRemaining`, a positive fetch ceiling is capped to the
+   * remaining daily fetch quota inside the write transaction, and the
+   * effective ceiling is returned in the reservation. Open reservations hold
+   * their maxima until settled or expired.
    */
   async reserve(input: ReserveInput): Promise<{ id: string; reservation: BudgetReservation }> {
-    const reservation = planReservation(input.request, input.estimatedInputTokens, input.nowMs);
+    const planned = planReservation(input.request, input.estimatedInputTokens, input.nowMs);
     const day = utcDay(input.nowMs);
-    const expiresAt = new Date(reservation.expiresAtMs).toISOString();
+    const expiresAt = new Date(planned.expiresAtMs).toISOString();
 
     await this.expireDue(input.ownerId, input.nowMs);
 
     const tx = await this.client.transaction("write");
     try {
       const held = await heldUsage(tx, input.ownerId, this.tenantId, day, input.nowMs);
+      let reservation = planned;
+      if (input.clampFetchesToRemaining === true) {
+        const remainingFetches = Math.max(0, this.caps.maxFetches - held.fetches);
+        if (planned.fetches > 0 && remainingFetches === 0) {
+          throw new BudgetServiceError(
+            "cap-exceeded",
+            `owner ${input.ownerId}: fetches ${held.fetches} held, daily cap ${this.caps.maxFetches} reached`,
+          );
+        }
+        reservation = { ...planned, fetches: Math.min(planned.fetches, remainingFetches) };
+      }
       if (held.inputTokens + reservation.inputTokens > this.caps.maxInputTokens) {
         throw new BudgetServiceError(
           "cap-exceeded",

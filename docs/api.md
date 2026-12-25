@@ -172,10 +172,13 @@ Status codes:
 
 Budget exhaustion never returns HTTP 500. `POST /api/answer` returns HTTP 200
 with an evidence-only answer and `"degradationReason": "budget-exhausted"`; no
-model call is made, and the answer is not cached. `POST /api/research` ends its
-SSE stream with `"code": "budget-exhausted"` and makes no search or fetch call;
-the error event is the terminal result because the stream already returned
-HTTP 200.
+model call is made, and the answer is not cached. A research run reserves only
+the fetch quota that remains for the owner today, up to the harness
+`maxFetches`; hits beyond that reserve are skipped as `skippedBudget` without a
+fetch attempt. `POST /api/research` ends its SSE stream with
+`"code": "budget-exhausted"` and makes no search or fetch call when no fetch
+quota remains or another cap is reached; the error event is the terminal result
+because the stream already returned HTTP 200.
 
 ## Research workspaces and comparison
 

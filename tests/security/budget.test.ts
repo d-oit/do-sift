@@ -118,6 +118,46 @@ describe("budget bypass attempts (CORE-10)", () => {
     expect(Number(open.rows[0]?.n)).toBe(1);
   });
 
+  it("clamped fetch reservations cannot exceed the daily fetch cap", async () => {
+    const budgets = new BudgetService(client, {
+      maxInputTokens: 40_000,
+      maxOutputTokens: 10_000,
+      maxSearchCalls: 100,
+      maxFetches: 3,
+    });
+    const request = { ...REQUEST, maxFetches: 2 };
+    const first = await budgets.reserve({
+      ownerId: "owner-a",
+      request,
+      estimatedInputTokens: 1,
+      nowMs: T0,
+      clampFetchesToRemaining: true,
+    });
+    const second = await budgets.reserve({
+      ownerId: "owner-a",
+      request,
+      estimatedInputTokens: 1,
+      nowMs: T0,
+      clampFetchesToRemaining: true,
+    });
+    expect(first.reservation.fetches).toBe(2);
+    expect(second.reservation.fetches).toBe(1);
+    await expect(
+      budgets.reserve({
+        ownerId: "owner-a",
+        request: { ...request, maxFetches: 1 },
+        estimatedInputTokens: 1,
+        nowMs: T0,
+        clampFetchesToRemaining: true,
+      }),
+    ).rejects.toMatchObject({ kind: "cap-exceeded" });
+    expect((await budgets.heldForDay("owner-a", T0)).fetches).toBe(3);
+    const rows = await client.execute(
+      "SELECT COALESCE(SUM(fetches), 0) AS n FROM usage_ledger WHERE owner_id = 'owner-a' AND kind = 'reservation'",
+    );
+    expect(Number(rows.rows[0]?.n)).toBe(3);
+  });
+
   it("crashed worker reservation with past deadline automatically unblocks subsequent reserve", async () => {
     const budgets = new BudgetService(client, {
       maxInputTokens: 4_000,

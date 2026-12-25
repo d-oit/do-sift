@@ -18,6 +18,14 @@ with an explicit 0.x compatibility policy (minor = breaking, patch = safe).
 
 ### Fixed
 
+- Research partial fetch quota (plan 134, BUD-06): a research run now reserves
+  only the fetch quota that remains for the owner today, up to its configured
+  `maxFetches`, instead of reserving the full `maxFetches` and failing with
+  `budget-exhausted` when fewer fetches remain. The reservation clamp is atomic
+  inside the usage-ledger transaction; the run caps its fetch attempts at the
+  effective reservation and still refuses with `budget-exhausted` before any
+  search or fetch when no fetch quota remains.
+
 - Budget reservation expiry and settlement race (plan 133, BUD-05): a slow
   answer or research run that finishes after its reservation deadline now
   settles its actual token, search, and fetch usage instead of failing with
