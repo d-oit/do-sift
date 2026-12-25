@@ -58,13 +58,19 @@ scripts/test/retrieval-metric-invariants.test.ts` → 2 files, 36 tests passed.
   `recordedAtUtc` change; baseline SHA-256 stayed unchanged.
 - `DO_SIFT_ALLOW_BROWSER_SKIP=1 npm run --silent verify` → exit 0 (check 14/14
   PASS; 143 test files / 1407 tests plus 16 unit files / 127 tests; coverage
-  statements 83.49%, branches 77.76%, functions 83.85%, lines 85.46%). Two
+  statements 83.52%, branches 77.78%, functions 83.94%, lines 85.48%). Two
   real-Chromium tests skip locally under `DO_SIFT_ALLOW_BROWSER_SKIP=1` because
   the VM lacks browser system libraries; CI runs them.
 - `DO_SIFT_ALLOW_BROWSER_SKIP=1 npm run --silent signals -- verify --set
 feedback` → green (11/11 sensors).
 - `DO_SIFT_ALLOW_BROWSER_SKIP=1 npm run --silent signals -- verify --set
 verification` → green (14/14 sensors).
+- Codacy follow-up on PR #325: 4 `Variable Assigned to Object Injection Sink`
+  warnings came from dynamic `metrics[path]` and `queries[path]` indexing.
+  Replaced the loop with explicit bm25 and hybrid calls through
+  `pushPathMetricChanges`. After the refactor: focused tests 36 passed (2
+  files), `check:fast` PASS 11/11, `verify` exit 0 with the same test counts,
+  and signals feedback 11/11 and verification 14/14 stayed green.
 - Ran under Node v26.15.1 (official tarball; the VM default is v24.22.1).
 
 ## Risks / open questions

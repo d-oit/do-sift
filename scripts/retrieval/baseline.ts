@@ -450,34 +450,49 @@ function pushGroupMetricChanges(
   );
 }
 
+function pushPathMetricChanges(
+  lines: string[],
+  path: RetrievalPath,
+  beforeAll: RetrievalMetrics,
+  afterAll: RetrievalMetrics,
+  beforeQueries: readonly QueryMeasurement[],
+  afterQueries: readonly QueryMeasurement[],
+): void {
+  pushMetricChange(lines, `${path}.meanRecallAtK`, beforeAll.meanRecallAtK, afterAll.meanRecallAtK);
+  pushMetricChange(lines, `${path}.meanMRR`, beforeAll.meanMRR, afterAll.meanMRR);
+  pushMetricChange(lines, `${path}.meanHitRate`, beforeAll.meanHitRate, afterAll.meanHitRate);
+  pushGroupMetricChanges(
+    lines,
+    `${path}.primary`,
+    groupMetrics(beforeQueries, "primary"),
+    groupMetrics(afterQueries, "primary"),
+  );
+  pushGroupMetricChanges(
+    lines,
+    `${path}.paraphrase`,
+    groupMetrics(beforeQueries, "paraphrase"),
+    groupMetrics(afterQueries, "paraphrase"),
+  );
+}
+
 function metricDiffLines(existing: RetrievalBaseline, candidate: RetrievalBaseline): string[] {
   const lines: string[] = [];
-  for (const path of ["bm25", "hybrid"] as const) {
-    const beforeAll = existing.metrics[path];
-    const afterAll = candidate.metrics[path];
-    pushMetricChange(
-      lines,
-      `${path}.meanRecallAtK`,
-      beforeAll.meanRecallAtK,
-      afterAll.meanRecallAtK,
-    );
-    pushMetricChange(lines, `${path}.meanMRR`, beforeAll.meanMRR, afterAll.meanMRR);
-    pushMetricChange(lines, `${path}.meanHitRate`, beforeAll.meanHitRate, afterAll.meanHitRate);
-    const beforeQueries = existing.queries[path];
-    const afterQueries = candidate.queries[path];
-    pushGroupMetricChanges(
-      lines,
-      `${path}.primary`,
-      groupMetrics(beforeQueries, "primary"),
-      groupMetrics(afterQueries, "primary"),
-    );
-    pushGroupMetricChanges(
-      lines,
-      `${path}.paraphrase`,
-      groupMetrics(beforeQueries, "paraphrase"),
-      groupMetrics(afterQueries, "paraphrase"),
-    );
-  }
+  pushPathMetricChanges(
+    lines,
+    "bm25",
+    existing.metrics.bm25,
+    candidate.metrics.bm25,
+    existing.queries.bm25,
+    candidate.queries.bm25,
+  );
+  pushPathMetricChanges(
+    lines,
+    "hybrid",
+    existing.metrics.hybrid,
+    candidate.metrics.hybrid,
+    existing.queries.hybrid,
+    candidate.queries.hybrid,
+  );
   return lines;
 }
 
