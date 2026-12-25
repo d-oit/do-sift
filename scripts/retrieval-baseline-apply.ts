@@ -22,8 +22,7 @@ import {
   type RetrievalBaselineCandidateOptions,
 } from "./retrieval-baseline.js";
 
-const USAGE =
-  "usage: npm --silent run eval:retrieval-baseline:apply -- <candidate.json> [--apply]\n";
+const USAGE = "usage: npm --silent run eval:retrieval-baseline:apply -- CANDIDATE_JSON [--apply]\n";
 
 export interface RetrievalBaselineApplyOptions extends RetrievalBaselineCandidateOptions {
   apply?: boolean;
