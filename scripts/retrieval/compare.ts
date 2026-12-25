@@ -3,11 +3,12 @@
  *
  * Aggregate means alone can hide an exchange of a hit for a miss. Every query
  * keeps hit, recall@k, reciprocal rank, and ranked evidence IDs per path;
- * required query losses/regressions fail even when another query recovers.
- * Paraphrase variants are grouped under their source query and reported
- * separately so they cannot inflate the primary sample count. Primary-only
- * aggregate floors are checked too, so a paraphrase gain cannot mask a loss
- * on a primary query.
+ * required query losses/regressions fail even when another query recovers, and
+ * any primary query fails individually when it loses a hit or rank even when
+ * it is not required. Paraphrase variants are grouped under their source query
+ * and reported separately so they cannot inflate the primary sample count.
+ * Primary-only aggregate floors are checked too, so a paraphrase gain cannot
+ * mask a loss on a primary query.
  */
 import { compareIds, type RetrievalDataset, type RetrievalPath } from "./dataset.js";
 
@@ -81,6 +82,7 @@ export interface PathEvaluation {
   unchangedFailures: QueryTransition[];
   missingPairs: MissingPair[];
   requiredFailures: QueryTransition[];
+  primaryFailures: QueryTransition[];
   checks: RetrievalCheck[];
   passed: boolean;
 }
@@ -206,6 +208,18 @@ function isPrimaryMeasurement(result: QueryMeasurement): boolean {
   return result.paraphraseOf === undefined;
 }
 
+function queryFailureCheck(
+  path: RetrievalPath,
+  label: "required" | "primary",
+  failure: QueryTransition,
+): RetrievalCheck {
+  return {
+    name: `${path}: ${label} query ${failure.queryId} keeps hit and rank`,
+    ok: false,
+    detail: `${failure.kind} (baseline hit=${failure.baseline.hit} recall=${failure.baseline.recallAtK} rr=${failure.baseline.reciprocalRank}; actual hit=${failure.actual.hit} recall=${failure.actual.recallAtK} rr=${failure.actual.reciprocalRank})`,
+  };
+}
+
 /** Compare one path's per-query results against the reviewed baseline. */
 export function evaluatePath(input: {
   path: RetrievalPath;
@@ -260,6 +274,11 @@ export function evaluatePath(input: {
     (transition) =>
       requiredIds.has(transition.queryId) &&
       (!transition.actual.hit || transition.kind === "regressed"),
+  );
+  const primaryFailures = transitions.filter(
+    (transition) =>
+      isPrimaryMeasurement(transition.baseline) &&
+      (transition.kind === "lost-hit" || transition.kind === "regressed"),
   );
   const metrics =
     actualQueries.length === 0
@@ -353,11 +372,10 @@ export function evaluatePath(input: {
     });
   }
   for (const failure of requiredFailures) {
-    checks.push({
-      name: `${path}: required query ${failure.queryId} keeps hit and rank`,
-      ok: false,
-      detail: `${failure.kind} (baseline hit=${failure.baseline.hit} recall=${failure.baseline.recallAtK} rr=${failure.baseline.reciprocalRank}; actual hit=${failure.actual.hit} recall=${failure.actual.recallAtK} rr=${failure.actual.reciprocalRank})`,
-    });
+    checks.push(queryFailureCheck(path, "required", failure));
+  }
+  for (const failure of primaryFailures) {
+    checks.push(queryFailureCheck(path, "primary", failure));
   }
   return {
     path,
@@ -371,6 +389,7 @@ export function evaluatePath(input: {
     unchangedFailures,
     missingPairs,
     requiredFailures,
+    primaryFailures,
     checks,
     passed: checks.every((check) => check.ok),
   };

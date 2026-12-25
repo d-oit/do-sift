@@ -6,6 +6,7 @@ Every numbered plan with the status line it declares. Newest first.
 
 | Plan                                                       | Status                                         | Title                                                                                            |
 | ---------------------------------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| [128](../plans/128-primary-query-loss-gate.md)             | done                                           | Plan 128 — Primary per-query loss gate                                                           |
 | [127](../plans/127-primary-retrieval-floors.md)            | done                                           | Plan 127 — Primary-only retrieval aggregate floors                                               |
 | [126](../plans/126-retrieval-metric-invariants.md)         | RMI-01 done                                    | Plan 126 — Retrieval metric invariants                                                           |
 | [125](../plans/125-plugin-process-isolation.md)            | in-progress. Owner: agent                      | Plan 125 — Plugin process isolation gate (R-04, ADR 0014)                                        |

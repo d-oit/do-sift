@@ -18,6 +18,12 @@ with an explicit 0.x compatibility policy (minor = breaking, patch = safe).
 
 ### Fixed
 
+- Primary per-query retrieval losses (plan 128): `npm run eval:offline` now
+  fails when any primary query, required or not, loses a hit or drops
+  recall@k/reciprocal rank. A non-required primary loss can no longer pass on
+  recovered aggregate means, and the evidence adds `primaryFailures` beside
+  `requiredFailures`.
+
 - Primary-only retrieval aggregate floors (plan 127): `npm run eval:offline`
   now checks recall@k, MRR, and hit rate over primary queries separately from
   paraphrase variants, so a paraphrase gain cannot hide a loss on a primary

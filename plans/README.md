@@ -38,6 +38,7 @@ historical evidence.
 
 **Recent closeouts (2026-12)**
 
+- `128-primary-query-loss-gate.md` — PQL-01 done (2026-12-25): `evaluatePath` now fails when any primary query, required or not, loses a hit or drops recall@k/reciprocal rank, even when aggregate and primary floors hold; `retrieval-evidence` adds `primaryFailures`, and focused invariant plus runner tests cover non-required primary hit and rank losses.
 - `127-primary-retrieval-floors.md` — PRF-01 done (2026-12-24): `evaluatePath` now enforces recall@k, MRR, and hit-rate floors over primary queries only, so a paraphrase gain cannot mask a primary loss; `retrieval-evidence` adds `primaryMetrics`/`primaryFloor`, and unit plus invariant tests pin masked-loss detection, paraphrase isolation, epsilon tolerance, and empty-primary refusal.
 - `126-retrieval-metric-invariants.md` — RMI-01 done (2026-12-24): invariant tests pin retrieval recall and rank math, aggregation, paraphrase grouping, transition symmetry, epsilon tolerance, and aggregate floors; tests only.
 - `124-live-run-artifact-identity-317.md` — done (2026-12-23, LRA-01, issue #317): `eval:live` gives every invocation a unique filesystem-safe run ID and creates generated artifacts exclusively, so a same-day retry cannot erase a failed gate run; `--output`/`--output-dir` and the archive-an-acknowledged-failure procedure are documented, and `release:check` stays strict.

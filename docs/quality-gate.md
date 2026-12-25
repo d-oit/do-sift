@@ -191,16 +191,22 @@ Before activating any live model provider (`DO_SIFT_MODEL_PROVIDER=openai-compat
   `citation-validation`, `citation-failure-degradation`, `cache-key-contents`,
   `budget-reservation`, `ssrf-refusal`, and `kernel-grant-gate`. `required: false`
   covers the diagnostic probes (`ambiguous-ranking`, `tokenless-question`) and
-  the held-out paraphrase variants.
+  the held-out paraphrase variants. The diagnostic probes are primary queries,
+  so a hit or rank loss on them still fails individually.
 
   - A required query that loses its hit fails the gate even if another query
     recovers and aggregate means stay equal.
   - A required query that keeps its hit but loses recall@k or reciprocal rank
     (a lesser rank change, for example rank 1 → 2) is classified `regressed` and
     also fails. Intentional changes require a reviewed baseline update.
-  - Non-required query losses/rank changes are reported in the evidence and
-    still count against aggregate floors, but do not trigger the per-query
-    required failure.
+  - Any primary query (`paraphraseOf` absent), required or not, that loses its
+    hit or drops recall@k or reciprocal rank fails the gate even when aggregate
+    and primary means stay at or above their floors. Intentional changes
+    require a reviewed baseline update.
+  - Non-required paraphrase losses and rank changes are reported in the
+    evidence and still count against aggregate floors, but do not trigger a
+    per-query primary or required failure. Every primary per-query failure is
+    listed in `primaryFailures` beside `requiredFailures` in the evidence.
   - Missing pairs, duplicate IDs, empty data, legacy baselines, and
     schema/revision/content-digest or evaluator-digest mismatches fail closed with
     a migration reason; they cannot silently pass.
@@ -214,7 +220,8 @@ Before activating any live model provider (`DO_SIFT_MODEL_PROVIDER=openai-compat
   all-query averages used by the all-query floors; `primaryMetrics` compares
   primary queries against `primaryFloor` (the baseline primary averages) with
   the same epsilon tolerance. A paraphrase gain cannot raise the primary
-  means, so it cannot hide a primary recall, rank, or hit-rate loss.
+  means, so it cannot hide a primary recall, rank, or hit-rate loss. Each
+  primary query loss also fails individually.
 
   ### Baseline identity and reviewed migration
 
@@ -239,7 +246,7 @@ Before activating any live model provider (`DO_SIFT_MODEL_PROVIDER=openai-compat
   accepts candidate output automatically. `npm run eval:offline` also prints a
   machine-readable `retrieval-evidence: <json>` line (dataset/baseline identity,
   per-path metrics, primary metrics and floors, transitions, required
-  failures, and grouped reports) for existing quality tooling.
+  failures, primary failures, and grouped reports) for existing quality tooling.
 
   ### Optional paired-revision evaluation pilot
 

@@ -27,13 +27,17 @@ description: Run and interpret do-sift's fixed evaluation datasets for retrieval
   without regressing critical metrics; otherwise revert.
 - Required queries (`required: true` in the dataset) must keep their hit and
   must not drop recall@k or reciprocal rank; a required loss fails even when
-  another query recovers the aggregate mean. Non-required losses are reported
-  separately and still count against aggregate floors.
+  another query recovers the aggregate mean. Any primary query (not a
+  paraphrase) that loses a hit or rank also fails individually, even when it is
+  not required and every aggregate or primary mean holds. Non-required
+  paraphrase losses are reported separately and still count against aggregate
+  floors.
 - Paraphrase variants use `paraphraseOf` to group under their source query and
   are reported separately (`grouped.primary` vs `grouped.paraphrases`) so they
   cannot inflate the primary sample count. Primary-only aggregate floors
   compare recall@k, MRR, and hit rate over primary queries against the baseline
-  primary means, so a paraphrase gain cannot mask a primary loss.
+  primary means, so a paraphrase gain cannot mask a primary loss. Each primary
+  query loss also fails individually and appears in `primaryFailures`.
 - Hits map to corpus IDs by their unique passage ID, so duplicate corpus text
   entries cannot collide. Every per-query measurement and `retrieval-evidence`
   record keeps `unmappedHits` beside `rankedEvidenceIds`; unmapped hits keep
