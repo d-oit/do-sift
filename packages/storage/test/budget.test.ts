@@ -37,6 +37,7 @@ const OWNER_IDS = [
   "stale-owner",
   "auto-expire-owner",
   "auto-settle-owner",
+  "slow-race-owner",
   "auto-report-owner",
 ] as const;
 
@@ -221,7 +222,7 @@ describe("settle", () => {
     ).resolves.toBeDefined();
   });
 
-  it("refuses unknown, cross-owner, and non-open reservations", async () => {
+  it("refuses unknown, cross-owner, and already-settled reservations", async () => {
     const { id } = await budgets.reserve({
       ownerId: "guard-owner",
       request: REQUEST,
@@ -262,7 +263,7 @@ describe("settle", () => {
     ).rejects.toMatchObject({ kind: "reservation-not-open" }); // no double settle
   });
 
-  it("automatically expires overdue open reservation on settle and rejects", async () => {
+  it("settles an overdue open reservation with actual usage instead of refusing", async () => {
     const svc = new BudgetService(client, CAPS);
     const { id } = await svc.reserve({
       ownerId: "auto-settle-owner",
@@ -270,15 +271,70 @@ describe("settle", () => {
       estimatedInputTokens: 1,
       nowMs: T0 + 500,
     });
+    const late = await svc.settle({
+      ownerId: "auto-settle-owner",
+      reservationId: id,
+      actual: { inputTokens: 10, outputTokens: 5, searchCalls: 1, fetches: 2 },
+      nowMs: T0 + 700,
+    });
+    expect(late.overrun).toBe(false);
+    expect(await stateOf(id)).toBe("settled");
+    expect(await stateOf(late.settlementId)).toBe("settled");
+    const settlement = await client.execute({
+      sql: "SELECT input_tokens, output_tokens, search_calls, fetches FROM usage_ledger WHERE id = ?",
+      args: [late.settlementId],
+    });
+    expect(Number(settlement.rows[0]?.input_tokens)).toBe(10);
+    expect(Number(settlement.rows[0]?.output_tokens)).toBe(5);
+    expect(Number(settlement.rows[0]?.search_calls)).toBe(1);
+    expect(Number(settlement.rows[0]?.fetches)).toBe(2);
+    expect(await svc.heldForDay("auto-settle-owner", T0 + 700)).toMatchObject({
+      inputTokens: 10,
+      outputTokens: 5,
+      searchCalls: 1,
+      fetches: 2,
+    });
+    // Late settlement does not weaken double-settle protection.
     await expect(
       svc.settle({
         ownerId: "auto-settle-owner",
         reservationId: id,
         actual: { inputTokens: 10, outputTokens: 5 },
-        nowMs: T0 + 700,
+        nowMs: T0 + 800,
       }),
     ).rejects.toMatchObject({ kind: "reservation-not-open" });
-    expect(await stateOf(id)).toBe("expired");
+  });
+
+  it("settles a slow reservation whose cap hold was released by a competing reserve", async () => {
+    const svc = new BudgetService(client, { ...CAPS, maxInputTokens: 5_000 });
+    const slow = await svc.reserve({
+      ownerId: "slow-race-owner",
+      request: { ...REQUEST, deadlineMs: 100 },
+      estimatedInputTokens: 1,
+      nowMs: T0,
+    });
+    // The deadline passes, so a competing reservation fits under the cap.
+    const next = await svc.reserve({
+      ownerId: "slow-race-owner",
+      request: REQUEST,
+      estimatedInputTokens: 1,
+      nowMs: T0 + 150,
+    });
+    expect(await stateOf(slow.id)).toBe("expired");
+    expect(next.id).toBeDefined();
+    // The slow call still finishes and must record its actual usage.
+    const late = await svc.settle({
+      ownerId: "slow-race-owner",
+      reservationId: slow.id,
+      actual: { inputTokens: 500, outputTokens: 50 },
+      nowMs: T0 + 200,
+    });
+    expect(late.overrun).toBe(false);
+    expect(await stateOf(slow.id)).toBe("settled");
+    expect(await svc.heldForDay("slow-race-owner", T0 + 200)).toMatchObject({
+      inputTokens: 4_500, // 4,000 open hold for the competing reserve + 500 actual
+      outputTokens: 750,
+    });
   });
 });
 
@@ -312,7 +368,7 @@ describe("expireDue", () => {
     ).resolves.toBeDefined();
   });
 
-  it("expires overdue holds and releases the cap budget", async () => {
+  it("expires overdue holds, releases the cap budget, and still lets the expired reservation settle", async () => {
     const svc = new BudgetService(client, { ...CAPS, maxInputTokens: 4_000 });
     const { id } = await svc.reserve({
       ownerId: "expire-owner",
@@ -323,23 +379,25 @@ describe("expireDue", () => {
     expect(await svc.expireDue("expire-owner", T0 + 5)).toBe(0); // not yet due
     expect(await svc.expireDue("expire-owner", T0 + 11)).toBe(1);
     expect(await stateOf(id)).toBe("expired");
-    await expect(
-      svc.settle({
-        ownerId: "expire-owner",
-        reservationId: id,
-        actual: { inputTokens: 0, outputTokens: 0 },
-        nowMs: T0 + 12,
-      }),
-    ).rejects.toMatchObject({ kind: "reservation-not-open" });
     // the expired hold no longer blocks a new reservation
     await expect(
       svc.reserve({
         ownerId: "expire-owner",
         request: REQUEST,
         estimatedInputTokens: 1,
-        nowMs: T0 + 13,
+        nowMs: T0 + 12,
       }),
     ).resolves.toBeDefined();
+    // a late settlement of an already-expired reservation records zeros
+    const late = await svc.settle({
+      ownerId: "expire-owner",
+      reservationId: id,
+      actual: { inputTokens: 0, outputTokens: 0 },
+      nowMs: T0 + 13,
+    });
+    expect(late.overrun).toBe(false);
+    expect(await stateOf(id)).toBe("settled");
+    expect(await stateOf(late.settlementId)).toBe("settled");
   });
 
   it("automatically releases cap budget when deadline passes without explicit expireDue call", async () => {

@@ -7,8 +7,9 @@
  * Ledger semantics: an open reservation holds its reserved maxima against
  * the owner's daily caps; the matching settlement (written atomically with
  * the reservation's flip to 'settled') holds the actual usage instead — so
- * caps never double-count. Expired reservations hold nothing. Overruns are
- * reported via the contracts' reconcile(), never hidden.
+ * caps never double-count. Expired reservations hold nothing, but they remain
+ * settleable so a slow external call still records its actual usage. Overruns
+ * are reported via the contracts' reconcile(), never hidden.
  *
  * All statements run inside a write transaction so check-then-insert is
  * atomic under libSQL's single-writer model.
@@ -81,12 +82,20 @@ async function expireDueTx(
   ownerId: string,
   tenantId: string,
   nowMs: number,
+  exceptReservationId?: string,
 ): Promise<number> {
   const res = await tx.execute({
     sql: `UPDATE usage_ledger SET state = 'expired'
           WHERE tenant_id = ? AND owner_id = ? AND kind = 'reservation' AND state = 'open'
-            AND expires_at IS NOT NULL AND expires_at < ?`,
-    args: [tenantId, ownerId, new Date(nowMs).toISOString()],
+            AND expires_at IS NOT NULL AND expires_at < ?
+            AND (? IS NULL OR id <> ?)`,
+    args: [
+      tenantId,
+      ownerId,
+      new Date(nowMs).toISOString(),
+      exceptReservationId ?? null,
+      exceptReservationId ?? null,
+    ],
   });
   return res.rowsAffected;
 }
@@ -232,16 +241,19 @@ export class BudgetService {
   }
 
   /**
-   * Settle an open reservation with actual usage: writes the settlement row
-   * and flips the reservation to 'settled' in one transaction. Actual usage
-   * above the reservation is recorded honestly and reported as an overrun —
-   * it never blocks the write.
+   * Settle a reservation with actual usage: writes the settlement row and
+   * flips the reservation to 'settled' in one transaction. A reservation
+   * whose deadline passed — still 'open', or already 'expired' — can still
+   * settle, so a slow call never fails with reservation-not-open or loses its
+   * actual usage. Actual usage above the reservation is recorded honestly and
+   * reported as an overrun — it never blocks the write. An already-settled
+   * reservation is refused (no double settle).
    */
   async settle(input: SettleInput): Promise<SettleResult> {
-    await this.expireDue(input.ownerId, input.nowMs);
-
     const tx = await this.client.transaction("write");
     try {
+      // Expire other overdue holds, but never the reservation being settled.
+      await expireDueTx(tx, input.ownerId, this.tenantId, input.nowMs, input.reservationId);
       const res = await tx.execute({
         sql: "SELECT id, day, state, input_tokens, output_tokens, search_calls, fetches, expires_at FROM usage_ledger WHERE id = ? AND owner_id = ? AND tenant_id = ? AND kind = 'reservation'",
         args: [input.reservationId, input.ownerId, this.tenantId],
@@ -254,7 +266,7 @@ export class BudgetService {
         );
       }
       const reservation = reservationRow(row);
-      if (reservation.state !== "open") {
+      if (reservation.state !== "open" && reservation.state !== "expired") {
         throw new BudgetServiceError(
           "reservation-not-open",
           `reservation ${input.reservationId} is ${reservation.state}, not open`,

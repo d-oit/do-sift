@@ -156,7 +156,7 @@ describe("budget bypass attempts (CORE-10)", () => {
     expect(expiredRow.rows[0]?.state).toBe("expired");
   });
 
-  it("expired reservations cannot be settled to free retroactive budget", async () => {
+  it("late settlement of an expired reservation records actual usage and holds it against the cap", async () => {
     const budgets = new BudgetService(client, {
       maxInputTokens: 4_000,
       maxOutputTokens: 10_000,
@@ -170,12 +170,33 @@ describe("budget bypass attempts (CORE-10)", () => {
       nowMs: T0,
     });
     await budgets.expireDue("owner-a", T0 + 11);
+    const late = await budgets.settle({
+      ownerId: "owner-a",
+      reservationId: id,
+      actual: { inputTokens: 4_000, outputTokens: 700 },
+      nowMs: T0 + 12,
+    });
+    expect(late.overrun).toBe(false);
+    expect(await budgets.heldForDay("owner-a", T0 + 12)).toMatchObject({
+      inputTokens: 4_000,
+      outputTokens: 700,
+    });
+    // Actual usage holds the cap; a new full reservation is refused.
+    await expect(
+      budgets.reserve({
+        ownerId: "owner-a",
+        request: REQUEST,
+        estimatedInputTokens: 1,
+        nowMs: T0 + 13,
+      }),
+    ).rejects.toMatchObject({ kind: "cap-exceeded" });
+    // Expiry never turns into a double-settlement path.
     await expect(
       budgets.settle({
         ownerId: "owner-a",
         reservationId: id,
-        actual: { inputTokens: 4_000, outputTokens: 700 },
-        nowMs: T0 + 12,
+        actual: { inputTokens: 1, outputTokens: 1 },
+        nowMs: T0 + 14,
       }),
     ).rejects.toBeInstanceOf(BudgetServiceError);
   });

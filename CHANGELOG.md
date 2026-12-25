@@ -18,6 +18,13 @@ with an explicit 0.x compatibility policy (minor = breaking, patch = safe).
 
 ### Fixed
 
+- Budget reservation expiry and settlement race (plan 132, BUD-05): a slow
+  answer or research run that finishes after its reservation deadline now
+  settles its actual token, search, and fetch usage instead of failing with
+  `reservation-not-open`. Expired reservations stay settleable, late actual
+  usage still holds against the daily cap, and a second settlement is still
+  refused.
+
 - Paraphrase-only retrieval aggregate floors (plan 129): `npm run eval:offline`
   now checks recall@k, MRR, and hit rate over paraphrase variants separately
   from primary queries, so a primary gain cannot hide a paraphrase loss.
