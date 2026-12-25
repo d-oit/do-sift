@@ -356,8 +356,19 @@ function pushChangedLine(
   if (before !== after) lines.push(`  ${label}: ${String(before)} -> ${String(after)}`);
 }
 
-function pushMetricChange(lines: string[], label: string, before: number, after: number): void {
+function pushMetricChange(
+  lines: string[],
+  label: string,
+  before: number | null,
+  after: number | null,
+): void {
   if (before === after) return;
+  if (before === null || after === null) {
+    const beforeText = before === null ? "(none)" : String(before);
+    const afterText = after === null ? "(none)" : String(after);
+    lines.push(`  ${label}: ${beforeText} -> ${afterText}`);
+    return;
+  }
   const delta = Math.round((after - before) * 1_000_000) / 1_000_000;
   const signed = delta > 0 ? `+${String(delta)}` : String(delta);
   lines.push(`  ${label}: ${String(before)} -> ${String(after)} (${signed})`);
@@ -399,23 +410,74 @@ function metadataDiffLines(existing: RetrievalBaseline, candidate: RetrievalBase
   return lines;
 }
 
-function metricDiffLines(existing: RetrievalBaseline, candidate: RetrievalBaseline): string[] {
-  const lines: string[] = [];
-  const bm25Before = existing.metrics.bm25;
-  const bm25After = candidate.metrics.bm25;
-  pushMetricChange(lines, "bm25.meanRecallAtK", bm25Before.meanRecallAtK, bm25After.meanRecallAtK);
-  pushMetricChange(lines, "bm25.meanMRR", bm25Before.meanMRR, bm25After.meanMRR);
-  pushMetricChange(lines, "bm25.meanHitRate", bm25Before.meanHitRate, bm25After.meanHitRate);
-  const hybridBefore = existing.metrics.hybrid;
-  const hybridAfter = candidate.metrics.hybrid;
+function isPrimaryQuery(entry: QueryMeasurement): boolean {
+  return entry.paraphraseOf === undefined;
+}
+
+function groupMetrics(
+  queries: readonly QueryMeasurement[],
+  group: "primary" | "paraphrase",
+): RetrievalMetrics | null {
+  const selected = queries.filter((entry) =>
+    group === "primary" ? isPrimaryQuery(entry) : !isPrimaryQuery(entry),
+  );
+  return selected.length === 0 ? null : aggregateMetrics(selected);
+}
+
+function pushGroupMetricChanges(
+  lines: string[],
+  prefix: string,
+  before: RetrievalMetrics | null,
+  after: RetrievalMetrics | null,
+): void {
   pushMetricChange(
     lines,
-    "hybrid.meanRecallAtK",
-    hybridBefore.meanRecallAtK,
-    hybridAfter.meanRecallAtK,
+    `${prefix}.meanRecallAtK`,
+    before === null ? null : before.meanRecallAtK,
+    after === null ? null : after.meanRecallAtK,
   );
-  pushMetricChange(lines, "hybrid.meanMRR", hybridBefore.meanMRR, hybridAfter.meanMRR);
-  pushMetricChange(lines, "hybrid.meanHitRate", hybridBefore.meanHitRate, hybridAfter.meanHitRate);
+  pushMetricChange(
+    lines,
+    `${prefix}.meanMRR`,
+    before === null ? null : before.meanMRR,
+    after === null ? null : after.meanMRR,
+  );
+  pushMetricChange(
+    lines,
+    `${prefix}.meanHitRate`,
+    before === null ? null : before.meanHitRate,
+    after === null ? null : after.meanHitRate,
+  );
+}
+
+function metricDiffLines(existing: RetrievalBaseline, candidate: RetrievalBaseline): string[] {
+  const lines: string[] = [];
+  for (const path of ["bm25", "hybrid"] as const) {
+    const beforeAll = existing.metrics[path];
+    const afterAll = candidate.metrics[path];
+    pushMetricChange(
+      lines,
+      `${path}.meanRecallAtK`,
+      beforeAll.meanRecallAtK,
+      afterAll.meanRecallAtK,
+    );
+    pushMetricChange(lines, `${path}.meanMRR`, beforeAll.meanMRR, afterAll.meanMRR);
+    pushMetricChange(lines, `${path}.meanHitRate`, beforeAll.meanHitRate, afterAll.meanHitRate);
+    const beforeQueries = existing.queries[path];
+    const afterQueries = candidate.queries[path];
+    pushGroupMetricChanges(
+      lines,
+      `${path}.primary`,
+      groupMetrics(beforeQueries, "primary"),
+      groupMetrics(afterQueries, "primary"),
+    );
+    pushGroupMetricChanges(
+      lines,
+      `${path}.paraphrase`,
+      groupMetrics(beforeQueries, "paraphrase"),
+      groupMetrics(afterQueries, "paraphrase"),
+    );
+  }
   return lines;
 }
 

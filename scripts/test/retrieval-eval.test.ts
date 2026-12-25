@@ -1164,6 +1164,9 @@ describe("retrieval baseline candidate review diff", () => {
         "  bm25.meanRecallAtK: 1 -> 0.5 (-0.5)",
         "  bm25.meanMRR: 1 -> 0.5 (-0.5)",
         "  bm25.meanHitRate: 1 -> 0.6666666666666666 (-0.333333)",
+        "  bm25.primary.meanRecallAtK: 1 -> 0.5 (-0.5)",
+        "  bm25.primary.meanMRR: 1 -> 0.5 (-0.5)",
+        "  bm25.primary.meanHitRate: 1 -> 0.6666666666666666 (-0.333333)",
         "queries:",
         "  bm25/q-a:",
         "    hit: true -> false",
@@ -1197,7 +1200,10 @@ describe("retrieval baseline candidate review diff", () => {
         "retrieval baseline candidate diff:",
         "identity: unchanged",
         "metadata: unchanged",
-        "metrics: unchanged",
+        "metrics:",
+        "  bm25.paraphrase.meanRecallAtK: (none) -> 1",
+        "  bm25.paraphrase.meanMRR: (none) -> 1",
+        "  bm25.paraphrase.meanHitRate: (none) -> 1",
         "queries:",
         "  bm25/q-a:",
         "    k: 2 -> 4",
@@ -1219,6 +1225,137 @@ describe("retrieval baseline candidate review diff", () => {
         "metadata: unchanged",
         "metrics: unchanged",
         "queries: unchanged",
+      ].join("\n"),
+    );
+  });
+
+  it("reports primary and paraphrase group metric changes when all-query metrics stay the same", () => {
+    const dataset = makeDataset({
+      queries: [
+        makeQuery({
+          id: "q-a",
+          name: "query A",
+          question: "what is alpha?",
+          relevant: ["p1"],
+          required: true,
+        }),
+        makeQuery({
+          id: "q-b",
+          name: "query B",
+          question: "what is beta?",
+          relevant: ["p2"],
+          required: true,
+        }),
+        makeQuery({
+          id: "q-pa",
+          name: "paraphrase of A",
+          question: "describe alpha",
+          relevant: ["p1"],
+          paraphraseOf: "q-a",
+        }),
+        makeQuery({
+          id: "q-pb",
+          name: "paraphrase of B",
+          question: "describe beta",
+          relevant: ["p2"],
+          paraphraseOf: "q-b",
+        }),
+      ],
+    });
+    const miss: Partial<QueryMeasurement> = {
+      hit: false,
+      recallAtK: 0,
+      reciprocalRank: 0,
+      rankedEvidenceIds: [],
+    };
+    const existing = buildBaselineWith(
+      dataset,
+      [
+        measure("q-a"),
+        measure("q-b"),
+        measure("q-pa", { ...miss, paraphraseOf: "q-a" }),
+        measure("q-pb", { ...miss, paraphraseOf: "q-b" }),
+      ],
+      [
+        measure("q-a"),
+        measure("q-b"),
+        measure("q-pa", { paraphraseOf: "q-a" }),
+        measure("q-pb", { paraphraseOf: "q-b" }),
+      ],
+    );
+    const candidate = buildBaselineWith(
+      dataset,
+      [
+        measure("q-a", miss),
+        measure("q-b"),
+        measure("q-pa", { paraphraseOf: "q-a" }),
+        measure("q-pb", { ...miss, paraphraseOf: "q-b" }),
+      ],
+      [
+        measure("q-a"),
+        measure("q-b"),
+        measure("q-pa", { paraphraseOf: "q-a" }),
+        measure("q-pb", { paraphraseOf: "q-b" }),
+      ],
+    );
+    const diff = formatBaselineCandidateDiff(existing, candidate);
+    expect(diff).toContain(
+      [
+        "metrics:",
+        "  bm25.primary.meanRecallAtK: 1 -> 0.5 (-0.5)",
+        "  bm25.primary.meanMRR: 1 -> 0.5 (-0.5)",
+        "  bm25.primary.meanHitRate: 1 -> 0.5 (-0.5)",
+        "  bm25.paraphrase.meanRecallAtK: 0 -> 0.5 (+0.5)",
+        "  bm25.paraphrase.meanMRR: 0 -> 0.5 (+0.5)",
+        "  bm25.paraphrase.meanHitRate: 0 -> 0.5 (+0.5)",
+        "queries:",
+      ].join("\n"),
+    );
+    expect(diff).not.toContain("  bm25.meanRecallAtK");
+    expect(diff).not.toContain("  bm25.meanMRR");
+    expect(diff).not.toContain("  bm25.meanHitRate");
+  });
+
+  it("shows (none) metric transitions when a paraphrase group appears or disappears", () => {
+    const dataset = makeDataset({
+      queries: [
+        makeQuery({
+          id: "q-a",
+          name: "query A",
+          question: "what is alpha?",
+          relevant: ["p1"],
+          required: true,
+        }),
+        makeQuery({
+          id: "q-pa",
+          name: "paraphrase of A",
+          question: "describe alpha",
+          relevant: ["p1"],
+          paraphraseOf: "q-a",
+        }),
+      ],
+    });
+    const existing = buildBaselineWith(
+      dataset,
+      [measure("q-a"), measure("q-pa")],
+      [measure("q-a"), measure("q-pa", { paraphraseOf: "q-a" })],
+    );
+    const candidate = buildBaselineWith(
+      dataset,
+      [measure("q-a"), measure("q-pa", { paraphraseOf: "q-a" })],
+      [measure("q-a"), measure("q-pa")],
+    );
+    const diff = formatBaselineCandidateDiff(existing, candidate);
+    expect(diff).toContain(
+      [
+        "metrics:",
+        "  bm25.paraphrase.meanRecallAtK: (none) -> 1",
+        "  bm25.paraphrase.meanMRR: (none) -> 1",
+        "  bm25.paraphrase.meanHitRate: (none) -> 1",
+        "  hybrid.paraphrase.meanRecallAtK: 1 -> (none)",
+        "  hybrid.paraphrase.meanMRR: 1 -> (none)",
+        "  hybrid.paraphrase.meanHitRate: 1 -> (none)",
+        "queries:",
       ].join("\n"),
     );
   });
@@ -1287,6 +1424,7 @@ describe("retrieval baseline candidate review diff", () => {
       }
       expect(result.stderr).toContain("retrieval baseline candidate diff:");
       expect(result.stderr).toContain("  bm25.meanRecallAtK: 1 -> 0.5 (-0.5)");
+      expect(result.stderr).toContain("  bm25.primary.meanRecallAtK: 1 -> 0.5 (-0.5)");
       expect(result.stderr).toContain("  bm25/q-a:");
       expect(result.stderr).toContain('    rankedEvidenceIds: ["p1"] -> []');
       expect(readFileSync(baselinePath, "utf8")).toBe(existingText);

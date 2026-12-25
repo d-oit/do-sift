@@ -253,9 +253,12 @@ Before activating any live model provider (`DO_SIFT_MODEL_PROVIDER=openai-compat
   The command prints candidate JSON to stdout and a readable review diff
   against the current baseline to stderr; `--silent` keeps npm's script banner
   out of the candidate file. The diff reports `identity`, `metadata`,
-  `metrics`, and `queries` changes as `old -> new` (aggregate metrics include a
-  delta), lists added, removed, and changed query records, and prints
-  `unchanged` for sections with no changes. A missing, unreadable, legacy, or
+  `metrics`, and `queries` changes as `old -> new`. Metric deltas cover each
+  path's all-query means plus primary-only and paraphrase-only group means, so
+  a loss in one group stays visible even when the all-query averages hold; a
+  group present on only one side prints `(none)` for the missing side. The
+  query section lists added, removed, and changed records, and each section
+  without changes prints `unchanged`. A missing, unreadable, legacy, or
   invalid existing baseline still emits the candidate and explains why no diff
   is available. The command never writes the baseline. Review the diff and
   per-query records, then commit the replacement
