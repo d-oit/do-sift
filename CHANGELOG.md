@@ -67,6 +67,8 @@ with an explicit 0.x compatibility policy (minor = breaking, patch = safe).
 
 ### Added
 
+- Baseline group metrics in the candidate diff (plan 131): `npm run eval:retrieval-baseline` now reports primary-only and paraphrase-only recall@k, MRR, and hit-rate changes beside the all-query metric deltas. A loss in one group stays visible even when the all-query average holds, and a group missing from one baseline prints `(none)`. The baseline format, dataset, and gate stay unchanged.
+
 - Baseline candidate review diff (plan 130): `npm run eval:retrieval-baseline` now prints a readable diff against the current baseline on stderr while candidate JSON stays on stdout. Reviewers see identity and metadata changes, aggregate metric deltas, and added, removed, or changed per-query records; the command still never writes the baseline, and missing or legacy baselines still emit the candidate without a diff.
 
 - Plugin process isolation gate, R-04 (plan 125, issue #172; ADR 0017): the

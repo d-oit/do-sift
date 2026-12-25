@@ -56,9 +56,11 @@ description: Run and interpret do-sift's fixed evaluation datasets for retrieval
   auto-write it. Generate a candidate from a trusted reference revision with
   `npm --silent run eval:retrieval-baseline > /tmp/candidate.json`. The command
   prints a review diff against the current baseline to stderr: identity,
-  metadata, aggregate metric deltas, and added, removed, or changed per-query
-  records, with `unchanged` for sections that match. `--silent` keeps npm's
-  script banner out of the candidate JSON. Review the diff and per-query
+  metadata, metric deltas for all-query, primary-only, and paraphrase-only
+  means, and added, removed, or changed per-query records, with `unchanged`
+  for sections that match. A group present on only one side prints `(none)`.
+  `--silent` keeps npm's script banner out of the candidate JSON. Review the
+  diff and per-query
   records, then commit the replacement as its own reviewed change. Legacy v2
   baselines and baseline v3 records without
   `unmappedHits` fail closed until migrated; the prior version stays in git

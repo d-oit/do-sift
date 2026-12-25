@@ -38,6 +38,7 @@ historical evidence.
 
 **Recent closeouts (2026-12)**
 
+- `131-baseline-group-metric-diff.md` — BGM-01 done (2026-12-25): the `eval:retrieval-baseline` review diff now reports primary-only and paraphrase-only group metric changes beside the all-query deltas, with `(none)` transitions when a group appears or disappears; the baseline format and gate stay unchanged.
 - `130-baseline-candidate-diff.md` — BCD-01 done (2026-12-25): `eval:retrieval-baseline` prints a readable review diff against the current baseline to stderr while stdout stays candidate JSON; review tests cover unchanged sections, identity and metadata changes, aggregate metric deltas, added/removed/changed queries, and missing or legacy baselines.
 - `129-paraphrase-aggregate-floors.md` — PAF-01 done (2026-12-25): `evaluatePath` now checks recall@k, MRR, and hit rate over paraphrase variants only, so a primary gain cannot mask a paraphrase loss; `retrieval-evidence` adds `paraphraseMetrics`/`paraphraseFloor`, missing paraphrase results fail closed, and invariant plus runner tests cover masked paraphrase losses.
 - `128-primary-query-loss-gate.md` — PQL-01 done (2026-12-25): `evaluatePath` now fails when any primary query, required or not, loses a hit or drops recall@k/reciprocal rank, even when aggregate and primary floors hold; `retrieval-evidence` adds `primaryFailures`, and focused invariant plus runner tests cover non-required primary hit and rank losses.
