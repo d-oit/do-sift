@@ -38,6 +38,7 @@ historical evidence.
 
 **Recent closeouts (2026-12)**
 
+- `133-budget-reservation-settlement-race.md` — BUD-05 done (2026-12-25): `BudgetService.settle` no longer expires the reservation it settles, so slow answers and research runs record actual usage instead of failing with `reservation-not-open`; double settlement stays refused.
 - `132-baseline-candidate-apply.md` — BCA-01 done (2026-12-25): `eval:retrieval-baseline:apply` validates a saved candidate, re-measures to confirm it matches, shows the review diff, and writes the baseline atomically only with `--apply`; `eval:retrieval-baseline` stays read-only.
 - `131-baseline-group-metric-diff.md` — BGM-01 done (2026-12-25): the `eval:retrieval-baseline` review diff now reports primary-only and paraphrase-only group metric changes beside the all-query deltas, with `(none)` transitions when a group appears or disappears; the baseline format and gate stay unchanged.
 - `130-baseline-candidate-diff.md` — BCD-01 done (2026-12-25): `eval:retrieval-baseline` prints a readable review diff against the current baseline to stderr while stdout stays candidate JSON; review tests cover unchanged sections, identity and metadata changes, aggregate metric deltas, added/removed/changed queries, and missing or legacy baselines.

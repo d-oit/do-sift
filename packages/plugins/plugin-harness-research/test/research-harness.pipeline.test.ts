@@ -1,5 +1,5 @@
 /** Research pipeline, passage extraction, kernel round-trip, clock sanity, and embedding indexing (SRC-01, RET-03). */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { FakeSearchProvider } from "@do-sift/fake-providers";
 import { Kernel } from "@do-sift/kernel";
 import { searchByEmbedding, type TextEmbedder } from "@do-sift/storage";
@@ -108,6 +108,44 @@ describe("research pipeline (SRC-01)", () => {
     const settlement = rows.rows.find((r) => String(r.kind) === "settlement");
     expect(Number(settlement?.search_calls)).toBe(1);
     expect(Number(settlement?.fetches)).toBe(2);
+  });
+
+  it("settles actual fetches when a slow run finishes after the reservation deadline", async () => {
+    let now = T0;
+    const { harness, ownerId } = await makeDeps({
+      ownerId: "owner-slow-budget",
+      budget: budgets,
+      fetchPage: async (url) => {
+        now += 31_000; // slower than the 30s reservation deadline
+        if (url === "https://a.test/page") return { text: PAGE_A, contentType: "text/html" };
+        return { text: PAGE_B, contentType: "text/plain" };
+      },
+    });
+    const nowSpy = vi.spyOn(Date, "now").mockImplementation(() => now);
+    try {
+      await harness.activate({
+        events: { emit: () => {} },
+        config: { maxHits: 6, maxFetches: 2 },
+      } as unknown as Parameters<typeof createResearchHarness>[0]);
+      const summary = await harness.run({ ownerId, question: "q" });
+      expect(summary).toMatchObject({ fetches: 2, documentsStored: 2 });
+      expect((await repos.requests.get(ownerId, summary.requestId ?? ""))?.status).toBe(
+        "completed",
+      );
+      const rows = await client.execute({
+        sql: "SELECT kind, state, search_calls, fetches FROM usage_ledger WHERE owner_id = ? ORDER BY kind",
+        args: [ownerId],
+      });
+      expect(rows.rows.map((r) => `${String(r.kind)}:${String(r.state)}`)).toEqual([
+        "reservation:settled",
+        "settlement:settled",
+      ]);
+      const settlement = rows.rows.find((r) => String(r.kind) === "settlement");
+      expect(Number(settlement?.search_calls)).toBe(1);
+      expect(Number(settlement?.fetches)).toBe(2);
+    } finally {
+      nowSpy.mockRestore();
+    }
   });
 
   it("counts failed fetch attempts against maxFetches and the daily ledger", async () => {

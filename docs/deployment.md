@@ -406,7 +406,9 @@ enforced at composition rather than merely available in a plugin:
   external call and settles actual usage after it, so the cap bounds spend
   across all requests in the day. Fetch reservations hold the `maxFetches`
   ceiling; settlements record every started fetch attempt, including attempts
-  that fail. All four values must be set together as
+  that fail. A reservation that outlives its deadline stops holding cap room,
+  but a slow call that finishes later still settles its actual usage; expiry
+  never drops usage from the ledger. All four values must be set together as
   non-negative integers; partial or malformed values refuse startup. A paid
   model (`DO_SIFT_MODEL_PAID=1`) requires all four caps. When a cap is reached,
   `/api/answer` returns an evidence-only answer with

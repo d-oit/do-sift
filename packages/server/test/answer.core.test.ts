@@ -1,5 +1,5 @@
 /** Answer service core path, failure hygiene, exact-answer cache, cancellation, and usage reconciliation (ANS-03, ANS-04, issues #51/#52). */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { FakeModelProvider } from "@do-sift/fake-providers";
 import { BudgetService, type Repositories } from "@do-sift/storage";
 import { createAnswerService, AnswerCancelledError } from "../src/index.js";
@@ -652,5 +652,47 @@ describe("usage reconciliation (ANS-04)", () => {
       question: QUESTION,
     });
     expect(outcome.reconciliation?.overrun).toBe(false);
+  });
+
+  it("settles actual usage when a slow model finishes after the reservation deadline", async () => {
+    await seedEvidence();
+    const model = new FakeModelProvider({
+      modelId: "slow-model",
+      usage: { inputTokens: 900, outputTokens: 120 },
+    });
+    const complete = model.complete.bind(model);
+    let now = Date.parse("2026-09-11T12:00:00.000Z");
+    const nowSpy = vi.spyOn(Date, "now").mockImplementation(() => now);
+    try {
+      model.complete = async (request, signal) => {
+        now += 31_000; // slower than the 30s reservation deadline
+        return complete(request, signal);
+      };
+      const outcome = await createAnswerService(makeDeps(model)).answer({
+        ownerId: "owner-a",
+        question: QUESTION,
+      });
+      expect(outcome).toMatchObject({
+        cached: false,
+        degraded: false,
+        evidenceOnly: false,
+        reconciliation: { overrun: false },
+      });
+      expect((await repos.requests.get("owner-a", outcome.requestId ?? ""))?.status).toBe(
+        "completed",
+      );
+      const ledger = await client.execute(
+        "SELECT kind, state, input_tokens, output_tokens FROM usage_ledger WHERE owner_id = 'owner-a' ORDER BY kind",
+      );
+      expect(ledger.rows.map((r) => `${String(r.kind)}:${String(r.state)}`)).toEqual([
+        "reservation:settled",
+        "settlement:settled",
+      ]);
+      const settlement = ledger.rows.find((r) => String(r.kind) === "settlement");
+      expect(Number(settlement?.input_tokens)).toBe(900);
+      expect(Number(settlement?.output_tokens)).toBe(120);
+    } finally {
+      nowSpy.mockRestore();
+    }
   });
 });
