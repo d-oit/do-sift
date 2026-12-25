@@ -30,14 +30,19 @@ description: Run and interpret do-sift's fixed evaluation datasets for retrieval
   another query recovers the aggregate mean. Any primary query (not a
   paraphrase) that loses a hit or rank also fails individually, even when it is
   not required and every aggregate or primary mean holds. Non-required
-  paraphrase losses are reported separately and still count against aggregate
-  floors.
+  paraphrase losses are reported separately and still count against the
+  all-query and paraphrase-only aggregate floors.
 - Paraphrase variants use `paraphraseOf` to group under their source query and
   are reported separately (`grouped.primary` vs `grouped.paraphrases`) so they
   cannot inflate the primary sample count. Primary-only aggregate floors
   compare recall@k, MRR, and hit rate over primary queries against the baseline
   primary means, so a paraphrase gain cannot mask a primary loss. Each primary
   query loss also fails individually and appears in `primaryFailures`.
+  Paraphrase-only aggregate floors compare recall@k, MRR, and hit rate over
+  paraphrase variants against the baseline paraphrase means, so a primary gain
+  cannot mask a paraphrase loss. Missing actual paraphrase results fail closed
+  when the baseline has variants; both paraphrase fields are null when the
+  baseline has none.
 - Hits map to corpus IDs by their unique passage ID, so duplicate corpus text
   entries cannot collide. Every per-query measurement and `retrieval-evidence`
   record keeps `unmappedHits` beside `rankedEvidenceIds`; unmapped hits keep

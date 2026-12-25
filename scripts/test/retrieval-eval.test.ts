@@ -401,6 +401,9 @@ describe("per-query retrieval gate", () => {
     expect(evaluation.losses.map((t) => t.queryId)).toEqual(["q-a", "q-paraphrase"]);
     expect(evaluation.checks.filter((check) => !check.ok).map((check) => check.name)).toEqual([
       "hybrid: primary meanMRR ≥ baseline",
+      "hybrid: paraphrase meanRecallAtK ≥ baseline",
+      "hybrid: paraphrase meanMRR ≥ baseline",
+      "hybrid: paraphrase meanHitRate ≥ baseline",
       "hybrid: required query q-a keeps hit and rank",
       "hybrid: primary query q-a keeps hit and rank",
     ]);
@@ -924,6 +927,134 @@ describe("retrieval evaluation runner and repository fixture", () => {
       for (const path of ["bm25", "hybrid"] as const) {
         expect(rankLoss.evidence?.paths[path].primaryFailures).toEqual(["q-a"]);
         expect(rankLoss.evidence?.paths[path].requiredFailures).toEqual([]);
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("fails paraphrase aggregate floors in the runner when primary gains mask a paraphrase loss", async () => {
+    const root = mkdtempSync(join(tmpdir(), "do-sift-retrieval-"));
+    try {
+      mkdirSync(join(root, "evals", "datasets"), { recursive: true });
+      mkdirSync(join(root, "evals", "baselines"), { recursive: true });
+      const dataset = makeDataset({
+        queries: [
+          makeQuery({
+            id: "q-a",
+            name: "query A",
+            question: "what is alpha?",
+            relevant: ["p1"],
+            required: false,
+          }),
+          makeQuery({
+            id: "q-b",
+            name: "query B",
+            question: "what is beta?",
+            relevant: ["p2"],
+            required: false,
+          }),
+          makeQuery({
+            id: "q-c",
+            name: "query C",
+            question: "what is gamma?",
+            relevant: ["p3"],
+            required: false,
+          }),
+          makeQuery({
+            id: "q-d",
+            name: "query D",
+            question: "what is delta?",
+            relevant: ["p1"],
+            required: false,
+          }),
+          makeQuery({
+            id: "q-a-1",
+            name: "paraphrase of A",
+            question: "describe alpha",
+            relevant: ["p1"],
+            required: false,
+            paraphraseOf: "q-a",
+          }),
+          makeQuery({
+            id: "q-b-1",
+            name: "paraphrase of B",
+            question: "describe beta",
+            relevant: ["p2"],
+            required: false,
+            paraphraseOf: "q-b",
+          }),
+        ],
+      });
+      const miss: Partial<QueryMeasurement> = {
+        hit: false,
+        recallAtK: 0,
+        reciprocalRank: 0,
+        rankedEvidenceIds: [],
+      };
+      const baselineQueries = [
+        measure("q-a", { required: false, recallAtK: 0.5, reciprocalRank: 0.5 }),
+        measure("q-b", { required: false, recallAtK: 0.5, reciprocalRank: 0.5 }),
+        measure("q-c", { required: false, ...miss }),
+        measure("q-d", { required: false, ...miss }),
+        measure("q-a-1", { required: false, paraphraseOf: "q-a", recallAtK: 1, reciprocalRank: 1 }),
+        measure("q-b-1", { required: false, paraphraseOf: "q-b", recallAtK: 1, reciprocalRank: 1 }),
+      ];
+      const baseline = buildCandidateBaseline({
+        dataset,
+        bm25: baselineQueries,
+        hybrid: baselineQueries,
+        evaluatorDigests: {
+          bm25: evaluatorDigest(bm25EvaluatorIdentity()),
+          hybrid: evaluatorDigest(hybridEvaluatorIdentity(EMBEDDING_MODEL_ID, RRF_K)),
+        },
+        recordedAtUtc: "2026-12-25T00:00:00Z",
+      });
+      writeFileSync(join(root, "evals", "datasets", "retrieval.json"), JSON.stringify(dataset));
+      writeFileSync(
+        join(root, "evals", "baselines", "retrieval-baseline.json"),
+        `${JSON.stringify(baseline, null, 2)}\n`,
+      );
+      const actualQueries = [
+        measure("q-a", { required: false, recallAtK: 1, reciprocalRank: 1 }),
+        measure("q-b", { required: false, recallAtK: 1, reciprocalRank: 1 }),
+        measure("q-c", { required: false, recallAtK: 1, reciprocalRank: 1 }),
+        measure("q-d", { required: false, recallAtK: 1, reciprocalRank: 1 }),
+        measure("q-a-1", { required: false, paraphraseOf: "q-a", ...miss }),
+        measure("q-b-1", { required: false, paraphraseOf: "q-b", ...miss }),
+      ];
+      const result = await runRetrievalEvaluation(root, {
+        measure: async () => ({
+          bm25: actualQueries,
+          hybrid: actualQueries,
+          evaluator: {
+            bm25: bm25EvaluatorIdentity(),
+            hybrid: hybridEvaluatorIdentity(EMBEDDING_MODEL_ID, RRF_K),
+          },
+        }),
+      });
+      expect(result.evidence?.passed).toBe(false);
+      expect(result.checks.filter((check) => !check.ok).map((check) => check.name)).toEqual([
+        "bm25: paraphrase meanRecallAtK ≥ baseline",
+        "bm25: paraphrase meanMRR ≥ baseline",
+        "bm25: paraphrase meanHitRate ≥ baseline",
+        "hybrid: paraphrase meanRecallAtK ≥ baseline",
+        "hybrid: paraphrase meanMRR ≥ baseline",
+        "hybrid: paraphrase meanHitRate ≥ baseline",
+      ]);
+      for (const path of ["bm25", "hybrid"] as const) {
+        expect(result.evidence?.paths[path].paraphraseFloor).toEqual({
+          meanRecallAtK: 1,
+          meanMRR: 1,
+          meanHitRate: 1,
+        });
+        expect(result.evidence?.paths[path].paraphraseMetrics).toEqual({
+          meanRecallAtK: 0,
+          meanMRR: 0,
+          meanHitRate: 0,
+        });
+        expect(result.evidence?.paths[path].primaryFailures).toEqual([]);
+        expect(result.evidence?.paths[path].requiredFailures).toEqual([]);
       }
     } finally {
       rmSync(root, { recursive: true, force: true });

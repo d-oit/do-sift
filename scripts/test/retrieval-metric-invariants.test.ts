@@ -658,4 +658,163 @@ describe("retrieval metric invariants", () => {
     ]);
     expect(rankEvaluation.passed).toBe(false);
   });
+
+  it("keeps paraphrase-only aggregate floors independent of primary gains", () => {
+    const miss: Partial<QueryMeasurement> = {
+      hit: false,
+      recallAtK: 0,
+      reciprocalRank: 0,
+      rankedEvidenceIds: [],
+    };
+    const baselineQueries = [
+      measurement("q-a", { recallAtK: 0.5, reciprocalRank: 0.5 }),
+      measurement("q-b", { recallAtK: 0.5, reciprocalRank: 0.5 }),
+      measurement("q-c", { ...miss }),
+      measurement("q-d", { ...miss }),
+      measurement("q-a-1", { paraphraseOf: "q-a", recallAtK: 1, reciprocalRank: 1 }),
+      measurement("q-b-1", { paraphraseOf: "q-b", recallAtK: 1, reciprocalRank: 1 }),
+    ];
+    const primaries = baselineQueries.filter((result) => result.paraphraseOf === undefined);
+    const paraphrases = baselineQueries.filter((result) => result.paraphraseOf !== undefined);
+    const primaryFloor = aggregateMetrics(primaries);
+    const paraphraseFloor = aggregateMetrics(paraphrases);
+    const allFloor = aggregateMetrics(baselineQueries);
+    expect(primaryFloor).toEqual({ meanRecallAtK: 0.25, meanMRR: 0.25, meanHitRate: 0.5 });
+    expect(paraphraseFloor).toEqual({ meanRecallAtK: 1, meanMRR: 1, meanHitRate: 1 });
+    expect(allFloor).toEqual({ meanRecallAtK: 0.5, meanMRR: 0.5, meanHitRate: 2 / 3 });
+    const base = {
+      path: "bm25" as const,
+      baselineQueries,
+      floor: allFloor,
+      requiredIds: new Set<string>(),
+    };
+    const atBaseline = evaluatePath({ ...base, actualQueries: baselineQueries });
+    expect(atBaseline.paraphraseFloor).toEqual(paraphraseFloor);
+    expect(atBaseline.paraphraseMetrics).toEqual(paraphraseFloor);
+    expect(atBaseline.checks.every((check) => check.ok)).toBe(true);
+
+    const primaryGain = [
+      measurement("q-a", { recallAtK: 1, reciprocalRank: 1 }),
+      measurement("q-b", { recallAtK: 1, reciprocalRank: 1 }),
+      measurement("q-c", { recallAtK: 1, reciprocalRank: 1 }),
+      measurement("q-d", { recallAtK: 1, reciprocalRank: 1 }),
+      measurement("q-a-1", { ...miss, paraphraseOf: "q-a" }),
+      measurement("q-b-1", { ...miss, paraphraseOf: "q-b" }),
+    ];
+    const gainMetrics = aggregateMetrics(primaryGain);
+    expect(gainMetrics.meanRecallAtK).toBeGreaterThanOrEqual(allFloor.meanRecallAtK);
+    expect(gainMetrics.meanMRR).toBeGreaterThanOrEqual(allFloor.meanMRR);
+    expect(gainMetrics.meanHitRate).toBeGreaterThanOrEqual(allFloor.meanHitRate);
+    const maskedHitLoss = evaluatePath({ ...base, actualQueries: primaryGain });
+    expect(maskedHitLoss.metrics).toEqual(gainMetrics);
+    expect(maskedHitLoss.primaryMetrics).toEqual(
+      aggregateMetrics(primaryGain.filter((result) => result.paraphraseOf === undefined)),
+    );
+    expect(maskedHitLoss.primaryMetrics?.meanRecallAtK).toBeGreaterThanOrEqual(
+      primaryFloor.meanRecallAtK,
+    );
+    expect(maskedHitLoss.paraphraseMetrics).toEqual({
+      meanRecallAtK: 0,
+      meanMRR: 0,
+      meanHitRate: 0,
+    });
+    expect(maskedHitLoss.passed).toBe(false);
+    expect(maskedHitLoss.checks.filter((check) => !check.ok).map((check) => check.name)).toEqual([
+      "bm25: paraphrase meanRecallAtK ≥ baseline",
+      "bm25: paraphrase meanMRR ≥ baseline",
+      "bm25: paraphrase meanHitRate ≥ baseline",
+    ]);
+
+    const mislabeledActual = evaluatePath({
+      ...base,
+      actualQueries: [
+        ...primaryGain.slice(0, 4),
+        measurement("q-a-1", miss),
+        measurement("q-b-1", miss),
+      ],
+    });
+    expect(mislabeledActual.paraphraseMetrics).toEqual({
+      meanRecallAtK: 0,
+      meanMRR: 0,
+      meanHitRate: 0,
+    });
+    expect(mislabeledActual.checks.filter((check) => !check.ok).map((check) => check.name)).toEqual(
+      [
+        "bm25: paraphrase meanRecallAtK ≥ baseline",
+        "bm25: paraphrase meanMRR ≥ baseline",
+        "bm25: paraphrase meanHitRate ≥ baseline",
+      ],
+    );
+
+    const paraphraseRankLoss = [
+      measurement("q-a", { recallAtK: 1, reciprocalRank: 1 }),
+      measurement("q-b", { recallAtK: 1, reciprocalRank: 1 }),
+      measurement("q-c", { recallAtK: 1, reciprocalRank: 1 }),
+      measurement("q-d", { recallAtK: 1, reciprocalRank: 1 }),
+      measurement("q-a-1", { paraphraseOf: "q-a", recallAtK: 0.5, reciprocalRank: 0.5 }),
+      measurement("q-b-1", { paraphraseOf: "q-b", recallAtK: 0.5, reciprocalRank: 0.5 }),
+    ];
+    const rankMetrics = aggregateMetrics(paraphraseRankLoss);
+    expect(rankMetrics.meanRecallAtK).toBeGreaterThanOrEqual(allFloor.meanRecallAtK);
+    expect(rankMetrics.meanMRR).toBeGreaterThanOrEqual(allFloor.meanMRR);
+    expect(rankMetrics.meanHitRate).toBeGreaterThanOrEqual(allFloor.meanHitRate);
+    const maskedRank = evaluatePath({ ...base, actualQueries: paraphraseRankLoss });
+    expect(maskedRank.passed).toBe(false);
+    expect(maskedRank.checks.filter((check) => !check.ok).map((check) => check.name)).toEqual([
+      "bm25: paraphrase meanRecallAtK ≥ baseline",
+      "bm25: paraphrase meanMRR ≥ baseline",
+    ]);
+
+    const withinNoise = evaluatePath({
+      ...base,
+      actualQueries: [
+        ...primaries,
+        measurement("q-a-1", { paraphraseOf: "q-a", recallAtK: 1 - 1e-11, reciprocalRank: 1 }),
+        measurement("q-b-1", { paraphraseOf: "q-b" }),
+      ],
+    });
+    expect(withinNoise.passed).toBe(true);
+    const beyondNoise = evaluatePath({
+      ...base,
+      actualQueries: [
+        ...primaries,
+        measurement("q-a-1", { paraphraseOf: "q-a", recallAtK: 1 - 4e-9, reciprocalRank: 1 }),
+        measurement("q-b-1", { paraphraseOf: "q-b" }),
+      ],
+    });
+    expect(beyondNoise.passed).toBe(false);
+    expect(beyondNoise.checks.filter((check) => !check.ok).map((check) => check.name)).toEqual([
+      "bm25: paraphrase meanRecallAtK ≥ baseline",
+    ]);
+
+    const paraphraseBaseline = [measurement("q-a"), measurement("q-a-1", { paraphraseOf: "q-a" })];
+    const missingActual = evaluatePath({
+      path: "hybrid",
+      baselineQueries: paraphraseBaseline,
+      actualQueries: [measurement("q-a")],
+      floor: aggregateMetrics(paraphraseBaseline),
+      requiredIds: new Set<string>(),
+    });
+    expect(missingActual.paraphraseFloor).toEqual({ meanRecallAtK: 1, meanMRR: 1, meanHitRate: 1 });
+    expect(missingActual.paraphraseMetrics).toBeNull();
+    expect(missingActual.passed).toBe(false);
+    expect(missingActual.checks.filter((check) => !check.ok).map((check) => check.name)).toEqual([
+      "hybrid: paraphrase query results present",
+      "hybrid: query q-a-1 present in baseline and actual",
+    ]);
+
+    const noParaphraseBaseline = evaluatePath({
+      path: "hybrid",
+      baselineQueries: [measurement("q-a")],
+      actualQueries: [measurement("q-a")],
+      floor: { meanRecallAtK: 1, meanMRR: 1, meanHitRate: 1 },
+      requiredIds: new Set<string>(),
+    });
+    expect(noParaphraseBaseline.paraphraseFloor).toBeNull();
+    expect(noParaphraseBaseline.paraphraseMetrics).toBeNull();
+    expect(noParaphraseBaseline.passed).toBe(true);
+    expect(noParaphraseBaseline.checks.some((check) => check.name.includes("paraphrase"))).toBe(
+      false,
+    );
+  });
 });

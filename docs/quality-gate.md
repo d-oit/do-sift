@@ -176,8 +176,9 @@ Before activating any live model provider (`DO_SIFT_MODEL_PROVIDER=openai-compat
   `npm run eval:offline` gates both retrieval paths (`bm25` and `hybrid`)
   per query against `evals/baselines/retrieval-baseline.json` (now baseline v4,
   schemaVersion 2). Aggregate floors (recall@k, MRR, hit rate) are enforced
-  for both paths over all queries, and over primary queries only, so a
-  paraphrase gain cannot mask a loss on a primary query. Per-query records
+  for both paths over all queries, over primary queries only, and over
+  paraphrase variants only, so neither a paraphrase gain nor a primary gain
+  can mask a loss on the other group. Per-query records
   retain `hit`, `recallAtK`, `reciprocalRank`, `rankedEvidenceIds`, and
   `unmappedHits`; hits map to corpus
   IDs by unique passage ID so duplicate corpus text entries cannot collide.
@@ -203,9 +204,13 @@ Before activating any live model provider (`DO_SIFT_MODEL_PROVIDER=openai-compat
     hit or drops recall@k or reciprocal rank fails the gate even when aggregate
     and primary means stay at or above their floors. Intentional changes
     require a reviewed baseline update.
-  - Non-required paraphrase losses and rank changes are reported in the
-    evidence and still count against aggregate floors, but do not trigger a
-    per-query primary or required failure. Every primary per-query failure is
+  - Paraphrase-only aggregate floors compare recall@k, MRR, and hit rate over
+    paraphrase variants against the baseline paraphrase means. A primary gain
+    cannot hide a paraphrase loss. Missing actual paraphrase results fail
+    closed when the baseline has paraphrase variants.
+  - Non-required paraphrase losses and rank changes do not trigger a per-query
+    primary or required failure; they still count against the all-query and
+    paraphrase-only aggregate floors. Every primary per-query failure is
     listed in `primaryFailures` beside `requiredFailures` in the evidence.
   - Missing pairs, duplicate IDs, empty data, legacy baselines, and
     schema/revision/content-digest or evaluator-digest mismatches fail closed with
@@ -221,7 +226,12 @@ Before activating any live model provider (`DO_SIFT_MODEL_PROVIDER=openai-compat
   primary queries against `primaryFloor` (the baseline primary averages) with
   the same epsilon tolerance. A paraphrase gain cannot raise the primary
   means, so it cannot hide a primary recall, rank, or hit-rate loss. Each
-  primary query loss also fails individually.
+  primary query loss also fails individually. `paraphraseMetrics` compares
+  paraphrase variants against `paraphraseFloor` (the baseline paraphrase
+  averages) with the same epsilon tolerance, so a primary gain cannot hide a
+  paraphrase recall, rank, or hit-rate loss. Both paraphrase fields are null
+  when the baseline has no paraphrase variants; when the baseline has variants,
+  empty actual paraphrase results fail closed.
 
   ### Baseline identity and reviewed migration
 
@@ -245,8 +255,9 @@ Before activating any live model provider (`DO_SIFT_MODEL_PROVIDER=openai-compat
   `evals/baselines/retrieval-baseline.json` as its own reviewed change. CI never
   accepts candidate output automatically. `npm run eval:offline` also prints a
   machine-readable `retrieval-evidence: <json>` line (dataset/baseline identity,
-  per-path metrics, primary metrics and floors, transitions, required
-  failures, primary failures, and grouped reports) for existing quality tooling.
+  per-path metrics, primary and paraphrase metrics and floors, transitions,
+  required failures, primary failures, and grouped reports) for existing quality
+  tooling.
 
   ### Optional paired-revision evaluation pilot
 

@@ -18,6 +18,12 @@ with an explicit 0.x compatibility policy (minor = breaking, patch = safe).
 
 ### Fixed
 
+- Paraphrase-only retrieval aggregate floors (plan 129): `npm run eval:offline`
+  now checks recall@k, MRR, and hit rate over paraphrase variants separately
+  from primary queries, so a primary gain cannot hide a paraphrase loss.
+  Evidence adds `paraphraseMetrics` and `paraphraseFloor`; the baseline format
+  and existing floors stay unchanged.
+
 - Primary per-query retrieval losses (plan 128): `npm run eval:offline` now
   fails when any primary query, required or not, loses a hit or drops
   recall@k/reciprocal rank. A non-required primary loss can no longer pass on
