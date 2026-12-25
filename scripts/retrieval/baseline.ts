@@ -574,6 +574,133 @@ export function formatBaselineCandidateDiff(
   return lines.join("\n");
 }
 
+function pushReconfirmScalarLine(
+  lines: string[],
+  label: string,
+  saved: string | number | boolean,
+  measured: string | number | boolean,
+): void {
+  if (saved !== measured) {
+    lines.push(`${label}: saved=${String(saved)} measured=${String(measured)}`);
+  }
+}
+
+function pushReconfirmMetricLine(
+  lines: string[],
+  label: string,
+  saved: number,
+  measured: number,
+): void {
+  if (Math.abs(saved - measured) > METRIC_EPSILON) {
+    lines.push(`${label}: saved=${String(saved)} measured=${String(measured)}`);
+  }
+}
+
+function pushReconfirmPathMetricLines(
+  lines: string[],
+  path: string,
+  saved: RetrievalMetrics,
+  measured: RetrievalMetrics,
+): void {
+  pushReconfirmMetricLine(
+    lines,
+    `${path}.meanRecallAtK`,
+    saved.meanRecallAtK,
+    measured.meanRecallAtK,
+  );
+  pushReconfirmMetricLine(lines, `${path}.meanMRR`, saved.meanMRR, measured.meanMRR);
+  pushReconfirmMetricLine(lines, `${path}.meanHitRate`, saved.meanHitRate, measured.meanHitRate);
+}
+
+function pushReconfirmQueryLines(
+  lines: string[],
+  path: RetrievalPath,
+  savedQueries: readonly QueryMeasurement[],
+  measuredQueries: readonly QueryMeasurement[],
+): void {
+  const savedById = new Map<string, QueryMeasurement>();
+  for (const entry of savedQueries) savedById.set(entry.queryId, entry);
+  const measuredById = new Map<string, QueryMeasurement>();
+  for (const entry of measuredQueries) measuredById.set(entry.queryId, entry);
+  const savedIds = [...savedById.keys()].sort(compareIds);
+  const measuredIds = [...measuredById.keys()].sort(compareIds);
+  if (savedIds.join(",") !== measuredIds.join(",")) {
+    lines.push(
+      `queries.${path} ids: saved=${savedIds.join(",")} measured=${measuredIds.join(",")}`,
+    );
+  }
+  for (const queryId of savedIds) {
+    const saved = savedById.get(queryId);
+    const measured = measuredById.get(queryId);
+    if (saved === undefined || measured === undefined) continue;
+    for (const field of QUERY_FIELD_DESCRIPTORS) {
+      const savedValue = field.value(saved);
+      const measuredValue = field.value(measured);
+      if (savedValue !== measuredValue) {
+        lines.push(
+          `queries.${path}/${queryId}.${field.label}: saved=${String(savedValue)} measured=${String(measuredValue)}`,
+        );
+      }
+    }
+  }
+}
+
+/**
+ * Compare a saved candidate with a fresh measurement of the same dataset.
+ * Every field except `recordedAtUtc` must match; metrics allow METRIC_EPSILON.
+ */
+export function reconfirmMismatches(
+  saved: RetrievalBaseline,
+  measured: RetrievalBaseline,
+): string[] {
+  const lines: string[] = [];
+  pushReconfirmScalarLine(lines, "schemaVersion", saved.schemaVersion, measured.schemaVersion);
+  pushReconfirmScalarLine(
+    lines,
+    "baselineVersion",
+    saved.baselineVersion,
+    measured.baselineVersion,
+  );
+  pushReconfirmScalarLine(lines, "dataset", saved.dataset, measured.dataset);
+  pushReconfirmScalarLine(
+    lines,
+    "datasetSchemaVersion",
+    saved.datasetSchemaVersion,
+    measured.datasetSchemaVersion,
+  );
+  pushReconfirmScalarLine(
+    lines,
+    "datasetRevision",
+    saved.datasetRevision,
+    measured.datasetRevision,
+  );
+  pushReconfirmScalarLine(lines, "datasetDigest", saved.datasetDigest, measured.datasetDigest);
+  pushReconfirmScalarLine(
+    lines,
+    "evaluatorDigests.bm25",
+    saved.evaluatorDigests.bm25,
+    measured.evaluatorDigests.bm25,
+  );
+  pushReconfirmScalarLine(
+    lines,
+    "evaluatorDigests.hybrid",
+    saved.evaluatorDigests.hybrid,
+    measured.evaluatorDigests.hybrid,
+  );
+  pushReconfirmScalarLine(lines, "retrieval", saved.retrieval, measured.retrieval);
+  pushReconfirmScalarLine(lines, "note", saved.note, measured.note);
+  pushReconfirmPathMetricLines(lines, "metrics.bm25", saved.metrics.bm25, measured.metrics.bm25);
+  pushReconfirmPathMetricLines(
+    lines,
+    "metrics.hybrid",
+    saved.metrics.hybrid,
+    measured.metrics.hybrid,
+  );
+  pushReconfirmQueryLines(lines, "bm25", saved.queries.bm25, measured.queries.bm25);
+  pushReconfirmQueryLines(lines, "hybrid", saved.queries.hybrid, measured.queries.hybrid);
+  return lines;
+}
+
 /** Build a candidate baseline object; never writes and never auto-accepts it. */
 export function buildCandidateBaseline(input: CandidateBaselineInput): RetrievalBaseline {
   const bm25 = sortMeasurementsById(input.bm25);

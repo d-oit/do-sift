@@ -60,8 +60,12 @@ description: Run and interpret do-sift's fixed evaluation datasets for retrieval
   means, and added, removed, or changed per-query records, with `unchanged`
   for sections that match. A group present on only one side prints `(none)`.
   `--silent` keeps npm's script banner out of the candidate JSON. Review the
-  diff and per-query
-  records, then commit the replacement as its own reviewed change. Legacy v2
+  diff and per-query records, then commit the replacement as its own reviewed
+  change. To apply a saved candidate, run
+  `npm --silent run eval:retrieval-baseline:apply -- /tmp/candidate.json`; it
+  validates the candidate, re-measures to confirm the saved content matches,
+  and shows the diff. It writes the baseline atomically only when you add
+  `--apply`, and rejects stale, invalid, or legacy candidates. Legacy v2
   baselines and baseline v3 records without
   `unmappedHits` fail closed until migrated; the prior version stays in git
   history.
