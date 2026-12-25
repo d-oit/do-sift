@@ -8,7 +8,8 @@
  * it is not required. Paraphrase variants are grouped under their source query
  * and reported separately so they cannot inflate the primary sample count.
  * Primary-only aggregate floors are checked too, so a paraphrase gain cannot
- * mask a loss on a primary query.
+ * mask a loss on a primary query. Paraphrase-only aggregate floors fail when a
+ * primary gain hides a loss on the paraphrase variants.
  */
 import { compareIds, type RetrievalDataset, type RetrievalPath } from "./dataset.js";
 
@@ -76,6 +77,8 @@ export interface PathEvaluation {
   floor: RetrievalMetrics;
   primaryMetrics: RetrievalMetrics | null;
   primaryFloor: RetrievalMetrics | null;
+  paraphraseMetrics: RetrievalMetrics | null;
+  paraphraseFloor: RetrievalMetrics | null;
   transitions: QueryTransition[];
   losses: QueryTransition[];
   improvements: QueryTransition[];
@@ -293,6 +296,15 @@ export function evaluatePath(input: {
   const actualPrimary = actualQueries.filter((result) => primaryIds.has(result.queryId));
   const primaryFloor = baselinePrimary.length === 0 ? null : aggregateMetrics(baselinePrimary);
   const primaryMetrics = actualPrimary.length === 0 ? null : aggregateMetrics(actualPrimary);
+  // The baseline likewise defines the paraphrase set, so a mislabeled actual
+  // record cannot hide a paraphrase loss from the paraphrase-only floor.
+  const baselineParaphrases = baselineQueries.filter((result) => !isPrimaryMeasurement(result));
+  const paraphraseIds = new Set(baselineParaphrases.map((result) => result.queryId));
+  const actualParaphrases = actualQueries.filter((result) => paraphraseIds.has(result.queryId));
+  const paraphraseFloor =
+    baselineParaphrases.length === 0 ? null : aggregateMetrics(baselineParaphrases);
+  const paraphraseMetrics =
+    actualParaphrases.length === 0 ? null : aggregateMetrics(actualParaphrases);
   const checks: RetrievalCheck[] = [];
   if (actualQueries.length === 0) {
     checks.push({
@@ -364,6 +376,36 @@ export function evaluatePath(input: {
       ),
     );
   }
+  if (paraphraseFloor !== null) {
+    if (paraphraseMetrics === null) {
+      checks.push({
+        name: `${path}: paraphrase query results present`,
+        ok: false,
+        detail: "no paraphrase query results were measured",
+      });
+    } else {
+      checks.push(
+        metricsFloorCheck(
+          `${path}: paraphrase meanRecallAtK ≥ baseline`,
+          paraphraseMetrics.meanRecallAtK,
+          paraphraseFloor.meanRecallAtK,
+          "",
+        ),
+        metricsFloorCheck(
+          `${path}: paraphrase meanMRR ≥ baseline`,
+          paraphraseMetrics.meanMRR,
+          paraphraseFloor.meanMRR,
+          "",
+        ),
+        metricsFloorCheck(
+          `${path}: paraphrase meanHitRate ≥ baseline`,
+          paraphraseMetrics.meanHitRate,
+          paraphraseFloor.meanHitRate,
+          "",
+        ),
+      );
+    }
+  }
   for (const pair of missingPairs) {
     checks.push({
       name: `${path}: query ${pair.queryId} present in baseline and actual`,
@@ -383,6 +425,8 @@ export function evaluatePath(input: {
     floor,
     primaryMetrics,
     primaryFloor,
+    paraphraseMetrics,
+    paraphraseFloor,
     transitions,
     losses,
     improvements,
