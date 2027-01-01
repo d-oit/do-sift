@@ -69,7 +69,7 @@ function buildScrimEnv(extra: Record<string, string | undefined> | undefined): N
 function resultText(result: unknown): string {
   if (typeof result === "string") return result;
   const serialized = JSON.stringify(result);
-  return serialized ?? String(result);
+  return serialized === undefined ? String(result) : serialized;
 }
 
 function throwOnScrimError(result: unknown, action: string): void {
@@ -126,21 +126,23 @@ class ServeProcess {
       stdio: ["pipe", "pipe", "pipe"],
     });
     this.exitPromise = new Promise((resolve) => {
-      this.child.once("exit", () => resolve());
-      this.child.once("error", () => resolve());
+      this.child.once("exit", () => {
+        resolve();
+      });
+      this.child.once("error", () => {
+        resolve();
+      });
     });
-    this.child.stdin.on("error", () => {
-      // The process may close while a request write is in flight.
-    });
+    this.child.stdin.on("error", () => undefined);
     const lines = createInterface({ input: this.child.stdout });
-    lines.on("line", (line) => this.onLine(line));
+    lines.on("line", (line) => {
+      this.onLine(line);
+    });
     this.child.stderr.setEncoding("utf8");
     this.child.stderr.on("data", (chunk: string) => {
       if (this.stderrLines.length < 100) this.stderrLines.push(chunk.trim());
     });
-    this.child.on("error", (error) => {
-      this.fail(new Error(`scrim serve could not start: ${error.message}`));
-    });
+    this.child.on("error", this.onChildError.bind(this));
     this.child.on("exit", (code, signal) => {
       const stderr = this.stderrLines.filter(Boolean).join("\n");
       const suffix = stderr === "" ? "" : `\n${stderr}`;
@@ -211,6 +213,10 @@ class ServeProcess {
       entry.reject(error);
     }
     this.pending.clear();
+  }
+
+  private onChildError(error: Error): void {
+    this.fail(new Error(`scrim serve could not start: ${error.message}`));
   }
 
   private waitForExit(ms: number): Promise<void> {
