@@ -146,13 +146,15 @@ process restart; scrape them from a single instance or aggregate with
 ### Owner and evidence CLI (#67)
 
 `apps/cli` reads the same libSQL database as the server. Every command except
-the two confirmation-gated `retention prune*` commands and `collections
-backfill` is read-only; neither migrates or creates schema. `collections
-backfill` only fills null evidence metadata snapshots and never rewrites an
-existing one. Pass the database with `--db` or `DO_SIFT_DB_URL`; the CLI does
-not read any auth token from the environment.
+`backup create` (which writes a new snapshot file), the confirmation-gated
+`retention prune*` commands, and `collections backfill` is read-only; none
+migrates or creates schema. `collections backfill` only fills null evidence
+metadata snapshots and never rewrites an existing one. Pass the database with
+`--db` or `DO_SIFT_DB_URL`; the CLI does not read any auth token from the
+environment.
 
 ```bash
+npx tsx apps/cli/src/index.ts backup create --out backup.db --db file:do-sift.db
 npx tsx apps/cli/src/index.ts owners list --db file:do-sift.db
 npx tsx apps/cli/src/index.ts usage show --owner <id> --day 2026-10-14 --db file:do-sift.db
 npx tsx apps/cli/src/index.ts evidence list --owner <id> [--limit 50] --db file:do-sift.db
@@ -164,9 +166,20 @@ npx tsx apps/cli/src/index.ts report answer --owner <id> --answer <id> [--format
 npx tsx apps/cli/src/index.ts report collection --owner <id> --collection <id> [--format json|markdown|html|bibtex] [--include-annotations] [--out report.md] [--checksum] [--manifest] --db file:do-sift.db
 npx tsx apps/cli/src/index.ts report verify --in report.md [--sidecar report.md.sha256] [--manifest] [--manifest-file manifest.json]
 npx tsx apps/cli/src/index.ts collections backfill --owner <id> [--collection <id>] [--dry-run] --db file:do-sift.db
-npx tsx apps/cli/src/index.ts retention prune --owner <id> (--retention-days <n> | --cutoff <ISO|YYYY-MM-DD>) [--dry-run] [--confirm] [--prune-collections] [--out receipt.json] --db file:do-sift.db
+npx tsx apps/cli/src/index.ts retention prune --owner <id> (--retention-days <n> | --cutoff <ISO|YYYY-MM-DD>) [--dry-run] [--confirm] [--prune-collections] [--backup <new-file.db>] [--out receipt.json] --db file:do-sift.db
 npx tsx apps/cli/src/index.ts retention prune-changes --tenant <id> (--retention-days <n> | --cutoff <ISO|YYYY-MM-DD>) [--dry-run] [--confirm] [--out receipt.json] --db file:do-sift.db
 ```
+
+`backup create` writes a consistent standalone snapshot to a new file through
+`backupToFile` and fails if the path already exists.
+`npm run backup -- --out <new-file.db>` is the same command. It supports local
+libSQL databases only and refuses remote URLs with the Turso guidance.
+
+A confirmed `retention prune` takes a pre-maintenance snapshot before it
+deletes any row: to `--backup <new-file.db>` when given, or beside a local
+database file as a timestamped snapshot. If the snapshot fails, the command
+exits `1` and prunes nothing. Dry-run makes no snapshot and rejects
+`--backup`.
 
 `research list` and retention `--cutoff` values accept strict `YYYY-MM-DD`
 dates as UTC (midnight for `since`/cutoff, the full UTC day for `until`) or
@@ -217,8 +230,8 @@ Retention in do-sift is owner-scoped, explicit, observable, and transactionally 
 - **What is pruned:** Only terminal jobs (`done`/`dead`) and closed usage rows (`settled`/`expired`) older than the cutoff timestamp. With the explicit `--prune-collections` opt-in, collections archived before the cutoff are deleted together with their item references and notes in the same transaction.
 - **What is NEVER pruned:** Documents, passages, embeddings, answers, requests, queued/leased jobs, active reservations, active collections, and archived collections without the opt-in are untouched. Retention is strictly operational cleanup, **not** evidence deletion. Evidence retention remains a separate deliberate decision with research provenance and reproducibility implications.
 - **Accounting safety:** Cutoffs cannot cross into the current UTC day (`00:00:00.000Z`) so daily cap accounting for today is never lost.
-- **Dry-run and confirmation boundary:** Without `--confirm`, the command defaults to `--dry-run`, reporting eligible candidate counts without deleting data. Deletion requires an explicit `--confirm` flag.
-- **Structured audit receipts:** Emits structured receipts (owner ID, cutoff, candidate counts, deleted counts, duration, and status) without leaking prompts, credentials, or raw text. Collection counts appear as `candidate_archived_collections` / `deleted_archived_collections` and in the JSON receipt.
+- **Dry-run and confirmation boundary:** Without `--confirm`, the command defaults to `--dry-run`, reporting eligible candidate counts without deleting data. Deletion requires an explicit `--confirm` flag. A confirmed prune takes a pre-maintenance snapshot first (to `--backup <new-file.db>`, or beside a local database file as `<db-file>.pre-retention-<UTC timestamp>.db`) and prunes nothing if that snapshot fails. Dry-run takes no snapshot.
+- **Structured audit receipts:** Emits structured receipts (owner ID, cutoff, candidate counts, deleted counts, duration, and status) without leaking prompts, credentials, or raw text. Collection counts appear as `candidate_archived_collections` / `deleted_archived_collections` and in the JSON receipt. Confirmed runs also print `backup_path` and include it as `backupPath` in the JSON receipt.
 - **Archived collections are opt-in:** without `--prune-collections`, archived collections and their notes are retained even when older than the cutoff (candidate count stays `0`). With the flag, a dry run reports the count and deletes nothing; `--confirm` performs the deletion.
 - **Scheduled maintenance runbook:** Maintenance must never run silently during service startup or ordinary reads. Schedule retention via cron or orchestration (e.g. daily or weekly off-peak jobs) invoking the CLI with explicit owner IDs and confirmation flags.
 
@@ -476,7 +489,8 @@ answers. Every row carries `(tenant_id, owner_id)`; triggers reject an item or
 note whose collection belongs to another scope.
 
 Backup/restore: collections are included in the normal libSQL backup
-(`npm run backup` tooling / Turso snapshots). Restoring an older backup loses
+(`backup create --out <new-file.db>`, `npm run backup -- --out <new-file.db>`,
+or Turso snapshots). Restoring an older backup loses
 collections created after it but never loses the referenced evidence. Dropping
 the three tables is a safe rollback: nothing else references them.
 
@@ -533,9 +547,14 @@ that matcher again after any Caddy upgrade.
 
 ## Backups and Maintenance Runbook
 
-The database is one file (local mode) — snapshot it with
-`backupToFile` (packages/storage), which uses `VACUUM INTO` for a
-consistent, portable snapshot:
+The database is one file (local mode) — snapshot it with `backup create` (the
+CLI command wrapping `backupToFile` in packages/storage, which uses
+`VACUUM INTO` for a consistent, portable snapshot), or with
+`npm run backup -- --out <new-file.db>`:
+
+```bash
+npx tsx apps/cli/src/index.ts backup create --out do-sift-backup.db --db file:do-sift.db
+```
 
 - **Local filesystem requirements:** `backupToFile` stages the snapshot in a
   private `.do-sift-backup-*` directory beside the destination, then publishes
@@ -546,7 +565,7 @@ consistent, portable snapshot:
   fails explicitly and leaves no final file. Existing destinations (populated
   or zero-byte) are never replaced.
 - **Cadence:** before every deploy, migration, or retention maintenance run, plus a daily snapshot.
-- **Backup-before-maintenance:** Always take a fresh snapshot before executing destructive maintenance (`retention prune --confirm`).
+- **Backup-before-maintenance:** `retention prune --confirm` takes a fresh pre-maintenance snapshot automatically before deleting rows (to `--backup <new-file.db>`, or beside a local database file as `<db-file>.pre-retention-<UTC timestamp>.db`) and prunes nothing if the snapshot fails. For other destructive maintenance, take a snapshot with `backup create --out <new-file.db>` first.
 - **Restore rehearsal:** open the snapshot (`openRestore`) — restore _is_ opening a file. `verifyRestore` proves the copy matches (row counts + owners registry). The rehearsal lives in packages/storage/test/backup.test.ts.
 - **Failure recovery:** If a maintenance run fails or encounters an unhandled error, the transaction automatically rolls back. In the event of process crash or disk failure during maintenance, restore from the pre-maintenance snapshot by replacing the database file with the verified backup copy.
 - **Turso:** the local procedure does not apply remotely; use

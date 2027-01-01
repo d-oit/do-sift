@@ -34,6 +34,7 @@
     "signals": "tsx scripts/dev-harness/cli.ts",
     "version:check": "tsx scripts/version-policy.ts",
     "sbom": "tsx scripts/sbom.ts",
+    "backup": "tsx apps/cli/src/index.ts backup create",
     "snapshot": "tsx scripts/snapshot.ts",
     "report:export": "tsx scripts/export-report.ts",
     "report:offline": "tsx scripts/reports.ts",

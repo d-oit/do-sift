@@ -12,6 +12,9 @@
  * tenant from the owners row, the two must agree before a row is returned.
  */
 import { createClient, type Client } from "@libsql/client";
+import { mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { runCli } from "../../apps/cli/src/cli.js";
 import {
@@ -343,6 +346,8 @@ describe("the CLI data surface is tenant-scoped", () => {
         args: [id, tenant, owner],
       });
     }
+    const dir = await mkdtemp(join(tmpdir(), "do-sift-cross-tenant-"));
+    const backupPath = join(dir, "pre-prune.db");
     const run = deps();
     expect(
       await runCli(
@@ -356,6 +361,8 @@ describe("the CLI data surface is tenant-scoped", () => {
           "--cutoff",
           "2026-10-01T00:00:00Z",
           "--confirm",
+          "--backup",
+          backupPath,
         ],
         { ...run.deps, now: new Date("2026-11-03T12:00:00.000Z") },
       ),
