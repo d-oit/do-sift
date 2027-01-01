@@ -6,6 +6,7 @@ Every numbered plan with the status line it declares. Newest first.
 
 | Plan                                                       | Status                                         | Title                                                                                            |
 | ---------------------------------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| [139](../plans/139-scrim-session-cleanup.md)               | done                                           | Plan 139 — Scrim session directory cleanup                                                       |
 | [138](../plans/138-scrim-browser-driver.md)                | done                                           | Plan 138 — Opt-in ScrimDriver slice (plan 137 follow-up)                                         |
 | [137](../plans/137-scrim-browser-driver-spike.md)          | done                                           | Plan 137 — Opt-in scrim BrowserDriver spike                                                      |
 | [136](../plans/136-operator-backup-and-prune-snapshot.md)  | done                                           | Plan 136 — Operator backup command and pre-maintenance snapshot                                  |

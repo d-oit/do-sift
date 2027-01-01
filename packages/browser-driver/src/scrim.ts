@@ -23,6 +23,9 @@
  * credential selector guard still apply.
  */
 import { execFile, spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createInterface } from "node:readline";
 import type { BrowserDriver } from "@do-sift/plugin-harness-browser";
 import { CredentialTypingError, credentialRefusalReason, type ElementInfo } from "./credentials.js";
@@ -32,6 +35,10 @@ export interface ScrimDriverOptions {
   scrimPath: string;
   /** Scrim --session directory, not a Chromium/Playwright profile. Omit for fresh serve. */
   profileDir?: string | undefined;
+  /** Create and use a temporary scrim --session directory, then remove it on close(). */
+  tempProfile?: boolean | undefined;
+  /** Remove the scrim --session directory during close(). Defaults to true for tempProfile. */
+  cleanupSessionDir?: boolean | undefined;
   /** Extra child environment. SCRIM_NO_CONSENT_RETRY=1 is forced after this merge. */
   env?: Record<string, string | undefined> | undefined;
   timeoutMs?: number | undefined;
@@ -71,9 +78,14 @@ function resultText(result: unknown): string {
   return JSON.stringify(result) as string;
 }
 
+function scrimErrorDetail(result: string): string {
+  const detail = result.slice("ERR:".length).trim();
+  return detail === "" ? result : detail;
+}
+
 function throwOnScrimError(result: unknown, action: string): void {
   if (typeof result === "string" && result.startsWith("ERR:")) {
-    throw new Error(`scrim ${action} failed: ${result}`);
+    throw new Error(`scrim ${action} failed: ${scrimErrorDetail(result)}`);
   }
 }
 
@@ -234,6 +246,7 @@ export class ScrimDriver implements BrowserDriver {
     private readonly timeoutMs: number,
     private readonly serve: ServeProcess | undefined,
     private readonly profileDir: string | undefined,
+    private readonly cleanupSessionDir: boolean,
   ) {}
 
   static async launch(options: ScrimDriverOptions): Promise<ScrimDriver> {
@@ -242,24 +255,51 @@ export class ScrimDriver implements BrowserDriver {
     }
     const env = buildScrimEnv(options.env);
     const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-    if (options.profileDir !== undefined) {
-      await runScrimProcess(options.scrimPath, ["--version"], { env, timeoutMs });
-      return new ScrimDriver(options.scrimPath, env, timeoutMs, undefined, options.profileDir);
+    const tempProfile = options.tempProfile === true;
+    let profileDir = options.profileDir;
+    if (tempProfile) {
+      profileDir = await mkdtemp(join(tmpdir(), "do-sift-scrim-profile-"));
+    }
+    const cleanupSessionDir =
+      options.cleanupSessionDir === undefined ? tempProfile : options.cleanupSessionDir === true;
+
+    if (profileDir !== undefined) {
+      try {
+        await runScrimProcess(options.scrimPath, ["--version"], { env, timeoutMs });
+      } catch (error) {
+        if (tempProfile && profileDir !== undefined) {
+          await rm(profileDir, { recursive: true, force: true }).catch(() => undefined);
+        }
+        throw error;
+      }
+      return new ScrimDriver(
+        options.scrimPath,
+        env,
+        timeoutMs,
+        undefined,
+        profileDir,
+        cleanupSessionDir,
+      );
     }
     const serve = new ServeProcess(options.scrimPath, env, timeoutMs);
     try {
       await serve.request({ cmd: "url" });
     } catch (error) {
       await serve.close();
+      if (tempProfile && profileDir !== undefined) {
+        await rm(profileDir, { recursive: true, force: true }).catch(() => undefined);
+      }
       throw error;
     }
-    return new ScrimDriver(options.scrimPath, env, timeoutMs, serve, undefined);
+    return new ScrimDriver(options.scrimPath, env, timeoutMs, serve, undefined, cleanupSessionDir);
   }
 
   async evalJs(js: string): Promise<string> {
     const result = await this.command({ cmd: "eval", js });
     const text = resultText(result);
-    if (text.startsWith("ERR:")) throw new Error(`scrim eval failed: ${text}`);
+    if (text.startsWith("ERR:")) {
+      throw new Error(`scrim eval failed: ${scrimErrorDetail(text)}`);
+    }
     return text;
   }
 
@@ -341,7 +381,26 @@ export class ScrimDriver implements BrowserDriver {
   }
 
   async close(): Promise<void> {
-    await this.serve?.close();
+    let closeError: unknown;
+    try {
+      await this.serve?.close();
+    } catch (error) {
+      closeError = error;
+    }
+    if (this.cleanupSessionDir && this.profileDir !== undefined) {
+      try {
+        await rm(this.profileDir, { recursive: true, force: true });
+      } catch (error) {
+        if (closeError === undefined) {
+          throw new Error(
+            `scrim session cleanup failed: ${error instanceof Error ? error.message : String(error)}`,
+          );
+        }
+      }
+    }
+    if (closeError !== undefined) {
+      throw closeError instanceof Error ? closeError : new Error(String(closeError));
+    }
   }
 
   private async command(request: Record<string, unknown>): Promise<unknown> {
