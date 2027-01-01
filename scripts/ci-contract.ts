@@ -12,10 +12,10 @@
  * 1. Parity (#180): the linux `check` job invokes the canonical
  *    `npm run verify` entry point plus the CI-only `evals:dashboard`
  *    step, and does not re-spell the stages `verify` already runs;
- *    `check-windows` keeps its explicit build and runs `npm run
- *    verify:fast`; `check-macos` runs both the fast verification and the
- *    analytics test suite on one macOS runner. CI and local execution must
- *    use the same commands.
+ *    `check-windows` keeps its explicit build, runs `npm run verify:fast`,
+ *    and runs the cross-OS backup suite; `check-macos` runs the fast
+ *    verification, the cross-OS backup suite, and the analytics test suite
+ *    on one macOS runner. CI and local execution must use the same commands.
  * 2. Gate (#182): a job named `verify-gate` needs exactly the
  *    deterministic job set, every need exists, and it runs under
  *    `if: always()` with per-job result assertions, so a skipped or
@@ -58,8 +58,16 @@ export const PARITY_REQUIREMENTS = {
   // Re-spelling these would duplicate `verify`'s stages and let the two
   // surfaces drift apart again.
   checkJobForbids: ["npm run build", "npm run check", "npm run test:coverage"] as const,
-  windowsJobRuns: ["npm run build", "npm run verify:fast"] as const,
-  macosJobRuns: ["npm run verify:fast", "npx vitest run packages/analytics/test"] as const,
+  windowsJobRuns: [
+    "npm run build",
+    "npm run verify:fast",
+    "npx vitest run packages/storage/test/backup.test.ts",
+  ] as const,
+  macosJobRuns: [
+    "npm run verify:fast",
+    "npx vitest run packages/storage/test/backup.test.ts",
+    "npx vitest run packages/analytics/test",
+  ] as const,
 };
 
 export function parseCiJobs(text: string): ParsedJobs {

@@ -45,12 +45,14 @@ ${needs ? "" : ""}  check:
       - run: npm ci
       - run: npm run build
       - run: npm run verify:fast
+      - run: npx vitest run packages/storage/test/backup.test.ts
   check-macos:
     name: check (macos, fast)
     runs-on: macos-latest
     steps:
       - run: npm ci
       - run: npm run verify:fast
+      - run: npx vitest run packages/storage/test/backup.test.ts
       - run: npx vitest run packages/analytics/test
   ${REQUIRED_JOB_NAME}:
 ${nameLine}${ifLine}    needs:
@@ -167,6 +169,13 @@ describe("auditCiJobs", () => {
     const failures = auditCiYaml(
       gateYaml().replaceAll("npm run verify:fast", "npm run check:fast"),
     );
+    expect(failures.some((f) => f.includes("check-windows"))).toBe(true);
+    expect(failures.some((f) => f.includes("check-macos"))).toBe(true);
+  });
+
+  it("fails when windows or macos drop the cross-OS backup suite (#330)", () => {
+    const command = "npx vitest run packages/storage/test/backup.test.ts";
+    const failures = auditCiYaml(gateYaml().replaceAll(`      - run: ${command}\n`, ""));
     expect(failures.some((f) => f.includes("check-windows"))).toBe(true);
     expect(failures.some((f) => f.includes("check-macos"))).toBe(true);
   });
