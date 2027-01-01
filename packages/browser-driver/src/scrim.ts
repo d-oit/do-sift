@@ -68,8 +68,7 @@ function buildScrimEnv(extra: Record<string, string | undefined> | undefined): N
 
 function resultText(result: unknown): string {
   if (typeof result === "string") return result;
-  const serialized = JSON.stringify(result);
-  return serialized === undefined ? String(result) : serialized;
+  return JSON.stringify(result) as string;
 }
 
 function throwOnScrimError(result: unknown, action: string): void {
@@ -118,7 +117,7 @@ class ServeProcess {
 
   constructor(
     scrimPath: string,
-    private readonly env: NodeJS.ProcessEnv,
+    env: NodeJS.ProcessEnv,
     private readonly timeoutMs: number,
   ) {
     this.child = spawn(scrimPath, ["serve"], {
@@ -179,10 +178,8 @@ class ServeProcess {
       // The process may already be gone.
     }
     await this.waitForExit(CLOSE_GRACE_MS);
-    if (!this.closed) {
-      this.child.kill("SIGKILL");
-      await this.waitForExit(CLOSE_GRACE_MS);
-    }
+    this.child.kill("SIGKILL");
+    await this.waitForExit(CLOSE_GRACE_MS);
   }
 
   private onLine(line: string): void {
