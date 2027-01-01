@@ -32,6 +32,37 @@ The kernel refuses to start with a policy that weakens the shipped
 guarantees, and plugins only receive an engine scoped to the automation
 capabilities they declared.
 
+## Browser drivers
+
+`packages/browser-driver` provides two drivers behind the harness's
+`BrowserDriver` seam. Playwright is the default. Scrim is opt-in: only
+`launchBrowserDriver({ driver: "scrim", scrim: ... })` or a direct
+`ScrimDriver.launch` call selects it. The factory does not detect binaries or
+fall back from scrim to Playwright.
+
+Both drivers are policy-free by design (R-10). Run them through
+`createBrowserHarness` so site-access policy, guardrails, pacing, action
+limits, and the credential selector guard still apply. Do not add an app or
+plugin wiring path outside the harness.
+
+Scrim requirements and limits:
+
+- Use a `d-oit/scrim` build at or after PR #18 (merge
+  `0049b4e6b08343b57c99f6c3d71aaf167af2c58c`). That build adds
+  `SCRIM_NO_CONSENT_RETRY=1`; upstream `strelov1/scrim` v0.3.1 lacks the
+  switch. `ScrimDriver` forces `SCRIM_NO_CONSENT_RETRY=1` for every scrim child
+  process in both `serve` and `--session` modes, and caller env cannot override
+  it.
+- Typing is synthetic. `ScrimDriver.type` sends one page call per character
+  and dispatches DOM `keydown`/`keypress`/`input`/`keyup` events with
+  `isTrusted=false`; it is not native browser keyboard input. Sites that
+  require trusted keyboard events may reject or ignore it. Pacing still uses
+  `perKeystrokeMs`.
+- `profileDir` is a scrim `--session` directory with `state.json` and
+  `blobs/`, not a Chromium/Playwright profile. It cannot reuse an existing
+  logged-in browser profile and has no interactive login screen. Profile mode
+  starts one scrim process per action.
+
 ## Decision order
 
 `evaluateGuardrails` is pure and fail-closed. The first matching rule wins:

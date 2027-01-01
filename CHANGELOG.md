@@ -6,6 +6,16 @@ with an explicit 0.x compatibility policy (minor = breaking, patch = safe).
 
 ## [0.1.0] — UNRELEASED
 
+### Added
+
+- Opt-in `ScrimDriver` (plan 138, SCRIM-02): `@do-sift/browser-driver` adds
+  `ScrimDriver` behind the existing `BrowserDriver` seam and an explicit
+  `launchBrowserDriver` choice while Playwright stays the default. The driver
+  requires a `d-oit/scrim` build at or after PR #18, forces
+  `SCRIM_NO_CONSENT_RETRY=1`, and documents two limits: typing uses synthetic
+  DOM events (`isTrusted=false`), and profile sessions use scrim `--session`
+  directories instead of Chromium profiles with no interactive login screen.
+
 ### Changed
 
 - macOS CI runs on a pinned arm64 image (plan 121, issue #312): `check-macos`

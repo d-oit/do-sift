@@ -6,6 +6,8 @@ Every numbered plan with the status line it declares. Newest first.
 
 | Plan                                                       | Status                                         | Title                                                                                            |
 | ---------------------------------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| [138](../plans/138-scrim-browser-driver.md)                | done                                           | Plan 138 — Opt-in ScrimDriver slice (plan 137 follow-up)                                         |
+| [137](../plans/137-scrim-browser-driver-spike.md)          | done                                           | Plan 137 — Opt-in scrim BrowserDriver spike                                                      |
 | [136](../plans/136-operator-backup-and-prune-snapshot.md)  | done                                           | Plan 136 — Operator backup command and pre-maintenance snapshot                                  |
 | [135](../plans/135-atomic-backup-publication-330.md)       | done                                           | Plan 135 — Atomic no-replace local backup publication (issue #330)                               |
 | [134](../plans/134-research-partial-fetch-quota.md)        | done                                           | Plan 134 — Research partial fetch quota                                                          |
