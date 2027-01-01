@@ -15,6 +15,8 @@ with an explicit 0.x compatibility policy (minor = breaking, patch = safe).
   `SCRIM_NO_CONSENT_RETRY=1`, and documents two limits: typing uses synthetic
   DOM events (`isTrusted=false`), and profile sessions use scrim `--session`
   directories instead of Chromium profiles with no interactive login screen.
+- `ScrimDriver` now cleans up driver-created temporary `--session` directories
+  after `close()` and preserves caller-supplied profiles by default (plan 139).
 
 ### Changed
 

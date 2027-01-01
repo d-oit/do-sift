@@ -62,6 +62,11 @@ Scrim requirements and limits:
   `blobs/`, not a Chromium/Playwright profile. It cannot reuse an existing
   logged-in browser profile and has no interactive login screen. Profile mode
   starts one scrim process per action.
+- Scrim session cleanup: `ScrimDriver` removes a driver-created temporary
+  `--session` directory after `close()` once the scrim process exits. A
+  caller-supplied `profileDir` is preserved by default. Set
+  `cleanupSessionDir: true` to remove a supplied directory, or
+  `cleanupSessionDir: false` to keep a driver-created temporary directory.
 
 ## Decision order
 
