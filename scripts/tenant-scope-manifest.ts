@@ -99,6 +99,11 @@ const cliPure = rule(
   "Offline file-only operation; it does not query tenant data or contact a provider.",
   ["apps/cli/test/cli.test.ts"],
 );
+const cliBackup = rule(
+  "global",
+  "Backup creation intentionally operates on the whole trusted database, not one tenant's rows; it is an operator maintenance command.",
+  ["apps/cli/test/cli.test.ts", "packages/storage/test/backup.test.ts"],
+);
 
 export const TENANT_SCOPE_MANIFEST: TenantScopeManifest = {
   exports: [
@@ -588,6 +593,7 @@ export const TENANT_SCOPE_MANIFEST: TenantScopeManifest = {
       ],
       cliTenant,
     ),
+    ...entries(["cli:backup create"], cliBackup),
     ...entries(["cli:analytics summarize", "cli:report verify"], cliPure),
   ],
 };

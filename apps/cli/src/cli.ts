@@ -8,15 +8,17 @@ import type { Client } from "@libsql/client";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
-import { basename } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import {
   DEFAULT_TENANT_ID,
   MIN_MEMBER_CHANGE_RETENTION_DAYS,
   CollectionsRepository,
   Repositories,
+  backupToFile,
   executeOwnerRetention,
   parseIsoTimestamp,
   pruneMemberChangeLog,
+  validateCutoffIso,
 } from "@do-sift/storage";
 import {
   MAX_COLLECTION_REPORT_ATTACHMENTS,
@@ -40,10 +42,13 @@ export interface CliDeps {
   writeNewFile?: (path: string, content: string) => Promise<void>;
   /** Optional now provider for testing time semantics. */
   now?: Date;
+  /** Database URL; lets backup commands refuse remote URLs when known. */
+  dbUrl?: string;
 }
 
 const USAGE = `usage: do-sift-cli <command> [options]
 
+  backup create --out <new-file.db>
   owners list [--tenant <id>]
   usage show --owner <id> --day <YYYY-MM-DD> [--tenant <id>]
   evidence list --owner <id> [--limit <n>] [--tenant <id>]
@@ -56,8 +61,13 @@ const USAGE = `usage: do-sift-cli <command> [options]
   report collection --owner <id> --collection <id> [--format <json|markdown|html|bibtex>] [--include-annotations] [--out <new-file>] [--checksum] [--manifest] [--tenant <id>]
   report verify --in <report-file> [--sidecar <sha256-file>] [--manifest] [--manifest-file <json-file>]
   collections backfill --owner <id> [--collection <id>] [--dry-run] [--tenant <id>]
-  retention prune --owner <id> (--retention-days <n> | --cutoff <ISO|YYYY-MM-DD>) [--dry-run] [--confirm] [--out <new-file.json>] [--tenant <id>] [--prune-collections]
+  retention prune --owner <id> (--retention-days <n> | --cutoff <ISO|YYYY-MM-DD>) [--dry-run] [--confirm] [--out <new-file.json>] [--backup <new-file.db>] [--tenant <id>] [--prune-collections]
   retention prune-changes --tenant <id> (--retention-days <n> | --cutoff <ISO|YYYY-MM-DD>) [--dry-run] [--confirm] [--out <new-file.json>]
+
+A confirmed retention prune takes a pre-maintenance snapshot before deleting
+rows: to --backup <new-file.db> when given, or beside a local database file as
+<db-file>.pre-retention-<UTC timestamp>.db. If the snapshot fails, no rows are
+pruned. Dry-run takes no snapshot and rejects --backup.
 
 Every data command takes --tenant (default: "${DEFAULT_TENANT_ID}") and scopes
 its queries by tenant_id as well as owner_id, so one tenant's owner id never
@@ -246,6 +256,27 @@ function parseTimestamp(flagName: string, value: string) {
   }
 }
 
+/** Local file path for a file: database URL; undefined for memory or remote URLs. */
+function localDatabasePath(dbUrl: string | undefined): string | undefined {
+  if (dbUrl === undefined) return undefined;
+  const trimmed = dbUrl.trim();
+  if (!trimmed.toLowerCase().startsWith("file:")) return undefined;
+  let raw = trimmed.slice("file:".length);
+  if (raw.startsWith("//")) raw = raw.slice(2);
+  const query = raw.indexOf("?");
+  if (query !== -1) raw = raw.slice(0, query);
+  if (raw === "" || raw === ":memory:") return undefined;
+  return resolve(raw);
+}
+
+/** Default pre-maintenance snapshot path beside a local database file. */
+function defaultRetentionBackupPath(dbUrl: string | undefined, now: Date): string | undefined {
+  const dbPath = localDatabasePath(dbUrl);
+  if (dbPath === undefined) return undefined;
+  const stamp = now.toISOString().replace(/[-:.]/gu, "");
+  return join(dirname(dbPath), `${basename(dbPath)}.pre-retention-${stamp}.db`);
+}
+
 /** `--format` for the research commands; validated before any SQL runs. */
 function parseResearchFormat(flags: Map<string, string>): "table" | "json" {
   const format = flags.get("format") ?? "table";
@@ -336,6 +367,14 @@ export async function runCli(argv: string[], deps: CliDeps): Promise<number> {
   try {
     const [group, action, ...rest] = argv;
     const { flags } = parseFlags(rest);
+    if (group === "backup" && action === "create") {
+      const out = flags.get("out");
+      if (out === undefined || out === "") throw new CliUsageError("--out is required");
+      await backupToFile(deps.client, out, deps.dbUrl);
+      deps.out(`backup_path\t${out}`);
+      deps.out("status\tsuccess");
+      return 0;
+    }
     if (group === "owners" && action === "list") {
       const tenant = tenantScope(flags);
       const result = await deps.client.execute({
@@ -1098,6 +1137,35 @@ export async function runCli(argv: string[], deps: CliDeps): Promise<number> {
 
       // If dry-run is explicitly requested or confirm is not provided, run in dry-run mode
       const dryRun = explicitDryRun || !confirmed;
+      const now = deps.now ?? new Date();
+      const rawBackup = flags.get("backup");
+      if (rawBackup !== undefined && rawBackup.trim() === "") {
+        throw new CliUsageError("--backup requires a file path");
+      }
+      if (beforeIso !== undefined) {
+        beforeIso = validateCutoffIso(beforeIso, now);
+      }
+      if (dryRun && rawBackup !== undefined) {
+        throw new CliUsageError(
+          "--backup is only valid for a confirmed prune (--dry-run takes no snapshot)",
+        );
+      }
+      let backupPath: string | undefined;
+      if (!dryRun) {
+        backupPath = rawBackup ?? defaultRetentionBackupPath(deps.dbUrl, now);
+        if (backupPath === undefined) {
+          throw new CliUsageError(
+            "--backup <new-file.db> is required for a confirmed prune when the database is not a local file",
+          );
+        }
+        try {
+          await backupToFile(deps.client, backupPath, deps.dbUrl);
+        } catch (error) {
+          throw new Error(
+            `pre-maintenance backup failed; no retention rows were pruned: ${error instanceof Error ? error.message : String(error)}`,
+          );
+        }
+      }
 
       const receipt = await executeOwnerRetention(deps.client, {
         ownerId: owner,
@@ -1105,7 +1173,7 @@ export async function runCli(argv: string[], deps: CliDeps): Promise<number> {
         retentionDays,
         beforeIso,
         dryRun,
-        now: deps.now,
+        now,
         pruneArchivedCollections: flags.get("prune-collections") === "true",
       });
 
@@ -1117,7 +1185,8 @@ export async function runCli(argv: string[], deps: CliDeps): Promise<number> {
       const out = flags.get("out");
       if (out !== undefined && out !== "") {
         const write = deps.writeNewFile ?? ((p, c) => writeFile(p, c, { flag: "wx" }));
-        await write(out, `${JSON.stringify(receipt, null, 2)}\n`);
+        const exported = backupPath === undefined ? receipt : { ...receipt, backupPath };
+        await write(out, `${JSON.stringify(exported, null, 2)}\n`);
         deps.out(`exported retention receipt to ${out}`);
         return 0;
       }
@@ -1125,6 +1194,7 @@ export async function runCli(argv: string[], deps: CliDeps): Promise<number> {
       deps.out(`owner_id\t${receipt.ownerId}`);
       deps.out(`cutoff\t${receipt.cutoff}`);
       deps.out(`mode\t${receipt.dryRun ? "dry-run" : "prune"}`);
+      if (backupPath !== undefined) deps.out(`backup_path\t${backupPath}`);
       deps.out(`candidate_terminal_jobs\t${receipt.candidates.terminalJobs}`);
       deps.out(`candidate_closed_usage\t${receipt.candidates.closedUsage}`);
       deps.out(`candidate_archived_collections\t${receipt.candidates.archivedCollections}`);

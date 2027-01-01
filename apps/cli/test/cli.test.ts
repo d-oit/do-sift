@@ -1,10 +1,11 @@
 import { createClient, type Client } from "@libsql/client";
 import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
 import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Repositories, applyMigrations, loadMigrations } from "@do-sift/storage";
+import { Repositories, applyMigrations, loadMigrations, openRestore } from "@do-sift/storage";
 import { runCli } from "../src/cli.js";
 
 let client: Client;
@@ -15,6 +16,7 @@ function deps(
   extra: {
     writeNewFile?: (p: string, c: string) => Promise<void>;
     now?: Date;
+    dbUrl?: string;
   } = {},
 ) {
   return {
@@ -125,6 +127,50 @@ describe("do-sift CLI (#67)", () => {
     expect(stderr.join("\n")).toContain("usage: do-sift-cli");
   });
 
+  describe("backup create", () => {
+    it("writes a readable snapshot to a new file", async () => {
+      const dir = await mkdtemp(join(tmpdir(), "do-sift-backup-cli-"));
+      const out = join(dir, "snapshot.db");
+      expect(await runCli(["backup", "create", "--out", out], deps())).toBe(0);
+      expect(stdout.join("\n")).toContain(`backup_path\t${out}`);
+      expect(stdout.join("\n")).toContain("status\tsuccess");
+      const restored = openRestore(out);
+      try {
+        const owners = await restored.execute("SELECT id FROM owners ORDER BY id");
+        expect(owners.rows.map((r) => String(r.id))).toEqual(["alice", "bob"]);
+      } finally {
+        restored.close();
+      }
+    });
+
+    it("refuses to replace an existing snapshot path", async () => {
+      const dir = await mkdtemp(join(tmpdir(), "do-sift-backup-cli-"));
+      const out = join(dir, "exists.db");
+      await writeFile(out, "keep me");
+      expect(await runCli(["backup", "create", "--out", out], deps())).toBe(1);
+      expect(stderr.join("\n")).toContain("already exists");
+      expect(await readFile(out, "utf8")).toBe("keep me");
+    });
+
+    it("requires --out", async () => {
+      expect(await runCli(["backup", "create"], deps())).toBe(2);
+      expect(stderr.join("\n")).toContain("--out is required");
+    });
+
+    it("refuses a remote database URL with Turso guidance", async () => {
+      const dir = await mkdtemp(join(tmpdir(), "do-sift-backup-cli-"));
+      const out = join(dir, "remote.db");
+      expect(
+        await runCli(
+          ["backup", "create", "--out", out],
+          deps({ dbUrl: "libsql://my-db.turso.io" }),
+        ),
+      ).toBe(1);
+      expect(stderr.join("\n")).toContain("turso db dump");
+      expect(existsSync(out)).toBe(false);
+    });
+  });
+
   describe("retention prune", () => {
     const fixedNow = new Date("2026-11-01T12:00:00.000Z");
 
@@ -189,14 +235,27 @@ describe("do-sift CLI (#67)", () => {
     });
 
     it("deletes rows only when --confirm is explicitly provided", async () => {
+      const dir = await mkdtemp(join(tmpdir(), "do-sift-retention-"));
+      const backupPath = join(dir, "pre-prune.db");
       expect(
         await runCli(
-          ["retention", "prune", "--owner", "alice", "--retention-days", "7", "--confirm"],
+          [
+            "retention",
+            "prune",
+            "--owner",
+            "alice",
+            "--retention-days",
+            "7",
+            "--confirm",
+            "--backup",
+            backupPath,
+          ],
           deps({ now: fixedNow }),
         ),
       ).toBe(0);
       const text = stdout.join("\n");
       expect(text).toContain("mode\tprune");
+      expect(text).toContain(`backup_path\t${backupPath}`);
       expect(text).toContain("candidate_terminal_jobs\t1");
       expect(text).toContain("candidate_closed_usage\t2");
       expect(text).toContain("deleted_terminal_jobs\t1");
@@ -214,6 +273,141 @@ describe("do-sift CLI (#67)", () => {
       // Verify documents & passages untouched
       const docsRes = await client.execute("SELECT id FROM documents ORDER BY id");
       expect(docsRes.rows.map((r) => r.id)).toEqual(["d1", "d2"]);
+    });
+
+    it("takes a pre-maintenance snapshot before deleting rows", async () => {
+      const dir = await mkdtemp(join(tmpdir(), "do-sift-retention-"));
+      const backupPath = join(dir, "before-prune.db");
+      expect(
+        await runCli(
+          [
+            "retention",
+            "prune",
+            "--owner",
+            "alice",
+            "--retention-days",
+            "7",
+            "--confirm",
+            "--backup",
+            backupPath,
+          ],
+          deps({ now: fixedNow }),
+        ),
+      ).toBe(0);
+      expect(stdout.join("\n")).toContain(`backup_path\t${backupPath}`);
+      const restored = openRestore(backupPath);
+      try {
+        const jobs = await restored.execute("SELECT id FROM jobs ORDER BY id");
+        expect(jobs.rows.map((r) => String(r.id))).toEqual(["j1", "j2", "j3"]);
+      } finally {
+        restored.close();
+      }
+      const liveJobs = await client.execute("SELECT id FROM jobs ORDER BY id");
+      expect(liveJobs.rows.map((r) => String(r.id))).toEqual(["j2", "j3"]);
+    });
+
+    it("derives a timestamped snapshot path beside a local database file", async () => {
+      const dir = await mkdtemp(join(tmpdir(), "do-sift-retention-"));
+      const dbPath = join(dir, "do-sift.db");
+      const expectedBackup = join(dir, "do-sift.db.pre-retention-20261101T120000000Z.db");
+      expect(
+        await runCli(
+          ["retention", "prune", "--owner", "alice", "--retention-days", "7", "--confirm"],
+          deps({ now: fixedNow, dbUrl: `file:${dbPath.replace(/\\/gu, "/")}` }),
+        ),
+      ).toBe(0);
+      expect(stdout.join("\n")).toContain(`backup_path\t${expectedBackup}`);
+      expect(existsSync(expectedBackup)).toBe(true);
+      const restored = openRestore(expectedBackup);
+      try {
+        const owners = await restored.execute("SELECT COUNT(*) AS n FROM owners");
+        expect(Number(owners.rows[0]?.n)).toBe(2);
+      } finally {
+        restored.close();
+      }
+    });
+
+    it("aborts without pruning when the pre-maintenance snapshot fails", async () => {
+      const dir = await mkdtemp(join(tmpdir(), "do-sift-retention-"));
+      const backupPath = join(dir, "existing.db");
+      await writeFile(backupPath, "existing snapshot bytes");
+      expect(
+        await runCli(
+          [
+            "retention",
+            "prune",
+            "--owner",
+            "alice",
+            "--retention-days",
+            "7",
+            "--confirm",
+            "--backup",
+            backupPath,
+          ],
+          deps({ now: fixedNow }),
+        ),
+      ).toBe(1);
+      expect(stderr.join("\n")).toContain("pre-maintenance backup failed");
+      expect(stderr.join("\n")).toContain("already exists");
+      expect(await readFile(backupPath, "utf8")).toBe("existing snapshot bytes");
+      const jobs = await client.execute("SELECT id FROM jobs ORDER BY id");
+      expect(jobs.rows.map((r) => String(r.id))).toEqual(["j1", "j2", "j3"]);
+    });
+
+    it("takes no snapshot in dry-run mode and rejects --backup", async () => {
+      const dir = await mkdtemp(join(tmpdir(), "do-sift-retention-"));
+      const backupPath = join(dir, "dry-run.db");
+      expect(
+        await runCli(
+          [
+            "retention",
+            "prune",
+            "--owner",
+            "alice",
+            "--retention-days",
+            "7",
+            "--backup",
+            backupPath,
+          ],
+          deps({ now: fixedNow }),
+        ),
+      ).toBe(2);
+      expect(stderr.join("\n")).toContain("--backup is only valid for a confirmed prune");
+      expect(existsSync(backupPath)).toBe(false);
+      const jobs = await client.execute("SELECT id FROM jobs ORDER BY id");
+      expect(jobs.rows.map((r) => String(r.id))).toEqual(["j1", "j2", "j3"]);
+    });
+
+    it("includes the snapshot path in the exported receipt when confirmed", async () => {
+      const dir = await mkdtemp(join(tmpdir(), "do-sift-retention-"));
+      const backupPath = join(dir, "receipt-prune.db");
+      const outPath = join(dir, "receipt.json");
+      expect(
+        await runCli(
+          [
+            "retention",
+            "prune",
+            "--owner",
+            "alice",
+            "--retention-days",
+            "7",
+            "--confirm",
+            "--backup",
+            backupPath,
+            "--out",
+            outPath,
+          ],
+          deps({ now: fixedNow }),
+        ),
+      ).toBe(0);
+      const parsed = JSON.parse(await readFile(outPath, "utf8")) as {
+        dryRun: boolean;
+        backupPath?: string;
+        deleted: { terminalJobs: number };
+      };
+      expect(parsed.dryRun).toBe(false);
+      expect(parsed.backupPath).toBe(backupPath);
+      expect(parsed.deleted.terminalJobs).toBe(1);
     });
 
     it("exports retention audit receipt to JSON using --out", async () => {
@@ -247,6 +441,9 @@ describe("do-sift CLI (#67)", () => {
     });
 
     it("prunes archived collections only with --prune-collections", async () => {
+      const dir = await mkdtemp(join(tmpdir(), "do-sift-retention-"));
+      const firstBackup = join(dir, "collections-1.db");
+      const secondBackup = join(dir, "collections-2.db");
       await client.execute({
         sql: "INSERT INTO collections (id, tenant_id, owner_id, title, description, created_at, updated_at, archived_at) VALUES ('c1', 'default', 'alice', 'Old', '', '2026-10-01T00:00:00Z', '2026-10-01T00:00:00Z', '2026-10-01T00:00:00Z')",
       });
@@ -256,7 +453,17 @@ describe("do-sift CLI (#67)", () => {
 
       expect(
         await runCli(
-          ["retention", "prune", "--owner", "alice", "--retention-days", "7", "--confirm"],
+          [
+            "retention",
+            "prune",
+            "--owner",
+            "alice",
+            "--retention-days",
+            "7",
+            "--confirm",
+            "--backup",
+            firstBackup,
+          ],
           deps({ now: fixedNow }),
         ),
       ).toBe(0);
@@ -276,6 +483,8 @@ describe("do-sift CLI (#67)", () => {
             "7",
             "--confirm",
             "--prune-collections",
+            "--backup",
+            secondBackup,
           ],
           deps({ now: fixedNow }),
         ),

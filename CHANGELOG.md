@@ -93,6 +93,16 @@ with an explicit 0.x compatibility policy (minor = breaking, patch = safe).
 
 ### Added
 
+- Operator backups and pre-maintenance snapshots (plan 136, BKP-03): the CLI
+  gains `backup create --out <new-file.db>` and the root `npm run backup`
+  alias, which call `backupToFile` and refuse existing paths and remote
+  database URLs. A confirmed `retention prune` now takes a pre-maintenance
+  snapshot before deleting rows, to `--backup <new-file.db>` or beside a local
+  database file as a timestamped snapshot, and prunes nothing if the snapshot
+  fails; dry-run takes no snapshot and rejects `--backup`. The snapshot path
+  is printed as `backup_path` and included as `backupPath` in the JSON
+  receipt.
+
 - Guarded baseline candidate apply (plan 132): `npm run eval:retrieval-baseline:apply -- <candidate.json>` validates a saved candidate, re-measures the frozen dataset to confirm it still matches, and prints the review diff. It writes `evals/baselines/retrieval-baseline.json` atomically only with `--apply`; without the flag it is a dry run. Stale, invalid, or legacy candidates fail without writing, and `eval:retrieval-baseline` stays read-only.
 
 - Baseline group metrics in the candidate diff (plan 131): `npm run eval:retrieval-baseline` now reports primary-only and paraphrase-only recall@k, MRR, and hit-rate changes beside the all-query metric deltas. A loss in one group stays visible even when the all-query average holds, and a group missing from one baseline prints `(none)`. The baseline format, dataset, and gate stay unchanged.

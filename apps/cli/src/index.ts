@@ -25,6 +25,7 @@ const client = createClient({ url: dbUrl });
 try {
   const code = await runCli(argv, {
     client,
+    dbUrl,
     out: (line) => console.log(line),
     err: (line) => console.error(line),
   });
