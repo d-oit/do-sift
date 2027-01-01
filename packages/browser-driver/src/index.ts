@@ -1,30 +1,32 @@
 /**
- * Playwright-backed BrowserDriver (BRW-04, plan 005, ADR 0005). The real
- * driver behind the harness's BrowserDriver seam: chromium, headless by
- * default, optionally over a USER-supplied profile directory
- * (launchPersistentContext — BRW-03 profile sessions; the user logged in
- * themselves, automation never does).
+ * Browser drivers behind the harness's BrowserDriver seam (BRW-04, plan 005,
+ * ADR 0005; plan 138).
  *
- * Non-stealth by construction: default Chromium, default user agent, no
- * fingerprint shaping, no anti-detection of any kind (INV-004).
+ * Playwright is the default driver: chromium, headless by default, optionally
+ * over a USER-supplied profile directory (launchPersistentContext — BRW-03
+ * profile sessions; the user logged in themselves, automation never does).
  *
- * DOM-level credential refusal (the durable defense noted in BRW-03):
- * before typing, the driver inspects the REAL element — `input[type=password]`,
+ * ScrimDriver is an explicit opt-in behind the same seam. It requires a
+ * d-oit/scrim build at or after PR #18, uses synthetic DOM events for typing
+ * (isTrusted=false), and treats profileDir as a scrim --session directory, not
+ * a Chromium/Playwright profile. See scrim.ts for the full limits.
+ *
+ * Both drivers are policy-free by design (R-10): run them through
+ * createBrowserHarness so site policy, guardrails, pacing, limits, and the
+ * credential selector guard apply.
+ *
+ * DOM-level credential refusal (the durable defense noted in BRW-03): before
+ * typing, the driver inspects the REAL element — `input[type=password]`,
  * credential `autocomplete` hints, or credential-shaped name/id/label — and
  * refuses. This catches sites whose selectors hide what the field is.
  */
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright";
-import { isCredentialSelector, type BrowserDriver } from "@do-sift/plugin-harness-browser";
+import type { BrowserDriver } from "@do-sift/plugin-harness-browser";
+import { CredentialTypingError, credentialRefusalReason } from "./credentials.js";
+import { ScrimDriver, type ScrimDriverOptions } from "./scrim.js";
 
-export class CredentialTypingError extends Error {
-  constructor(
-    public readonly selector: string,
-    reason: string,
-  ) {
-    super(`refusing to type into "${selector}": ${reason}`);
-    this.name = "CredentialTypingError";
-  }
-}
+export { CredentialTypingError, ScrimDriver };
+export type { ScrimDriverOptions };
 
 export interface PlaywrightDriverOptions {
   /** User-supplied logged-in profile directory (BRW-03); omit = fresh session. */
@@ -37,14 +39,36 @@ export interface PlaywrightDriverHandle {
   close(): Promise<void>;
 }
 
-const CREDENTIAL_AUTOCOMPLETE = [
-  "current-password",
-  "new-password",
-  "one-time-code",
-  "cc-number",
-  "cc-csc",
-  "cc-exp",
-];
+export interface PlaywrightBrowserDriverChoice {
+  driver?: "playwright" | undefined;
+  playwright?: PlaywrightDriverOptions | undefined;
+}
+
+export interface ScrimBrowserDriverChoice {
+  driver: "scrim";
+  scrim: ScrimDriverOptions;
+}
+
+export type BrowserDriverLaunchOptions = PlaywrightBrowserDriverChoice | ScrimBrowserDriverChoice;
+
+/**
+ * Select a browser driver. A missing driver choice launches Playwright.
+ * Scrim launches only on an explicit `{ driver: "scrim", scrim: ... }`.
+ * There is no binary auto-detection and no fallback from scrim to Playwright.
+ */
+export async function launchBrowserDriver(
+  options: BrowserDriverLaunchOptions = {},
+): Promise<BrowserDriver> {
+  const requested = (options as { driver?: unknown }).driver;
+  if (requested === "scrim") {
+    if (!("scrim" in options)) throw new Error('scrim driver requires a "scrim" options object');
+    return ScrimDriver.launch(options.scrim);
+  }
+  if (requested !== undefined && requested !== "playwright") {
+    throw new Error(`unknown browser driver: ${String(requested)}`);
+  }
+  return PlaywrightDriver.launch((options as PlaywrightBrowserDriverChoice).playwright);
+}
 
 export class PlaywrightDriver implements BrowserDriver {
   private constructor(
@@ -121,27 +145,7 @@ export class PlaywrightDriver implements BrowserDriver {
       })
       .catch(() => undefined);
     if (info === undefined) return undefined; // element not present: typing will fail on its own
-
-    if (info.tag === "input" && info.type === "password") {
-      return "element is input[type=password]";
-    }
-    if (
-      info.autocomplete !== undefined &&
-      info.autocomplete !== "" &&
-      info.autocomplete !== "off"
-    ) {
-      const ac = info.autocomplete.toLowerCase();
-      if (CREDENTIAL_AUTOCOMPLETE.some((c) => ac.includes(c))) {
-        return `autocomplete="${info.autocomplete}" marks a credential field`;
-      }
-    }
-    if (isCredentialSelector(info.label)) {
-      return `element name/label "${info.label}" is credential-shaped`;
-    }
-    if (isCredentialSelector(selector)) {
-      return "selector is credential-shaped";
-    }
-    return undefined;
+    return credentialRefusalReason(info, selector);
   }
 
   async close(): Promise<void> {
