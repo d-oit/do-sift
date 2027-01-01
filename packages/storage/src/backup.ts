@@ -48,8 +48,10 @@ function errorCode(error: unknown): string | undefined {
 async function removeStaging(stagingDir: string): Promise<void> {
   try {
     await rm(stagingDir, { recursive: true, force: true });
-  } catch {
-    /* best effort: the backup outcome is already decided */
+  } catch (error) {
+    // Best effort: the backup outcome is already decided, so a cleanup failure
+    // must not replace the real result or error.
+    void error;
   }
 }
 
