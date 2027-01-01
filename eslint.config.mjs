@@ -12,6 +12,7 @@ export default tseslint.config(
   },
   {
     files: [
+      "packages/storage/src/backup.ts",
       "scripts/policy.ts",
       "scripts/live-run-artifacts.ts",
       "scripts/release-assets.ts",

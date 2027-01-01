@@ -1,8 +1,17 @@
 import { createClient, type Client } from "@libsql/client";
-import { mkdtempSync, rmSync } from "node:fs";
+import type * as NodeFsPromises from "node:fs/promises";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   BackupError,
   Repositories,
@@ -13,6 +22,32 @@ import {
   openRestore,
   verifyRestore,
 } from "../src/index.js";
+
+const publishControl = vi.hoisted(() => ({
+  failLink: null as NodeJS.ErrnoException | null,
+  stagedHeader: "",
+}));
+
+vi.mock("node:fs/promises", async (importOriginal) => {
+  const actual = await importOriginal<typeof NodeFsPromises>();
+  return {
+    ...actual,
+    link: async (
+      existingPath: Parameters<typeof actual.link>[0],
+      newPath: Parameters<typeof actual.link>[1],
+    ) => {
+      if (publishControl.failLink !== null) {
+        const failure = publishControl.failLink;
+        publishControl.failLink = null;
+        publishControl.stagedHeader = (await actual.readFile(existingPath))
+          .subarray(0, 15)
+          .toString("utf8");
+        throw failure;
+      }
+      return actual.link(existingPath, newPath);
+    },
+  };
+});
 
 const WORK = mkdtempSync(join(tmpdir(), "ds-backup-"));
 afterAll(() => {
@@ -25,10 +60,20 @@ afterAll(() => {
   }
 });
 
+function stagingDirs(): string[] {
+  return readdirSync(WORK).filter((name) => name.startsWith(".do-sift-backup-"));
+}
+
+function injectedLinkError(code: string, message: string): NodeJS.ErrnoException {
+  return Object.assign(new Error(message), { code });
+}
+
 let client: Client;
 let repos: Repositories;
 
 beforeEach(async () => {
+  publishControl.failLink = null;
+  publishControl.stagedHeader = "";
   client = createClient({ url: ":memory:" });
   await applyMigrations(client, loadMigrations("migrations"));
   repos = new Repositories(client);
@@ -89,10 +134,83 @@ describe("backupToFile + verifyRestore (OPS-01)", () => {
     }
   });
 
-  it("refuses to overwrite an existing snapshot", async () => {
-    const dest = join(WORK, "snapshot-3.db");
-    await backupToFile(client, dest, ":memory:");
-    await expect(backupToFile(client, dest, ":memory:")).rejects.toThrow();
+  it("preserves populated and zero-byte existing destinations byte-for-byte", async () => {
+    const populated = join(WORK, "snapshot-populated.db");
+    const populatedBytes = Buffer.from("existing populated bytes that must not change");
+    writeFileSync(populated, populatedBytes);
+    await expect(backupToFile(client, populated, ":memory:")).rejects.toThrow(BackupError);
+    expect(readFileSync(populated).equals(populatedBytes)).toBe(true);
+
+    const empty = join(WORK, "snapshot-empty.db");
+    writeFileSync(empty, "");
+    await expect(backupToFile(client, empty, ":memory:")).rejects.toThrow(BackupError);
+    expect(statSync(empty).size).toBe(0);
+    expect(readFileSync(empty).equals(Buffer.alloc(0))).toBe(true);
+    expect(stagingDirs()).toEqual([]);
+  });
+
+  it("publishes exactly one readable snapshot when two writers race for one path", async () => {
+    const dest = join(WORK, "snapshot-race.db");
+    const second = createClient({ url: ":memory:" });
+    await applyMigrations(second, loadMigrations("migrations"));
+    await new Repositories(second).owners.ensure("owner-race", "Owner Race");
+    try {
+      const results = await Promise.allSettled([
+        backupToFile(client, dest, ":memory:"),
+        backupToFile(second, dest, ":memory:"),
+      ]);
+      const fulfilled = results.filter((result) => result.status === "fulfilled");
+      const rejected = results.filter((result) => result.status === "rejected");
+      expect(fulfilled).toHaveLength(1);
+      expect(rejected).toHaveLength(1);
+      const loser = rejected[0];
+      if (loser?.status !== "rejected") expect.unreachable("expected one rejected writer");
+      expect(loser.reason).toBeInstanceOf(BackupError);
+      expect(String((loser.reason as Error).message)).toMatch(/already exists/);
+
+      const restored = openRestore(dest);
+      try {
+        const integrity = await restored.execute("PRAGMA integrity_check");
+        expect(String(integrity.rows[0]?.integrity_check)).toBe("ok");
+        const owners = await restored.execute("SELECT display_name FROM owners");
+        expect(["Owner A", "Owner Race"]).toContain(String(owners.rows[0]?.display_name));
+      } finally {
+        restored.close();
+      }
+      expect(stagingDirs()).toEqual([]);
+    } finally {
+      second.close();
+    }
+  });
+
+  it("leaves no final file and cleans staging when publication fails after staging", async () => {
+    const dest = join(WORK, "snapshot-injected.db");
+    publishControl.failLink = injectedLinkError("EIO", "injected failure before publication");
+    await expect(backupToFile(client, dest, ":memory:")).rejects.toThrow(/EIO/);
+    // the failure happened after a complete SQLite snapshot was staged
+    expect(publishControl.stagedHeader).toBe("SQLite format 3");
+    expect(existsSync(dest)).toBe(false);
+    expect(stagingDirs()).toEqual([]);
+  });
+
+  it("fails explicitly when the filesystem cannot guarantee no-replace publication", async () => {
+    const dest = join(WORK, "snapshot-unsupported.db");
+    publishControl.failLink = injectedLinkError("EPERM", "hard links are not supported");
+    await expect(backupToFile(client, dest, ":memory:")).rejects.toThrow(/hard links|no-replace/iu);
+    expect(existsSync(dest)).toBe(false);
+    expect(stagingDirs()).toEqual([]);
+  });
+
+  it("cleans up its staging directory when snapshot creation fails", async () => {
+    const failing = {
+      execute: async () => {
+        throw new Error("vacuum failed");
+      },
+    } as unknown as Client;
+    const dest = join(WORK, "snapshot-vacuum-failure.db");
+    await expect(backupToFile(failing, dest, ":memory:")).rejects.toThrow("vacuum failed");
+    expect(existsSync(dest)).toBe(false);
+    expect(stagingDirs()).toEqual([]);
   });
 
   it("refuses remote database URLs with Turso guidance", async () => {

@@ -38,6 +38,7 @@ historical evidence.
 
 **Recent closeouts (2026-12)**
 
+- `135-atomic-backup-publication-330.md` — BKP-01 done (2027-01-01, issue #330): `backupToFile` stages `VACUUM INTO` snapshots in a private destination-side directory and publishes them with an atomic no-replace hard link, preserving populated and zero-byte destinations, settling two-writer races with exactly one readable snapshot, failing explicitly when the filesystem cannot hard-link, and running the backup suite on the Windows and macOS CI jobs.
 - `134-research-partial-fetch-quota.md` — BUD-06 done (2026-12-25): research runs reserve only the fetch quota that remains today (atomically clamped to the daily fetch cap), cap fetch attempts at the effective reservation, and still return `budget-exhausted` before any call when no fetch quota remains.
 - `133-budget-reservation-settlement-race.md` — BUD-05 done (2026-12-25): `BudgetService.settle` no longer expires the reservation it settles, so slow answers and research runs record actual usage instead of failing with `reservation-not-open`; double settlement stays refused.
 - `132-baseline-candidate-apply.md` — BCA-01 done (2026-12-25): `eval:retrieval-baseline:apply` validates a saved candidate, re-measures to confirm it matches, shows the review diff, and writes the baseline atomically only with `--apply`; `eval:retrieval-baseline` stays read-only.

@@ -18,6 +18,17 @@ with an explicit 0.x compatibility policy (minor = breaking, patch = safe).
 
 ### Fixed
 
+- Backup publication no longer replaces existing paths (plan 135, BKP-01, issue
+  #330): `backupToFile` now writes the `VACUUM INTO` snapshot to a private
+  staging directory beside the destination and publishes it with an atomic
+  no-replace hard link. A populated or zero-byte destination stays unchanged
+  byte-for-byte, two racing writers yield exactly one success and one readable
+  snapshot, and a failed staging or publication cleans its staging files and
+  leaves no incomplete final file. Filesystems without hard-link support fail
+  explicitly; the local filesystem requirements are documented in
+  `docs/deployment.md`. The Windows and macOS CI jobs now run the backup test
+  suite so hard-link publication is checked on NTFS and APFS.
+
 - Research partial fetch quota (plan 134, BUD-06): a research run now reserves
   only the fetch quota that remains for the owner today, up to its configured
   `maxFetches`, instead of reserving the full `maxFetches` and failing with

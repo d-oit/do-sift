@@ -537,6 +537,14 @@ The database is one file (local mode) — snapshot it with
 `backupToFile` (packages/storage), which uses `VACUUM INTO` for a
 consistent, portable snapshot:
 
+- **Local filesystem requirements:** `backupToFile` stages the snapshot in a
+  private `.do-sift-backup-*` directory beside the destination, then publishes
+  it with an atomic no-replace hard link. The destination directory must exist
+  and be writable, and the destination filesystem must support hard links on
+  the same volume (for example NTFS, APFS, ext4, xfs, btrfs, or tmpfs).
+  FAT/exFAT and some network shares cannot provide the guarantee: the call
+  fails explicitly and leaves no final file. Existing destinations (populated
+  or zero-byte) are never replaced.
 - **Cadence:** before every deploy, migration, or retention maintenance run, plus a daily snapshot.
 - **Backup-before-maintenance:** Always take a fresh snapshot before executing destructive maintenance (`retention prune --confirm`).
 - **Restore rehearsal:** open the snapshot (`openRestore`) — restore _is_ opening a file. `verifyRestore` proves the copy matches (row counts + owners registry). The rehearsal lives in packages/storage/test/backup.test.ts.

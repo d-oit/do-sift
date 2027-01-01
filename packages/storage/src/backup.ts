@@ -1,15 +1,22 @@
 /**
- * Backup/restore rehearsal (OPS-01, plan 007, ADR 0002). Backup is a
- * consistent SQLite snapshot via `VACUUM INTO` — one statement, no locking
- * games, valid as a standalone database file. "Restore" is opening that
- * snapshot; `verifyRestore` proves the copy matches (per-table row counts
- * plus the owners registry's full content).
+ * Backup/restore rehearsal (OPS-01, plan 007, ADR 0002; no-replace
+ * publication fix, plan 135, issue #330). Backup is a consistent SQLite
+ * snapshot via `VACUUM INTO` — one statement, no locking games, valid as a
+ * standalone database file — written to a private staging directory next to
+ * the destination and published with an atomic no-replace hard link.
+ * "Restore" is opening that snapshot; `verifyRestore` proves the copy matches
+ * (per-table row counts plus the owners registry's full content).
  *
  * Local engines only: `VACUUM INTO <path>` writes server-side, which is
  * exactly right for `file:`/`:memory:` databases and meaningless for
  * remote Turso — refusing those with the documented remote procedure.
  */
 import { createClient, type Client } from "@libsql/client";
+import { link, mkdtemp, rm } from "node:fs/promises";
+import { dirname, join, resolve } from "node:path";
+
+const STAGING_PREFIX = ".do-sift-backup-";
+const STAGING_FILE = "snapshot.db";
 
 export class BackupError extends Error {
   constructor(message: string) {
@@ -31,14 +38,69 @@ function escapeSqlString(value: string): string {
   return `'${value.replace(/'/gu, "''")}'`;
 }
 
+function errorCode(error: unknown): string | undefined {
+  if (typeof error !== "object" || error === null || !("code" in error)) return undefined;
+  const code = (error as NodeJS.ErrnoException).code;
+  return typeof code === "string" ? code : undefined;
+}
+
+/** Remove only the private staging directory this call created; best effort. */
+async function removeStaging(stagingDir: string): Promise<void> {
+  try {
+    await rm(stagingDir, { recursive: true, force: true });
+  } catch {
+    /* best effort: the backup outcome is already decided */
+  }
+}
+
 /**
- * Write a consistent snapshot of the database to destPath. The destination
- * must not exist (VACUUM INTO refuses existing files — that refusal is the
- * backup tool's "never overwrite" safety).
+ * Write a consistent snapshot of the database to destPath without replacing
+ * any existing path. The snapshot is staged in a private directory on the
+ * destination filesystem, then published with an atomic no-replace hard link
+ * (link fails with EEXIST instead of replacing a populated or zero-byte file;
+ * SQLite's own VACUUM INTO would accept an existing zero-byte file). If the
+ * destination filesystem cannot provide that guarantee, the call fails
+ * explicitly and no final file appears.
  */
 export async function backupToFile(client: Client, destPath: string, url?: string): Promise<void> {
   if (url !== undefined) assertLocalLibsqlUrl(url);
-  await client.execute(`VACUUM INTO ${escapeSqlString(destPath)}`);
+  const destination = resolve(destPath);
+  const destinationDir = dirname(destination);
+  let stagingDir: string;
+  try {
+    // Private (0700) directory on the same filesystem as the destination.
+    stagingDir = await mkdtemp(join(destinationDir, STAGING_PREFIX));
+  } catch (error) {
+    const reason = errorCode(error) ?? String(error);
+    throw new BackupError(
+      `cannot stage backup for "${destPath}": destination directory "${destinationDir}" must exist and be writable (${reason})`,
+    );
+  }
+  const stagingPath = join(stagingDir, STAGING_FILE);
+  try {
+    await client.execute(`VACUUM INTO ${escapeSqlString(stagingPath)}`);
+  } catch (error) {
+    await removeStaging(stagingDir);
+    throw error;
+  }
+  try {
+    // Atomic no-replace publication: hard-link the completed staging file to
+    // the destination. link(2) creates the new name only if it does not exist.
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- staging file is owned by this call and destination is the caller's backup path
+    await link(stagingPath, destination);
+  } catch (error) {
+    await removeStaging(stagingDir);
+    const code = errorCode(error);
+    if (code === "EEXIST") {
+      throw new BackupError(
+        `backup destination already exists: "${destPath}" (existing paths are never replaced)`,
+      );
+    }
+    throw new BackupError(
+      `cannot publish backup to "${destPath}" with a no-replace guarantee (filesystem error ${code ?? "unknown"}). Local backups require a destination filesystem that supports hard links on the same volume (for example NTFS, APFS, ext4, or tmpfs; FAT/exFAT and some network shares cannot provide it).`,
+    );
+  }
+  await removeStaging(stagingDir);
 }
 
 /** Open a backup snapshot as its own client — this IS the restore. */
