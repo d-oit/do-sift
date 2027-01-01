@@ -267,7 +267,7 @@ export class ScrimDriver implements BrowserDriver {
       try {
         await runScrimProcess(options.scrimPath, ["--version"], { env, timeoutMs });
       } catch (error) {
-        if (tempProfile && profileDir !== undefined) {
+        if (tempProfile) {
           await rm(profileDir, { recursive: true, force: true }).catch(() => undefined);
         }
         throw error;
@@ -286,9 +286,6 @@ export class ScrimDriver implements BrowserDriver {
       await serve.request({ cmd: "url" });
     } catch (error) {
       await serve.close();
-      if (tempProfile && profileDir !== undefined) {
-        await rm(profileDir, { recursive: true, force: true }).catch(() => undefined);
-      }
       throw error;
     }
     return new ScrimDriver(options.scrimPath, env, timeoutMs, serve, undefined, cleanupSessionDir);
